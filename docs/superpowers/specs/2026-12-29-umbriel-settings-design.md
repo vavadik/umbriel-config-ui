@@ -117,7 +117,7 @@ Special cases:
 
 ### Saving
 
-Changes save as they are made: switches and menus at once, sliders on release, text on Enter or on leaving the field. There is no Apply button. Each save shows a message with Undo. The exception is a new list entry or keybind, which stays a draft until it is added (see Lists).
+Changes save as they are made: switches and menus at once, sliders on release, text on Enter or on leaving the field. There is no Apply button. Each save shows a message with Undo. There are two exceptions: a new list entry or keybind stays a draft until it is added (see Lists), and risky display settings must be confirmed (see Display safety).
 
 One save request can hold several changes, possibly across files. They are validated, saved and undone as one unit.
 
@@ -236,7 +236,7 @@ Any `output.<name>` setting the page doesn't know appears under "Other" with a s
 - For a monitor with no section, it asks whether settings follow the monitor (default, when it reports an identity) or the port. **(my call)**
 - Sections for monitors that aren't connected are listed and stay editable.
 
-**Trying changes.** Unlike other pages, changes to on/off, resolution, refresh rate, scale, rotation and position are collected and tried together with an Apply button, because moving monitors one at a time creates gaps. The confirmation below then applies. Other settings save immediately.
+**Trying changes.** Unlike other pages, changes to on/off, resolution, refresh rate, scale, rotation and position are collected and tried together with an Apply button, because moving monitors one at a time creates gaps. The countdown under Display safety then applies. `hdr` and `bit_depth` start the countdown on their own as soon as they are changed. Other settings save immediately.
 
 Virtual outputs, display power control and saved monitor profiles are out of scope.
 
