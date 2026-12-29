@@ -197,8 +197,58 @@ Custom screens:
 
 - **Window Rules:** one-line summaries that open into "When a window matches" and "Do this"; add from an open window; count of matching windows.
 - **Keybinds:** grouped by the kind of action; record a shortcut; find by pressing keys; warn about duplicates, treating `Ctrl` and `Control` (and `Super`, `Logo`, `Win`) as the same.
-- **Displays:** drag to arrange. Changes are first applied with `umbriel config set` and shown with a 15-second countdown. Keep writes them to the file and clears the temporary values; otherwise they are cleared. If the app closes unexpectedly, it offers to clear leftovers at next start.
+- **Displays:** a visual page built as a separate late feature; see Displays page. Until then, displays use the standard controls.
 - **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first.
+
+### Displays page
+
+A separate feature, built after the first release (stage 5). Before planning it, draw a clickable mockup for the owner to approve.
+
+**Arrangement.** A canvas shows each monitor as a rectangle in proportion to its logical size (resolution after scale and rotation), with its name.
+
+- Drag to place; edges and centres snap to neighbours. Arrow keys and X/Y fields do the same without a mouse.
+- Warn when a monitor touches no other, because the pointer can't cross a gap, and when monitors overlap.
+- Changing resolution, scale or rotation resizes the rectangle and keeps its neighbours attached.
+- "Identify" shows each monitor's name on that monitor. **(my call; needs a feasibility check on Wayland)**
+- "Place automatically" removes `position`, so Umbriel places monitors from left to right.
+- Disabled monitors sit beside the canvas and can be turned on.
+
+**Settings for the selected monitor**
+
+| Group | Settings |
+|---|---|
+| Display | On/off, resolution, refresh rate, scale, rotation and flip, focus at startup |
+| HDR and colour | `hdr`, `sdr_white`, `sdr_transfer`, `color_profile` (none, from the display, or an ICC file), `sdr_gamut`, `bit_depth` |
+| Gaming | `vrr`, `tearing`, `direct_scanout` |
+| Workspaces and layout | `workspaces`, `min_workspaces`, `cyclic_workspaces`, `workspace_axis`, `layout.*` |
+| Effects | `screen_effect`, `screen_cast_effect` |
+
+Any `output.<name>` setting the page doesn't know appears under "Other" with a standard control, so the page also follows Umbriel updates.
+
+- Resolution and refresh rate are separate menus filled from the modes the display reports, plus "Highest refresh rate", "Highest resolution" and a custom entry.
+- Settings the display can't use are explained, not hidden. In `umbriel color --json`, an HDR display lists `PQ` in `supported_transfer_functions`. In `umbriel outputs --json`, `adaptive_sync` was `null` on a display without VRR; confirm that meaning before relying on it.
+- The page shows what is active now (HDR on or off, current mode), because `auto` and `fullscreen` differ from the current state.
+- SDR settings that only apply in HDR say so.
+
+**Which config section is used.** A monitor can be configured by port (`DP-1`) or by identity (make, model, serial). If both sections match, Umbriel uses only the identity section, not a mix.
+
+- The page edits the section Umbriel uses, and points out an ignored one.
+- For a monitor with no section, it asks whether settings follow the monitor (default, when it reports an identity) or the port. **(my call)**
+- Sections for monitors that aren't connected are listed and stay editable.
+
+**Trying changes.** Unlike other pages, changes to on/off, resolution, refresh rate, scale, rotation and position are collected and tried together with an Apply button, because moving monitors one at a time creates gaps. The confirmation below then applies. Other settings save immediately.
+
+Virtual outputs, display power control and saved monitor profiles are out of scope.
+
+### Display safety
+
+A wrong display setting can leave the screen black, so this is needed from the moment displays can be edited (stage 2). It covers on/off, `mode`, `scale`, `transform`, `position`, `hdr` and `bit_depth`.
+
+- The change is first applied with `umbriel config set` and shown with a 15-second countdown.
+- Keep writes it to the file, then clears the temporary value. Otherwise the temporary value is cleared.
+- Rust runs the countdown, so it finishes even if the window can't be seen or stops responding.
+- If the app itself closes unexpectedly, it offers to clear leftovers at next start.
+- The last enabled display can't be turned off.
 
 ### Descriptions
 
@@ -274,10 +324,10 @@ Commands are run with argument lists, never through a shell.
 | Stage | Result |
 |---|---|
 | 1. Foundation | Repository, README, contributor docs, app shell, translation groundwork, live theme, schema and dump loading; all sections visible but read-only |
-| 2. Saving | Plain settings editable with validation, backup, undo and reset; outside changes detected |
+| 2. Saving | Plain settings editable with validation, backup, undo and reset; confirmation countdown for risky display settings; outside changes detected |
 | 3. Lists and keybinds | Generic list editing, Window Rules, Keybinds, action picker |
-| 4. Displays and visual editors | Display arrangement with countdown, curve editor |
-| 5. Release | Complete descriptions, Files & Backups screen, desktop entry, AUR package |
+| 4. First release | Curve editor, complete descriptions, Files & Backups screen, desktop entry, AUR package |
+| 5. Displays page | Visual arrangement, resolution menus, HDR and gaming settings; released as an update |
 
 Each stage is usable on its own and gets its own implementation plan. The first plan covers stage 1.
 
