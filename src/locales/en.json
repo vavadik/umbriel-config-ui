@@ -116,6 +116,43 @@
     "example": "Mod+Shift+K",
     "use": "Use"
   },
+  "keybinds": {
+    "filter": "Filter keybinds",
+    "press": "Find by pressing",
+    "add": "Add keybind",
+    "addPressed": "Add {chord}",
+    "new": "New keybind",
+    "keys": "Keys",
+    "action": "Action",
+    "showing": "Showing",
+    "unused": "Nothing uses",
+    "showAll": "Show all",
+    "none": "No keybind matches.",
+    "taken": "Already in use:",
+    "show": "Show it",
+    "lacking": "A keybind needs an action, or one for when it is released.",
+    "turnOff": "Turn off",
+    "removeLine": "Remove line",
+    "groups": {
+      "other": "Other",
+      "submap": "Submap {name}",
+      "off": "Turned off"
+    },
+    "clash": {
+      "wins": "Used instead of {with}",
+      "loses": "Not in use: {with} is used instead",
+      "off": "Turned off by {with}"
+    },
+    "marks": {
+      "onRelease": "When released",
+      "alsoOnRelease": "Also when released",
+      "noRepeat": "Doesn't repeat",
+      "locked": "Works when locked",
+      "inhibited": "Works in every app",
+      "cooldown": "{ms} ms pause",
+      "submap": "Then submap {submap}"
+    }
+  },
   "list": {
     "names": {
       "window_rule": "window rule",

@@ -21,7 +21,8 @@ impl Plan<'_> {
             if name.is_empty() {
                 return Err(message(MessageCode::NameEmpty, []));
             }
-            if !self.files_with(&new).is_empty() {
+            let is_rename = matches!(change, NameChange::Rename { .. });
+            if !self.is_free(&new, is_rename) {
                 return Err(message(MessageCode::NameTaken, [("name", name)]));
             }
         }
@@ -31,6 +32,9 @@ impl Plan<'_> {
                 let files = self.files_with(path);
                 if let Some(file) = files.iter().find(|file| self.is_locked(file)) {
                     return Err(name_read_only(path, file));
+                }
+                if let Some(new) = change.new_path() {
+                    self.remove_unbind(&new)?;
                 }
                 files.iter().try_for_each(|file| self.change(file, path, |text| editor::rename(text, path, to)))
             }
@@ -54,7 +58,9 @@ impl Plan<'_> {
         }
         let value = checked(&find, path, &mut Vec::new(), &fields)?;
 
-        let (file, is_new) = match self.file_of_siblings(path) {
+        // Where the keys were turned off, so that no other file has a say in it.
+        let unbound = self.unbound_in(path).pop();
+        let (file, is_new) = match unbound.or_else(|| self.file_of_siblings(path)) {
             Some(file) => (file, false),
             None => (self.config.app_folder().join(format!("{}.toml", path[0])), true),
         };
@@ -96,6 +102,13 @@ impl Plan<'_> {
     }
 
     fn remove_name(&mut self, path: &[String]) -> Result<(), AppMessage> {
+        // Without the line that turns it off, the keybind works again.
+        if let Some(file) = self.unbound_in(path).pop() {
+            if self.is_locked(&file) {
+                return Err(name_read_only(path, &file));
+            }
+            return self.remove_unbind(path);
+        }
         let (locked, editable): (Vec<_>, Vec<_>) =
             self.files_with(path).into_iter().partition(|file| self.is_locked(file));
         let root = self.config.root.clone();
@@ -114,6 +127,37 @@ impl Plan<'_> {
         // order in which Umbriel reads them doesn't matter.
         let unbind = Edit::Set { path: path.to_vec(), value: "unbind".into() };
         self.change(&root, path, |text| editor::apply(text, &[unbind]))
+    }
+
+    /// Whether nothing has this name. Keys that are only turned off can be used again.
+    fn is_free(&self, path: &[String], is_rename: bool) -> bool {
+        let unbound = self.unbound_in(path);
+        let can_replace = |file: &PathBuf| unbound.contains(file) && !self.is_locked(file);
+        match unbound.last() {
+            // The new value replaces the line that decides, whatever the files before it say.
+            Some(last) if !is_rename => can_replace(last),
+            // A renamed keybind stays in its file, where any of the others could come after it.
+            _ => self.files_with(path).iter().all(can_replace),
+        }
+    }
+
+    /// The files that turn these keys off, when that is what Umbriel uses. The last one decides.
+    fn unbound_in(&self, path: &[String]) -> Vec<PathBuf> {
+        let decides = self.config.tree.origins.iter().find(|origin| origin.path == path);
+        let is_unbound = |file: &Path| {
+            let value = self.config.texts.get(file).and_then(|text| editor::value_in(text, path));
+            path[0] == "keybinds" && value.is_some_and(|value| value.as_str() == Some("unbind"))
+        };
+        let Some(last) = decides.map(|origin| PathBuf::from(&origin.file)).filter(|file| is_unbound(file)) else {
+            return Vec::new();
+        };
+        let others = self.files_with(path).into_iter().filter(|file| *file != last && is_unbound(file));
+        others.chain([last.clone()]).collect()
+    }
+
+    fn remove_unbind(&mut self, path: &[String]) -> Result<(), AppMessage> {
+        let files = self.unbound_in(path).into_iter().filter(|file| !self.is_locked(file)).collect::<Vec<_>>();
+        files.iter().try_for_each(|file| self.change(file, path, |text| editor::remove_named(text, path)))
     }
 
     fn files_with(&self, path: &[String]) -> Vec<PathBuf> {

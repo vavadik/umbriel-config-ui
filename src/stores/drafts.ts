@@ -41,6 +41,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     // Below an app that is already there, only the last name is missing.
     draft.names = draft.names.slice(path.length + names.length - schemaPath.split('.').length)
     drafts.value = [...drafts.value, { ...draft, failure: null, isSaving: false }]
+    return draft.id
   }
 
   const of = (list: string[]) => drafts.value.filter((draft) => !draft.names && isSamePath(draft.list, list))
@@ -50,6 +51,8 @@ export const useDraftsStore = defineStore('drafts', () => {
     const names = drafts.value.find((draft) => draft.id === id)?.names
     if (names) update(id, { names: names.with(index, text), failure: null })
   }
+
+  const setValue = (id: number, value: JsonValue) => update(id, { value, failure: null })
 
   function update(id: number, change: Partial<Draft>) {
     drafts.value = drafts.value.map((draft) => (draft.id === id ? { ...draft, ...change } : draft))
@@ -86,5 +89,5 @@ export const useDraftsStore = defineStore('drafts', () => {
     return !failure
   }
 
-  return { drafts, of, namedOf, add, addNamed, setName, change, cancel, save }
+  return { drafts, of, namedOf, add, addNamed, setName, setValue, change, cancel, save }
 })

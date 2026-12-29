@@ -36,10 +36,15 @@ function plain({ submap, modifiers, key }: Chord, modKey: string): string {
   return JSON.stringify([submap, [...new Set(modifiers.map(real))].sort(), real(key).toLowerCase()])
 }
 
-/** Whether both mean the same keys. `modKey` is `general.mod_key`. */
+/** Equal for all spellings of the same keys. `modKey` is `general.mod_key`. */
+export function chordKey(text: string, modKey: string): string {
+  const chord = parseChord(text)
+  return chord ? plain(chord, modKey) : text
+}
+
+/** Whether both mean the same keys. */
 export function sameChord(a: string, b: string, modKey: string): boolean {
-  const [one, other] = [parseChord(a), parseChord(b)]
-  return one && other ? plain(one, modKey) === plain(other, modKey) : a === b
+  return chordKey(a, modKey) === chordKey(b, modKey)
 }
 
 export function writeChord({ submap, modifiers, key }: Chord, modKey: string): string {

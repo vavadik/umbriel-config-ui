@@ -196,3 +196,40 @@ async fn a_connected_monitor_with_display_settings_stays() {
     let risky = names.add(&["output", "DP-2"], json!({ "scale": 2 })).await;
     assert_eq!(risky.err(), Some(MessageCode::SaveNeedsTrial));
 }
+
+const OFF: &str = "[keybinds]\n\"Mod+V\" = \"unbind\"\n\"Mod+Q\" = \"unbind\"\n";
+
+#[tokio::test]
+async fn keys_that_are_turned_off_are_free() {
+    let names = Names::new(GENERAL, OFF);
+    let bind = json!({ "action": "spawn x", "repeat": false });
+    assert!(names.add(&["keybinds", "Mod+V"], bind).await.unwrap().applied);
+    let main = names.main();
+    assert!(!main.contains("\"Mod+V\" = \"unbind\"") && main.contains("\"Mod+V\" = { "), "{main}");
+    assert_eq!(main.matches("Mod+V").count(), 1);
+}
+
+#[tokio::test]
+async fn a_keybind_can_move_to_keys_that_are_turned_off() {
+    let names = Names::new(GENERAL, "[keybinds]\n\"Mod+W\" = \"unbind\"\n\"Mod+E\" = \"overview-toggle\"\n");
+    assert!(names.rename(&["keybinds", "Mod+E"], "Mod+W").await.unwrap().applied);
+    assert_eq!(names.main(), "[keybinds]\n\"Mod+W\" = \"overview-toggle\"\n");
+}
+
+#[tokio::test]
+async fn moving_onto_a_keybind_that_noctalia_has_is_refused() {
+    let names = Names::new(GENERAL, "[keybinds]\n\"Mod+V\" = \"unbind\"\n");
+    assert_eq!(names.rename(&["keybinds", "Mod+Q"], "Mod+V").await.err(), Some(MessageCode::NameTaken));
+}
+
+#[tokio::test]
+async fn removing_the_unbind_line_brings_the_keybind_back() {
+    let names = Names::new(GENERAL, OFF);
+    let result = names.remove(&["keybinds", "Mod+V"]).await.unwrap();
+    assert!(result.applied);
+    assert_eq!(result.state.unwrap().values["keybinds"]["Mod+V"], "overview-toggle");
+    assert_eq!(names.main(), "[keybinds]\n\"Mod+Q\" = \"unbind\"\n");
+    let result = names.remove(&["keybinds", "Mod+Q"]).await.unwrap();
+    assert_eq!(result.state.unwrap().values["keybinds"]["Mod+Q"], "window-close");
+    assert_eq!(names.0.read("general.toml"), GENERAL);
+}

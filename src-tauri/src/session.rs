@@ -346,6 +346,8 @@ fn renamed(values: &Value, after: &ConfigTree, change: &NameChange) -> Vec<(Vec<
             let value = value_at(values, &path).clone();
             vec![(path, Value::Null), (new, value)]
         }
+        // The keybind that was turned off is back, if there still is one.
+        _ if value_at(values, &path) == "unbind" => vec![(path, Value::Null)],
         _ if after.origins.iter().any(|origin| origin.path == path) => vec![(path, "unbind".into())],
         _ => vec![(path, Value::Null)],
     }

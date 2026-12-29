@@ -381,3 +381,36 @@ label = "Layer"
 ["layer_rule[].match.at_startup"]
 label = "At startup"
 description = "Whether the session started less than 60 seconds ago"
+
+["keybinds.<name>"]
+label = "Keybind"
+description = "What happens when you press these keys"
+
+["keybinds.<name>.action"]
+label = "Action"
+description = "What happens when you press the keys"
+
+["keybinds.<name>.release"]
+label = "When released"
+description = "What happens when you let go of the keys"
+
+["keybinds.<name>.repeat"]
+label = "Repeat while held"
+description = "Runs the action again and again until you let go"
+
+["keybinds.<name>.allow_when_locked"]
+label = "Work when locked"
+description = "Also runs while the screen is locked"
+
+["keybinds.<name>.allow_when_inhibited"]
+label = "Work in every app"
+description = "Also runs in apps that take all shortcuts for themselves, such as virtual machines and remote desktops"
+
+["keybinds.<name>.cooldown_ms"]
+label = "Pause between runs"
+description = "Ignores the keys for this long after the action ran"
+unit = "ms"
+
+["keybinds.<name>.submap"]
+label = "Then switch to submap"
+description = "The submap to switch to after the action. Write reset to leave the current one"

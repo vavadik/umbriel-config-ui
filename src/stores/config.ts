@@ -14,7 +14,8 @@ import { isRisky } from '@/lib/editable'
 import { appliesToAll, changedValue, entryChanges, refOf } from '@/lib/entries'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
 import { allCards, buildSections, type Setting } from '@/lib/sections'
-import { isSame, valueIn } from '@/lib/json'
+import { isSame } from '@/lib/json'
+import { modKeyOf } from '@/lib/keybinds'
 import type { Use } from '@/lib/uses'
 import { isSamePath } from '@/lib/schema-path'
 import { defineStore } from 'pinia'
@@ -256,7 +257,7 @@ export const useConfigStore = defineStore('config', () => {
   const uses = shallowRef<{ name: string; uses: Use[] } | null>(null)
 
   /** What `Mod` stands for in shortcuts. */
-  const modKey = computed(() => (valueIn(state.value?.values, ['general', 'mod_key']) as string | null) ?? 'Super')
+  const modKey = computed(() => modKeyOf(state.value?.values))
 
   /** When everything the user changed is saved. */
   const idle = () => queue

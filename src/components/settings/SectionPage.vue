@@ -7,6 +7,7 @@ import { usePreferredReducedMotion } from '@vueuse/core'
 import { computed, nextTick, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FilesPage from './FilesPage.vue'
+import KeybindsPage from '@/components/keybinds/KeybindsPage.vue'
 import ListPage from '@/components/lists/ListPage.vue'
 import NamedEntries from '@/components/lists/NamedEntries.vue'
 import SettingsCard from './SettingsCard.vue'
@@ -17,9 +18,12 @@ const motion = usePreferredReducedMotion()
 
 /** A list inside something with a name, like the passes of a preset, belongs to that card. */
 const isShown = (card: Card) =>
-  card.settings.length > 0 ||
-  isNamed(card.schemaPath) ||
-  card.lists.some((list) => list.schemaPath.includes(NAME))
+  card.schemaPath !== 'keybinds' &&
+  (card.settings.length > 0 ||
+    isNamed(card.schemaPath) ||
+    card.lists.some((list) => list.schemaPath.includes(NAME)))
+
+const hasKeybinds = computed(() => props.section.topLevel.includes('keybinds'))
 
 /** The section's own name is enough for its only list. */
 function titleOf(card: Card, list: EntryList): string | null {
@@ -69,9 +73,10 @@ async function toggle(card: Card) {
         {{ card.title }}
       </Button>
     </div>
-    <p v-if="!section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
+    <p v-if="!hasKeybinds && !section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
       {{ onlyChanged ? t('page.noChanges') : t('page.empty') }}
     </p>
+    <KeybindsPage v-if="hasKeybinds" :section="section" class="mb-6" />
     <div class="flex flex-col gap-2.5">
       <SettingsCard
         v-for="card in section.cards.filter(isShown)"
