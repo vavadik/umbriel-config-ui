@@ -10,10 +10,10 @@ type Values = { [key: string]: JsonValue }
 
 export const schema: Schema = {
   ...savedSchema,
-  options: savedSchema.options.map((option) => makeOption(option)),
+  options: (savedSchema.options as Parameters<typeof makeOption>[0][]).map(makeOption),
 }
 
-export function makeOption(option: object & { path: string; type: string }): SchemaOption {
+export function makeOption(option: Partial<SchemaOption> & Pick<SchemaOption, 'path' | 'type'>): SchemaOption {
   return { format: null, values: null, min: null, max: null, default: null, ...option }
 }
 

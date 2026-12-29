@@ -2,5 +2,14 @@
   "app": {
     "title": "Umbriel Settings",
     "search": "Search settings..."
+  },
+  "setting": {
+    "notSet": "Not set",
+    "emptyList": "Empty list",
+    "noDescription": "No description yet",
+    "setIn": "Set in {file}, line {line}",
+    "overridden": "Temporarily overridden",
+    "restart": "Restart required",
+    "afterRestart": "Available after restarting Umbriel"
   }
 }
