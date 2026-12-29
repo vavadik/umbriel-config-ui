@@ -168,6 +168,12 @@
   body {
     @apply bg-background text-foreground font-sans;
   }
+  /* Everything that reacts to a click, except text fields. */
+  button:not(:disabled),
+  label:has(button:not(:disabled)),
+  [data-slot='slider']:not([data-disabled]) {
+    cursor: pointer;
+  }
 }
 
 /* Shows how transparent a color is. */

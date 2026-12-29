@@ -76,7 +76,7 @@ function cancelTyping() {
               @update:model-value="pick"
               @change-end="release"
             >
-              <ColorAreaArea class="relative h-40 w-full touch-none rounded-md" :style="style">
+              <ColorAreaArea class="relative h-40 w-full cursor-pointer touch-none rounded-md" :style="style">
                 <ColorAreaThumb
                   :aria-label="t('setting.color.area')"
                   class="focus-visible:ring-ring size-4 rounded-full border-2 border-white shadow outline-none focus-visible:ring-3"
@@ -88,7 +88,7 @@ function cancelTyping() {
               :key="channel"
               :channel="channel"
               :model-value="shown ?? '#000000'"
-              class="relative flex h-4 w-full touch-none items-center"
+              class="relative flex h-4 w-full cursor-pointer touch-none items-center"
               @update:model-value="pick"
               @change-end="release"
             >
