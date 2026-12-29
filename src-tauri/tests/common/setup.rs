@@ -28,6 +28,10 @@ impl Setup {
     }
 
     pub fn with(change: impl FnOnce(FakeUmbriel) -> FakeUmbriel) -> Self {
+        Self::with_trials_of(Duration::from_secs(60), change)
+    }
+
+    pub fn with_trials_of(trial: Duration, change: impl FnOnce(FakeUmbriel) -> FakeUmbriel) -> Self {
         let home = tempfile::tempdir().unwrap();
         let folder = home.path().join(".config/umbriel");
         fs::create_dir_all(&folder).unwrap();
@@ -40,10 +44,13 @@ impl Setup {
             .reply_validate_any(json!([]))
             .follow(&folder, &settings);
         let fake = change(fake);
-        let env_home = home.path().display().to_string();
-        let env = Arc::new(move |name: &str| (name == "HOME").then(|| env_home.clone()));
-        let session = Session::new(fake.cli(), env, home.path().join("state"));
-        Self { session: Arc::new(session.confirm_within(Duration::from_millis(400))), home, fake }
+        let session = new_session(&home, &fake);
+        Self { session: Arc::new(session.confirm_within(Duration::from_millis(400)).trials_of(trial)), home, fake }
+    }
+
+    /// The app after it was started again.
+    pub fn another_session(&self) -> Arc<Session> {
+        Arc::new(new_session(&self.home, &self.fake))
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
@@ -91,4 +98,10 @@ pub fn gap(value: i64) -> Vec<Change> {
 
 pub fn problem(severity: &str) -> Value {
     json!([{"severity": severity, "message": "m", "file": null, "line": 1, "column": 1}])
+}
+
+fn new_session(home: &TempDir, fake: &FakeUmbriel) -> Session {
+    let env_home = home.path().display().to_string();
+    let env = Arc::new(move |name: &str| (name == "HOME").then(|| env_home.clone()));
+    Session::new(fake.cli(), env, home.path().join("state"))
 }

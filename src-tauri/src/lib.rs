@@ -1,5 +1,6 @@
 pub mod backup;
 pub mod config_tree;
+pub mod display;
 pub mod editor;
 pub mod message;
 pub mod save;
@@ -15,8 +16,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+use display::TrialStart;
 use message::{AppMessage, MessageCode};
 use save::Change;
 use session::{Env, SaveResult, Session, state_folder};
@@ -27,6 +29,7 @@ use umbriel::UmbrielCli;
 
 const UMBRIEL: &str = "umbriel";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[tauri::command]
 async fn load_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
@@ -53,6 +56,32 @@ async fn clear_override(path: Vec<String>, session: State<'_, Arc<Session>>) -> 
     session.clear_override(&path).await
 }
 
+#[tauri::command]
+async fn start_trial(change: Change, session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
+    session.start_trial(change).await
+}
+
+#[tauri::command]
+async fn keep_trial(id: u32, session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+    session.keep_trial(id).await
+}
+
+#[tauri::command]
+async fn revert_trial(id: u32, session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
+    session.revert_trial(id).await
+}
+
+/// The display setting that a killed app was still trying.
+#[tauri::command]
+async fn leftover_trial(session: State<'_, Arc<Session>>) -> Result<Option<Vec<String>>, ()> {
+    Ok(session.leftover_trial().await)
+}
+
+#[tauri::command]
+async fn clear_leftover(session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
+    session.clear_leftover().await
+}
+
 fn new_session() -> Session {
     let env: Env = Arc::new(|name| std::env::var(name).ok());
     let cli = UmbrielCli::new(UMBRIEL, COMMAND_TIMEOUT);
@@ -75,6 +104,23 @@ fn follow_config(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let _watcher = watcher::watch(session, move || drop(app.emit("config-changed", ())));
         std::future::pending::<()>().await;
+    });
+}
+
+fn follow_trials(app: AppHandle) {
+    let mut events = app.state::<Arc<Session>>().trial_events();
+    tauri::async_runtime::spawn(async move {
+        while let Ok(event) = events.recv().await {
+            let _ = app.emit("trial-ended", event);
+        }
+    });
+}
+
+/// A display setting that nobody kept must not outlive the app.
+fn end_trial(app: &AppHandle) {
+    let session = app.state::<Arc<Session>>().inner().clone();
+    tauri::async_runtime::block_on(async move {
+        let _ = tokio::time::timeout(EXIT_TIMEOUT, session.end_trial()).await;
     });
 }
 
@@ -126,6 +172,7 @@ pub fn run() {
         .setup(|app| {
             follow_theme(app.handle().clone());
             follow_config(app.handle().clone());
+            follow_trials(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -134,11 +181,21 @@ pub fn run() {
             undo_save,
             create_config,
             clear_override,
+            start_trial,
+            keep_trial,
+            revert_trial,
+            leftover_trial,
+            clear_leftover,
             current_theme,
             smooth_scrolling,
             set_smooth_scrolling,
             restart
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start Umbriel Settings");
+        .build(tauri::generate_context!())
+        .expect("failed to start Umbriel Settings")
+        .run(|app, event| {
+            if let RunEvent::ExitRequested { .. } = event {
+                end_trial(app);
+            }
+        });
 }

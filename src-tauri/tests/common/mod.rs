@@ -90,6 +90,32 @@ impl FakeUmbriel {
         self
     }
 
+    /// Accepts every `config set` and `config unset`, after this many failures.
+    pub fn accept_overrides(&self, failures: usize) {
+        fs::write(self.dir.path().join("overrides"), failures.to_string()).unwrap();
+    }
+
+    /// Every `config set` and `config unset` so far, without the word `config`.
+    pub fn overrides(&self) -> Vec<String> {
+        let calls = fs::read_to_string(self.dir.path().join("calls")).unwrap_or_default();
+        let calls = calls.lines().filter_map(|call| call.strip_prefix("config "));
+        calls.filter(|call| call.starts_with("set") || call.starts_with("unset")).map(String::from).collect()
+    }
+
+    /// Keeps a copy of the file as it is at the next temporary change.
+    pub fn copy_at_unset(&self, file: &Path) {
+        fs::write(self.dir.path().join("watched"), file.display().to_string()).unwrap();
+    }
+
+    pub fn copied(&self) -> String {
+        fs::read_to_string(self.dir.path().join("copied")).unwrap()
+    }
+
+    /// Answers with a shell script.
+    pub fn script(&self, args: &str, script: &str) {
+        fs::write(self.file(args, "run"), script).unwrap();
+    }
+
     pub fn calls(&self) -> usize {
         fs::read_to_string(self.dir.path().join("calls")).unwrap_or_default().lines().count()
     }

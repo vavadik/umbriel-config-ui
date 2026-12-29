@@ -205,7 +205,7 @@ impl Plan<'_> {
 }
 
 /// None for a reset.
-fn new_value(option: &SchemaOption, path: &[String], action: &Action) -> Result<Option<Value>, AppMessage> {
+pub(crate) fn new_value(option: &SchemaOption, path: &[String], action: &Action) -> Result<Option<Value>, AppMessage> {
     let bad = |detail: String| message(MessageCode::SaveBadValue, [("path", &path.join(".")), ("detail", &detail)]);
     match action {
         Action::Reset => Ok(None),
@@ -228,7 +228,7 @@ fn whole_number(value: &Json) -> Option<i64> {
     Some(value.as_i64().unwrap_or(number as i64))
 }
 
-fn parse_value(text: &str) -> Result<Value, String> {
+pub(crate) fn parse_value(text: &str) -> Result<Value, String> {
     let line = format!("x = {}\n", text.trim());
     let mut document: DocumentMut = line.parse().map_err(|error: toml_edit::TomlError| error.message().to_string())?;
     match document.remove("x") {

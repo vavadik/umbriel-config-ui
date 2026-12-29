@@ -10,12 +10,13 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 use time::OffsetDateTime;
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::{Mutex, Notify, broadcast};
 use tokio::time::{Instant, sleep};
 use ts_rs::TS;
 
 use crate::backup;
 use crate::config_tree::LoadedConfig;
+use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
 use crate::message::{AppMessage, MessageCode};
 use crate::save::{Change, FileChange, check, is_risky, plan_changes, requested_value, reversed, write};
 use crate::state::{ConfigState, Loaded, load_state, same_value, user_config_path};
@@ -26,26 +27,33 @@ pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 const POLL: Duration = Duration::from_millis(50);
 
 pub struct Session {
-    cli: UmbrielCli,
+    pub(crate) cli: UmbrielCli,
     env: Env,
-    state_folder: PathBuf,
+    pub(crate) state_folder: PathBuf,
     confirm: Duration,
-    inner: Mutex<Inner>,
+    pub(crate) trial_length: Duration,
+    pub(crate) trial_ended: broadcast::Sender<TrialEnded>,
+    pub(crate) inner: Mutex<Inner>,
     loaded: Notify,
 }
 
 #[derive(Default)]
-struct Inner {
-    loaded: Option<Loaded>,
-    undo: Vec<UndoStep>,
+pub(crate) struct Inner {
+    pub loaded: Option<Loaded>,
+    pub undo: Vec<UndoStep>,
+    pub trial: Option<RunningTrial>,
+    /// How many there were.
+    pub trials: u32,
     /// Made before the first save of this run.
     backup: Option<PathBuf>,
 }
 
-struct UndoStep {
+pub(crate) struct UndoStep {
     changes: Vec<FileChange>,
     /// What Umbriel used before, for each changed setting.
     values: Vec<(Vec<String>, Value)>,
+    /// The rotation or resolution the display used before, as TOML.
+    pub live: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -65,12 +73,26 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 
 impl Session {
     pub fn new(cli: UmbrielCli, env: Env, state_folder: PathBuf) -> Self {
-        Self { cli, env, state_folder, confirm: Duration::from_secs(2), inner: Mutex::default(), loaded: Notify::new() }
+        Self {
+            cli,
+            env,
+            state_folder,
+            confirm: Duration::from_secs(2),
+            trial_length: Duration::from_secs(15),
+            trial_ended: broadcast::channel(16).0,
+            inner: Mutex::default(),
+            loaded: Notify::new(),
+        }
     }
 
     /// How long to wait until Umbriel uses a saved value.
     pub fn confirm_within(self, confirm: Duration) -> Self {
         Self { confirm, ..self }
+    }
+
+    /// How long the user has to keep a display setting.
+    pub fn trials_of(self, trial_length: Duration) -> Self {
+        Self { trial_length, ..self }
     }
 
     pub async fn load(&self) -> Result<ConfigState, AppMessage> {
@@ -81,12 +103,19 @@ impl Session {
         if let Some(change) = changes.iter().find(|change| is_risky(&change.path)) {
             return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &change.path.join("."))]));
         }
-        self.save_locked(&mut *self.inner.lock().await, &changes).await
+        let inner = &mut *self.inner.lock().await;
+        refuse_during_trial(inner)?;
+        self.save_locked(inner, &changes).await
     }
 
     /// Takes back the last save, if nobody changed its files since.
     pub async fn undo(&self) -> Result<SaveResult, AppMessage> {
         let inner = &mut *self.inner.lock().await;
+        refuse_during_trial(inner)?;
+        self.undo_locked(inner).await
+    }
+
+    pub(crate) async fn undo_locked(&self, inner: &mut Inner) -> Result<SaveResult, AppMessage> {
         let step = inner.undo.last().ok_or_else(|| AppMessage::new(MessageCode::NothingToUndo, []))?;
         let changed = step.changes.iter().find(|change| fs::read_to_string(&change.path).ok() != change.before);
         if let Some(change) = changed {
@@ -98,13 +127,24 @@ impl Session {
         let applied = self
             .confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path))))
             .await;
-        Ok(SaveResult { state: self.reload(inner).await?, applied })
+        let state = self.reload(inner).await?;
+        if let (Some(live), [(path, _)]) = (step.live, step.values.as_slice()) {
+            self.settle(inner, path, Some(live)).await?;
+        }
+        Ok(SaveResult { state, applied })
     }
 
     /// Drops a value set with `umbriel config set`.
     pub async fn clear_override(&self, path: &[String]) -> Result<ConfigState, AppMessage> {
         let inner = &mut *self.inner.lock().await;
-        self.cli.clear_override(path).await?;
+        refuse_during_trial(inner)?;
+        if inner.loaded.is_none() {
+            self.reload(inner).await?;
+        }
+        match self.default_value(path).await {
+            Some(old) => self.settle(inner, path, Some(old)).await?,
+            None => self.cli.clear_override(path).await?,
+        }
         self.reload(inner).await
     }
 
@@ -170,7 +210,7 @@ impl Session {
         files.iter().chain(&targets).filter_map(existing).collect()
     }
 
-    async fn reload(&self, inner: &mut Inner) -> Result<ConfigState, AppMessage> {
+    pub(crate) async fn reload(&self, inner: &mut Inner) -> Result<ConfigState, AppMessage> {
         inner.loaded = None;
         let env = self.env.clone();
         let mut loaded = load_state(&self.cli, &move |name| env(name)).await?;
@@ -180,7 +220,7 @@ impl Session {
         Ok(inner.loaded.insert(loaded).state.clone())
     }
 
-    async fn save_locked(&self, inner: &mut Inner, changes: &[Change]) -> Result<SaveResult, AppMessage> {
+    pub(crate) async fn save_locked(&self, inner: &mut Inner, changes: &[Change]) -> Result<SaveResult, AppMessage> {
         if inner.loaded.is_none() {
             self.reload(inner).await?;
         }
@@ -217,7 +257,7 @@ impl Session {
         let expected: Vec<_> = changes.iter().map(|change| requested_value(&state.schema, change)).collect();
         let values: Vec<_> =
             changes.iter().map(|change| (change.path.clone(), value_at(&state.values, &change.path).clone())).collect();
-        inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone() });
+        inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone(), live: None });
         let applied = self
             .confirm(|now| {
                 values.iter().zip(&expected).all(|((path, old), expected)| {
@@ -255,6 +295,6 @@ fn changed_file(config: &LoadedConfig) -> Option<String> {
     edited.or_else(appeared)
 }
 
-fn value_at<'a>(values: &'a Value, path: &[String]) -> &'a Value {
+pub(crate) fn value_at<'a>(values: &'a Value, path: &[String]) -> &'a Value {
     path.iter().fold(values, |value, key| &value[key.as_str()])
 }
