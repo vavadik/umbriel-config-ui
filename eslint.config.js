@@ -11,6 +11,15 @@ export default [
     languageOptions: { parserOptions: { parser: ts.parser } },
     rules: {
       'vue/multi-word-component-names': ['error', { ignores: ['App'] }],
+      // The browser changes these on scroll. Use the Input and Slider components.
+      'vue/no-restricted-static-attribute': [
+        'error',
+        ...['number', 'range'].map((value) => ({
+          key: 'type',
+          value,
+          message: 'The scroll wheel must never change a setting.',
+        })),
+      ],
       'vue/max-attributes-per-line': 'off',
       'vue/singleline-html-element-content-newline': 'off',
     },

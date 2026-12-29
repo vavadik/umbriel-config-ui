@@ -169,6 +169,8 @@ Keybinds are named keys, not a list, so they follow the normal saving rules, exc
 | `array_of_tables` | List of collapsible cards |
 | Anything unknown | Raw TOML field, still validated |
 
+The scroll wheel always scrolls the page and never changes a setting, even when a control has focus. This rules out the browser's own number and range inputs, and Reka UI's `NumberField` and `ColorField` unless their wheel handling is turned off. A test covers every control, and new controls must be added to it.
+
 | Format | Extra help |
 |---|---|
 | `action` | Action picker from `umbriel complete`, with descriptions and arguments |
