@@ -8,6 +8,11 @@ if [ -e "$dir/$name.hang" ]; then
   echo $$ >"$dir/pid"
   exec sleep 30
 fi
+if [ -e "$dir/$name.stream" ]; then
+  cat "$dir/$name.stream"
+  [ -e "$dir/$name.ends" ] && exit 0
+  exec sleep 30
+fi
 [ -e "$dir/$name.exit" ] || exit 64
 cat "$dir/$name.out"
 cat "$dir/$name.err" >&2

@@ -42,6 +42,19 @@ impl FakeUmbriel {
         self
     }
 
+    /// Prints `lines`, then ends or stays open like a real subscription.
+    pub fn stream(self, args: &str, lines: &[&str], then_exit: bool) -> Self {
+        fs::write(self.file(args, "stream"), lines.join("\n") + "\n").unwrap();
+        if then_exit {
+            fs::write(self.file(args, "ends"), "").unwrap();
+        }
+        self
+    }
+
+    pub fn calls(&self) -> usize {
+        fs::read_to_string(self.dir.path().join("calls")).unwrap_or_default().lines().count()
+    }
+
     pub fn path(&self) -> PathBuf {
         self.dir.path().join("umbriel")
     }
