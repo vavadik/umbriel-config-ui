@@ -227,7 +227,7 @@ describe('renaming', () => {
     })
     await menu(app, 'DP-1', 'Delete')
     await flushPromises()
-    expect(app.get('main [role=alert]').text()).toContain('Reset its scale')
+    expect(app.get('main [role=alert]').text()).toContain('Reset those first')
   })
 })
 

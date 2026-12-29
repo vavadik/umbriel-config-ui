@@ -340,3 +340,36 @@ test('undo names the list', async () => {
   await flushPromises()
   expect(app.get('[data-notice]').text()).toContain('Window rule')
 })
+
+test('a copy follows its original until it is added', async () => {
+  const { app, saves, current } = await openApp(three(), { section })
+  await menu(app, 1, 'Duplicate')
+  await toggle(app, 1)
+  await fill(app, 'Opacity', '0.6')
+  await menu(app, 0, 'Delete')
+  await buttonIn(app.get('[data-draft-actions]'), 'Add').trigger('click')
+  await flushPromises()
+  await click(outside('Apply to every window'))
+  await flushPromises()
+  expect(saves.at(-1)).toMatchObject({ value: { kind: 'add', after: { index: 0, was: { name: 'Two', opacity: 0.6 } } } })
+  expect(current().tree!.entries.map((entry) => entry.value)).toEqual([
+    { name: 'Two', opacity: 0.6 }, { name: 'Two', opacity: 0.5 }, { name: 'Three', opacity: 0.9 },
+  ])
+})
+
+test('an entry can move beside one that is just being edited', async () => {
+  const waiting: (() => void)[] = []
+  const { app, saves, current } = await openApp(three(), {
+    section,
+    onSave: () => new Promise<void>((resolve) => waiting.push(resolve)),
+  })
+  await toggle(app, 1)
+  await fill(app, 'Opacity', '0.6')
+  await menu(app, 0, 'Move down')
+  waiting.shift()!()
+  await flushPromises()
+  expect(saves[1]).toMatchObject({ value: { kind: 'move', beside: { was: { name: 'Two', opacity: 0.6 } } } })
+  waiting.shift()!()
+  await flushPromises()
+  expect(current().tree!.entries.map(({ value }) => Object(value).name)).toEqual(['Two', 'One', 'Three'])
+})

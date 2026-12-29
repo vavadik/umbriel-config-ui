@@ -1,4 +1,5 @@
 import type { Action } from '@/bindings/Action'
+import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { EntryRef } from '@/bindings/EntryRef'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
@@ -117,32 +118,43 @@ export const useConfigStore = defineStore('config', () => {
     })
   }
 
-  /** What entries become once the waiting edits are saved. */
-  const foreseen = new Map<string, { value: JsonValue; edits: number }>()
+  /** The edits of each entry that aren't saved yet. */
+  const waiting = new Map<string, Change[][]>()
+
+  /** What the entry becomes once these are saved. */
+  function foresee(value: JsonValue, edits: Change[][]): JsonValue {
+    return edits.reduce((value, changes) => {
+      try {
+        return changedValue(value, changes)
+      } catch {
+        // Rust says what is wrong with it.
+        return value
+      }
+    }, value)
+  }
 
   /** Every way of changing a field of an entry goes through here, so the question is never missed. */
   async function save(setting: Setting, action: Action): Promise<void> {
     const { entry } = setting
-    if (!entry) return send(setting, action)
+    if (!entry) return send(setting, action, null)
     const key = keyOf([entry.file, ...entry.list, String(entry.index)])
-    const before = foreseen.get(key)?.value ?? entry.value
-    let after = before
-    try {
-      after = changedValue(before, entryChanges(setting, action))
-    } catch {
-      // Rust says what is wrong with it.
-    }
+    const edit = entryChanges(setting, action)
+    const before = foresee(entry.value, waiting.get(key) ?? [])
+    const after = foresee(before, [edit])
     const list = setting.schemaPath.split('[]')[0]!
-    if (!appliesToAll(list, before) && appliesToAll(list, after) && !(await askAboutAll(list))) return
-    const edit = { value: after, edits: (foreseen.get(key)?.edits ?? 0) + 1 }
-    foreseen.set(key, edit)
-    await send(setting, action)
-    const now = foreseen.get(key)
-    // After a refused edit the guess is wrong, so it starts again from what is saved.
-    if (now && (--now.edits === 0 || errors.has(keyOf(setting.path)))) foreseen.delete(key)
+    // Earlier edits may be saved before there is an answer.
+    const ref = refOf(entry)
+    expected.add(ref)
+    if (!appliesToAll(list, before) && appliesToAll(list, after) && !(await askAboutAll(list))) {
+      expected.delete(ref)
+      return
+    }
+    waiting.set(key, [...(waiting.get(key) ?? []), edit])
+    await send(setting, action, ref)
+    waiting.set(key, waiting.get(key)!.filter((other) => other !== edit))
   }
 
-  function send(setting: Setting, action: Action): Promise<void> {
+  function send(setting: Setting, action: Action, entry: EntryRef | null): Promise<void> {
     const key = keyOf(setting.path)
     const id = ++changes
     errors.delete(key)
@@ -150,8 +162,8 @@ export const useConfigStore = defineStore('config', () => {
       pending.set(key, { value: action.kind === 'set' ? action.value : setting.option.default, id })
     }
     const change = { path: setting.path, action }
-    const request: Request = setting.entry
-      ? { kind: 'list', value: { kind: 'edit', entry: refOf(setting.entry), changes: entryChanges(setting, action) } }
+    const request: Request = entry
+      ? { kind: 'list', value: { kind: 'edit', entry, changes: entryChanges(setting, action) } }
       : { kind: 'values', value: [change] }
     const settle = follow(request)
     return enqueue(async () => {
@@ -188,13 +200,15 @@ export const useConfigStore = defineStore('config', () => {
 
   /** Once an edit is saved, the next ones for the same entry have to expect its new value. */
   function follow(request: Request): (isSaved: boolean) => void {
-    const change = request.kind === 'list' && request.value.kind !== 'add' ? request.value : null
-    if (!change) return () => {}
-    const ref = change.entry
-    expected.add(ref)
+    if (request.kind !== 'list') return () => {}
+    const change = request.value
+    const refs = change.kind === 'add' ? [change.after] : [change.entry, change.kind === 'move' ? change.beside : null]
+    const used = refs.filter((ref) => ref !== null)
+    used.forEach((ref) => expected.add(ref))
     return (isSaved) => {
-      expected.delete(ref)
+      used.forEach((ref) => expected.delete(ref))
       if (!isSaved || change.kind !== 'edit') return
+      const ref = change.entry
       const isSameEntry = (other: Omit<EntryRef, 'was'>) =>
         other.file === ref.file && other.index === ref.index && isSamePath(other.list, ref.list)
       const now = state.value?.tree?.entries.find(isSameEntry)

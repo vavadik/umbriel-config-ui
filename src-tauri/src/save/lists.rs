@@ -37,8 +37,8 @@ impl Plan<'_> {
                         let below = EntryAt { index: at.index + 1, ..at };
                         self.change(&file, list, |old| editor::insert_entry(old, &below, &text))
                     }
-                    // Its file can't be changed, so the copy goes where new entries go.
-                    Err(error) if error.code == MessageCode::ListChanged => Err(error),
+                    // The original is gone or its file can't be changed, so the copy goes where new
+                    // entries go.
                     Ok(None) | Err(_) => {
                         let name = format!("{}.toml", list[0]);
                         let end = EntryAt { list: list.clone(), index: usize::MAX };

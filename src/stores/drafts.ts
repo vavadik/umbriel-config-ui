@@ -1,12 +1,12 @@
 import type { Action } from '@/bindings/Action'
 import type { EntryRef } from '@/bindings/EntryRef'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
-import { appliesToAll, changedValue, entryChanges, kindOf } from '@/lib/entries'
+import { appliesToAll, changedValue, entryChanges, kindOf, locate } from '@/lib/entries'
 import type { Failure } from '@/lib/ipc'
 import type { EntryList, NameList, Setting } from '@/lib/sections'
 import { isSamePath } from '@/lib/schema-path'
 import { defineStore } from 'pinia'
-import { shallowRef } from 'vue'
+import { shallowRef, watch } from 'vue'
 import { useConfigStore } from './config'
 
 /** An entry that isn't in any file yet. */
@@ -27,6 +27,15 @@ export const useDraftsStore = defineStore('drafts', () => {
   const config = useConfigStore()
   const drafts = shallowRef<Draft[]>([])
   let count = 0
+
+  watch(
+    () => config.state?.tree?.entries,
+    (now, before) => {
+      if (!now || !before) return
+      drafts.value = drafts.value.map((draft) => ({ ...draft, after: draft.after && locate(draft.after, before, now) }))
+    },
+    { flush: 'sync' },
+  )
 
   function add({ list, schemaPath }: Pick<EntryList, 'list' | 'schemaPath'>, value: JsonValue = {}, after: EntryRef | null = null) {
     const id = ++count

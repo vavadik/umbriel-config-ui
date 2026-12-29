@@ -125,3 +125,14 @@ test('a list that is only shown has no buttons', () => {
   expect(wrapper.findAll('button')).toEqual([])
   expect(wrapper.get('input').attributes('disabled')).toBeDefined()
 })
+
+test('leaving a field without typing changes nothing, and spaces in texts stay', async () => {
+  const control = openControl(strings, [' - Videos$', ''])
+  await control.field('Thing: entry 1').trigger('blur')
+  await control.field('Thing: entry 2').trigger('blur')
+  await control.field('Thing: entry 2').trigger('keydown', { key: 'Enter' })
+  expect(control.saved).toEqual([])
+  await control.field('Thing: entry 1').setValue(' - Music')
+  await control.field('Thing: entry 1').trigger('blur')
+  expect(control.saved).toEqual([[' - Music', '']])
+})

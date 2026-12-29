@@ -392,3 +392,16 @@ async fn every_action_without_arguments_is_accepted() {
     let state = umbriel.session.load().await.unwrap();
     assert_eq!(state.diagnostics, []);
 }
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_rule_with_a_warning_does_not_block_the_others() {
+    let rules = "[[window_rule]]\nmatch.app_id = \"^a$\"\nopacity = 0.9\n\n\
+                 [[window_rule]]\nmatch.app_id = \"^b$\"\nno_such_setting = 1\n";
+    let umbriel = Umbriel::start(rules).await;
+    let state = umbriel.session.load().await.unwrap();
+    assert_eq!(state.diagnostics.len(), 1, "{:?}", state.diagnostics);
+    let first = Request::List(ListChange::Remove { entry: entry(&state, "window_rule", 0) });
+    let state = umbriel.session.save(first).await.unwrap().state.unwrap();
+    assert!(state.diagnostics[0].message.contains("window_rule[0]"), "{:?}", state.diagnostics);
+}

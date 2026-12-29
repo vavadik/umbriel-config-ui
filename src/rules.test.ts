@@ -144,6 +144,47 @@ describe('removing the last condition asks first', () => {
     expect(dialog()).not.toBeNull()
   })
 
+  const both = [{ match: { app_id: '^a$', title: '^b$' }, opacity: 0.9 }]
+  const removeSetting = async (app: VueWrapper, label: string) => {
+    await buttonIn(row(app, label), 'Remove').trigger('click')
+    await flushPromises()
+  }
+
+  /** Saves wait until they are let through or refused. */
+  async function openSlow(rules: JsonValue[]) {
+    const waiting: ((refusal?: unknown) => Promise<void>)[] = []
+    const onSave = () =>
+      new Promise<void>((resolve, reject) => {
+        waiting.push(async (refusal) => {
+          if (refusal) reject(refusal)
+          else resolve()
+          await flushPromises()
+        })
+      })
+    return { ...(await open(rules, { onSave })), next: (refusal?: unknown) => waiting.shift()!(refusal) }
+  }
+
+  test('also after another edit was refused', async () => {
+    const { app, saves, next } = await openSlow(both)
+    await fill(app, 'Opacity', '0.5')
+    await removeSetting(app, 'Title')
+    await next({ code: 'save_rejected', params: { file: '', line: '', detail: '' } })
+    expect(saves).toHaveLength(2)
+    await removeSetting(app, 'App ID')
+    expect(dialog()).not.toBeNull()
+  })
+
+  test('and the answer counts when an earlier edit is saved meanwhile', async () => {
+    const { app, saves, next } = await openSlow(only)
+    await fill(app, 'Opacity', '0.5')
+    await removeSetting(app, 'App ID')
+    await next()
+    await click(outside('Apply to every window'))
+    expect(saves[1]).toMatchObject({ value: { kind: 'edit', entry: { was: { match: { app_id: '^a$' }, opacity: 0.5 } } } })
+    await next()
+    expect(app.text()).not.toContain('The list has changed')
+  })
+
   test('when a draft has none', async () => {
     const { app, saves } = await open([])
     await buttonIn(app, 'Add window rule').trigger('click')

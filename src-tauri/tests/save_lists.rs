@@ -292,3 +292,27 @@ fn the_schema_knows_the_fields_of_lists() {
     assert_eq!(found(&["layout"], &["gap"]), None);
     assert_eq!(found(&["window_rule"], &["nope"]), None);
 }
+
+#[tokio::test]
+async fn a_copy_is_added_even_when_the_original_is_gone() {
+    let lists = Lists::new();
+    let original = lists.entry("b").await;
+    lists.save(ListChange::Remove { entry: original.clone() }).await.unwrap();
+    lists.save(add(json!({ "match": { "title": "new" } }), Some(original))).await.unwrap();
+    assert!(lists.0.read("umbriel-settings/window_rule.toml").contains("\"new\""));
+}
+
+#[tokio::test]
+async fn a_warning_about_a_rule_that_moves_is_not_a_new_one() {
+    let lists = Lists::new();
+    let warning = |indexes: &[u32]| -> Value {
+        let about = |index: &u32| json!({ "severity": "warning", "message": format!("invalid regex in window_rule[{index}].match.title"), "file": null, "line": 1, "column": 1 });
+        indexes.iter().map(about).collect()
+    };
+    lists.0.diagnostics(warning(&[1]));
+    let entry = lists.entry("a").await;
+    lists.0.fake.set_validate_any(warning(&[0, 2]));
+    assert_eq!(lists.save(ListChange::Remove { entry: entry.clone() }).await.err(), Some(MessageCode::SaveRejected));
+    lists.0.fake.set_validate_any(warning(&[0]));
+    assert!(lists.save(ListChange::Remove { entry }).await.unwrap().applied);
+}

@@ -382,7 +382,7 @@
     },
     "display_in_use": {
       "title": "{name} is connected",
-      "body": "Its settings can't be renamed or removed all at once, because that could leave the display unusable. Reset its scale, resolution, rotation, position and similar settings first; each one has its countdown."
+      "body": "This would change its scale, resolution, rotation, position or similar settings all at once, which could leave the display unusable. Reset those first; each one has its countdown."
     },
     "save_unknown_setting": {
       "title": "This can't be changed here yet",

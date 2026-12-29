@@ -223,3 +223,36 @@ test('only the open keybind has a form', async () => {
   await expand(app, 'Mod+F8')
   expect(app.findAll('input[aria-label=Keys]')).toHaveLength(1)
 })
+
+test('new keys stay in their submap', async () => {
+  const { app, saves } = await open([['submap[resize],H', 'window-close']])
+  const chord = 'submap[resize],H'
+  await expand(app, chord)
+  await press(row(app, chord), 'Record')
+  await emit('recording-ended', 'L')
+  await flushPromises()
+  expect(saves).toEqual([
+    { kind: 'name', value: { kind: 'rename', path: ['keybinds', chord], to: 'submap[resize],L' } },
+  ])
+})
+
+test('the keyboard comes back when the dialog goes away while it starts', async () => {
+  const commands: string[] = []
+  let start = () => {}
+  const { app } = await open([['Mod+Q', 'window-close']], {
+    answer: (command) => {
+      if (command === 'list_actions') return actions
+      if (command.endsWith('_recording')) commands.push(command)
+      if (command === 'start_recording') return new Promise((resolve) => (start = () => resolve(null)))
+      if (command === 'stop_recording') return null
+    },
+  })
+  await expand(app, 'Mod+Q')
+  await press(row(app, 'Mod+Q'), 'Record')
+  app.unmount()
+  await flushPromises()
+  const before = commands.length
+  start()
+  await flushPromises()
+  expect(commands.slice(before)).toEqual(['stop_recording'])
+})

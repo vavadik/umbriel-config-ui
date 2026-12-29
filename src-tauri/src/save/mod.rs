@@ -22,9 +22,9 @@ mod lists;
 mod names;
 mod values;
 
+use values::Plan;
 pub use values::{from_json, plan_changes};
 pub(crate) use values::{new_value, parse_value};
-use values::Plan;
 
 const NOCTALIA_INCLUDE: &str = "noctalia.toml";
 const INDEX: &str = "index.toml";
@@ -120,13 +120,14 @@ pub async fn check(
 ) -> Result<Vec<Diagnostic>, AppMessage> {
     let staged = Staged::create(config, changes)?;
     let after = cli.validate_file(&staged_path(&config.root)).await?.diagnostics;
-    let mut known: Vec<_> = before.iter().map(|old| (&old.severity, &old.message, &old.file)).collect();
+    let mut known: Vec<_> = before.iter().map(|old| (&old.severity, without_places(&old.message), &old.file)).collect();
     let mut added = Vec::new();
     for mut problem in after {
         problem.message = problem.message.replace(STAGED, "");
         problem.file = problem.file.map(|file| file.replace(STAGED, ""));
-        // Line numbers move, so they say nothing about whether a problem is new.
-        let same = known.iter().position(|old| *old == (&problem.severity, &problem.message, &problem.file));
+        // Lines and list entries move, so their numbers say nothing about whether a problem is new.
+        let text = without_places(&problem.message);
+        let same = known.iter().position(|old| *old == (&problem.severity, text.clone(), &problem.file));
         match same {
             Some(index) => drop(known.swap_remove(index)),
             None => added.push(problem),
@@ -134,6 +135,18 @@ pub async fn check(
     }
     drop(staged);
     Ok(added)
+}
+
+/// `window_rule[3].opacity` becomes `window_rule[].opacity`.
+fn without_places(message: &str) -> String {
+    let mut parts = message.split('[');
+    let mut text = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let rest = part.trim_start_matches(|letter: char| letter.is_ascii_digit());
+        text.push('[');
+        text.push_str(if rest.starts_with(']') { rest } else { part });
+    }
+    text
 }
 
 fn staged_path(path: &Path) -> PathBuf {
@@ -181,7 +194,8 @@ impl Staged {
                 let copy = copy.strip_prefix(folder).unwrap_or(&copy);
                 Some(copy.display().to_string())
             });
-            let text = text.map_err(|_| message(MessageCode::SaveGuardFailed, [("file", &file.display().to_string())]))?;
+            let text =
+                text.map_err(|_| message(MessageCode::SaveGuardFailed, [("file", &file.display().to_string())]))?;
             staged.write(folder, &staged_path(file), &text).map_err(|error| write_failed(file, &error))?;
         }
         Ok(staged)
@@ -209,9 +223,10 @@ pub fn write(changes: &[FileChange], backup: Option<&Path>) -> Result<(), AppMes
     for (index, change) in changes.iter().enumerate() {
         let Err(error) = replace(&change.path, change.after.as_deref()) else { continue };
         // Every file gets its chance, even when another one can't be restored.
-        let failed = changes[..index].iter().rev().filter_map(|done| {
-            replace(&done.path, done.before.as_deref()).err().map(|error| (done, error))
-        });
+        let failed = changes[..index]
+            .iter()
+            .rev()
+            .filter_map(|done| replace(&done.path, done.before.as_deref()).err().map(|error| (done, error)));
         let left: Vec<_> = failed.collect();
         let Some((_, last)) = left.last() else { return Err(write_failed(&change.path, &error)) };
         let files: Vec<_> = left.iter().map(|(done, _)| done.path.display().to_string()).collect();
@@ -276,10 +291,7 @@ pub(crate) fn create(path: &Path, text: &[u8]) -> io::Result<()> {
 }
 
 fn write_failed(file: &Path, error: &io::Error) -> AppMessage {
-    message(
-        MessageCode::SaveWriteFailed,
-        [("file", &file.display().to_string()), ("detail", &error.to_string())],
-    )
+    message(MessageCode::SaveWriteFailed, [("file", &file.display().to_string()), ("detail", &error.to_string())])
 }
 
 pub(crate) fn needs_manual_edit(path: &[String], file: &str) -> AppMessage {

@@ -8,6 +8,8 @@ const props = defineProps<{
   label: string
   disabled?: boolean
   numeric?: boolean
+  /** Not in the list yet. */
+  isNew?: boolean
   /** What is wrong with a text, or null. */
   check: (text: string) => string | null
 }>()
@@ -18,11 +20,14 @@ const { text: shown, typed, discard } = useDraft(() => props.text)
 const error = ref<string | null>(null)
 
 function commit(enter: boolean) {
-  const text = (typed() ?? props.text).trim()
-  error.value = text === '' ? null : props.check(text)
+  const input = typed() ?? (props.isNew ? '' : null)
+  const isBlank = !input?.trim()
+  // Spaces can matter in a text, such as at the end of a pattern.
+  const text = isBlank ? '' : props.numeric ? input!.trim() : input!
+  error.value = isBlank ? null : props.check(text)
   if (error.value) return
   discard()
-  if (text !== props.text || text === '') emit('commit', text, enter)
+  if (input !== null) emit('commit', text, enter)
 }
 
 function cancel() {

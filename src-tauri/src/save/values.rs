@@ -15,6 +15,14 @@ fn is_changeable(option: &SchemaOption) -> bool {
     !option.path.starts_with("include.") && !is_group(option)
 }
 
+/// A keybind may be a section of its own, and then its action goes inside.
+fn only_action(edit: &Edit) -> Option<Edit> {
+    let Edit::Set { path, value } = edit else { return None };
+    let is_action = path[0] == "keybinds" && value.as_str().is_some_and(|text| text != "unbind");
+    is_action
+        .then(|| Edit::Set { path: path.clone(), value: InlineTable::from_iter([("action", value.clone())]).into() })
+}
+
 pub(super) struct Plan<'a> {
     pub(super) config: &'a LoadedConfig,
     pub(super) files: BTreeMap<PathBuf, (Option<String>, String)>,
@@ -101,7 +109,13 @@ impl<'a> Plan<'a> {
 
     fn edit(&mut self, file: &Path, edit: Edit) -> Result<(), AppMessage> {
         let (Edit::Set { path, .. } | Edit::Remove { path }) = &edit;
-        self.change(file, &path.clone(), |text| editor::apply(text, &[edit]))
+        self.change(file, &path.clone(), |text| {
+            let result = editor::apply(text, std::slice::from_ref(&edit));
+            match (&result, only_action(&edit)) {
+                (Err(EditError::NotATable(at)), Some(edit)) if at == path => editor::apply(text, &[edit]),
+                _ => result,
+            }
+        })
     }
 
     pub(super) fn change(

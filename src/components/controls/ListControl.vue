@@ -146,6 +146,7 @@ async function focus(index: number) {
       <li v-if="isAdding">
         <ListItem
           text=""
+          is-new
           :label="t('control.list.new', { setting: label })"
           :numeric="isNumeric"
           :check="check"

@@ -34,9 +34,16 @@ function undo() {
   discard()
 }
 
-function record(chord: string) {
+function use(chord: string) {
   undo()
   if (chord !== props.value) emit('change', chord)
+}
+
+/** Only keys can be recorded, so the keybind stays in its submap. */
+function record(text: string) {
+  const chord = parseChord(text)!
+  const submap = chord.submap || (parseChord(props.value)?.submap ?? '')
+  use(writeChord({ ...chord, submap }, config.modKey))
 }
 
 /** Umbriel wants a modifier with these, or no app could be clicked any more. */
@@ -45,7 +52,7 @@ const pointer = computed(() =>
     label: t(`chord.pointer.${key}`),
     run: () => {
       const { submap = '', modifiers = [] } = parseChord(text.value.trim()) ?? {}
-      record(writeChord({ submap, modifiers: modifiers.length ? modifiers : ['Mod'], key }, config.modKey))
+      use(writeChord({ submap, modifiers: modifiers.length ? modifiers : ['Mod'], key }, config.modKey))
     },
   })),
 )

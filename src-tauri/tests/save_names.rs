@@ -233,3 +233,50 @@ async fn removing_the_unbind_line_brings_the_keybind_back() {
     assert_eq!(result.state.unwrap().values["keybinds"]["Mod+Q"], "window-close");
     assert_eq!(names.0.read("general.toml"), GENERAL);
 }
+
+const IDENTITY: &str = "Acme Wide 27 X1";
+
+/// One display is connected, and it can be named by its port or by what it is.
+fn with_display(general: &str) -> Names {
+    let names = Names::new(general, "");
+    let output =
+        json!([{ "name": "DP-1", "config_name": IDENTITY, "enabled": true, "transform": "normal", "modes": [] }]);
+    names.0.fake.set_reply("outputs --json", &output.to_string(), "", 0);
+    names
+}
+
+#[tokio::test]
+async fn a_section_for_the_same_display_must_not_replace_its_settings() {
+    let in_use = Some(MessageCode::DisplayInUse);
+    // Umbriel uses only the section with the identity, in any case, so the scale would be gone.
+    let names = with_display("[output.DP-1]\nscale = 1.5\n");
+    assert_eq!(names.add(&["output", "acme wide 27 x1"], json!({})).await.err(), in_use);
+    assert!(names.add(&["output", "HDMI-A-1"], json!({})).await.unwrap().applied);
+
+    let names = with_display("[output.OLD]\nenabled = false\n");
+    assert_eq!(names.rename(&["output", "OLD"], "acme wide 27 x1").await.err(), in_use);
+
+    let general = format!("[output.DP-1]\nscale = 1.5\n\n[output.\"{IDENTITY}\"]\nvrr = \"on\"\n");
+    assert_eq!(with_display(&general).remove(&["output", IDENTITY]).await.err(), in_use);
+
+    // Nobody uses this section, because the other one wins.
+    let general = format!("[output.DP-1]\nscale = 1.5\n\n[output.\"{IDENTITY}\"]\nscale = 2.0\n");
+    assert!(with_display(&general).remove(&["output", "DP-1"]).await.unwrap().applied);
+}
+
+#[tokio::test]
+async fn a_keybind_with_a_section_of_its_own_can_lose_its_options() {
+    let sections = [
+        "[keybinds.\"Mod+K\"]\naction = \"window-close\"\nrepeat = false\n",
+        "[keybinds]\n\"Mod+K\".action = \"window-close\"\n\"Mod+K\".repeat = false\n",
+    ];
+    for section in sections {
+        let names = Names::new(section, "");
+        let plain = change(&["keybinds", "Mod+K"], Action::Set(json!("overview-toggle")));
+        names.0.save(vec![plain]).await.unwrap();
+        let text = section.replace("window-close", "overview-toggle");
+        let left: String =
+            text.lines().filter(|line| !line.contains("repeat")).map(|line| format!("{line}\n")).collect();
+        assert_eq!(names.0.read("general.toml"), left);
+    }
+}

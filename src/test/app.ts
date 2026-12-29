@@ -56,11 +56,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Changes the state the way the Rust side would. */
 export function apply(state: ConfigState, request: Request): ConfigState {
   const tree = state.tree!
+  const isAt = (entry: ListEntry, ref: EntryRef) =>
+    same(entry.list, ref.list) && entry.file === ref.file && entry.index === ref.index && same(entry.value, ref.was)
   const find = (ref: EntryRef) => {
-    const at = tree.entries.findIndex(
-      (entry) => same(entry.list, ref.list) && entry.file === ref.file && entry.index === ref.index,
-    )
-    if (!same(tree.entries[at]?.value, ref.was)) {
+    const at = tree.entries.findIndex((entry) => isAt(entry, ref))
+    if (at < 0) {
       throw { code: 'list_changed', params: { list: ref.list.join('.') } } satisfies AppMessage
     }
     return at
@@ -83,8 +83,11 @@ export function apply(state: ConfigState, request: Request): ConfigState {
       return withEntries(entries)
     }
     case 'add': {
-      const at = change.after ? find(change.after) + 1 : entries.length
-      const file = change.after?.file ?? `${APP_FOLDER}/${change.list[0]}.toml`
+      // Without the original, it goes where new entries go.
+      const original = change.after && entries.findIndex((entry) => isAt(entry, change.after!))
+      const beside = original !== null && original >= 0 ? entries[original] : undefined
+      const at = beside ? original! + 1 : entries.length
+      const file = beside?.file ?? `${APP_FOLDER}/${change.list[0]}.toml`
       entries.splice(at, 0, { list: change.list, file, index: 0, line: 1, value: change.value, inline: false })
       return withEntries(entries)
     }

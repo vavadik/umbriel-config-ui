@@ -5,8 +5,9 @@ import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListEntry } from '@/bindings/ListEntry'
 import type { Action } from '@/bindings/Action'
 import { parse } from 'smol-toml'
-import { removeIn, setIn, valueIn } from './json'
+import { isSame, removeIn, setIn, valueIn } from './json'
 import { hasConditions } from './matching'
+import { isSamePath } from './schema-path'
 import type { Setting } from './sections'
 
 export interface ListKind {
@@ -86,6 +87,19 @@ export function appliesToAll(schemaPath: string, value: JsonValue): boolean {
 
 export function refOf({ file, list, index, value }: ListEntry): EntryRef {
   return { file, list, index, was: value }
+}
+
+/** Where an entry is now that its list has changed. Null when it is gone. */
+export function locate(ref: EntryRef, before: ListEntry[], now: ListEntry[]): EntryRef | null {
+  const inList = ({ list }: ListEntry) => isSamePath(list, ref.list)
+  const inFile = (entry: ListEntry) => inList(entry) && entry.file === ref.file
+  const distance = (entry: ListEntry) => (inFile(entry) ? Math.abs(entry.index - ref.index) : Infinity)
+  const same = now.filter((entry) => inList(entry) && isSame(entry.value, ref.was)).sort((a, b) => distance(a) - distance(b))
+  if (same[0]) return refOf(same[0])
+  // One that was edited is still at its place.
+  const isEdited = before.filter(inFile).length === now.filter(inFile).length
+  const entry = isEdited && now.find((entry) => inFile(entry) && entry.index === ref.index)
+  return entry ? refOf(entry) : null
 }
 
 export function isEditable(entry: ListEntry, files: ConfigFile[]): boolean {

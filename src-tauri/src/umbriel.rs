@@ -44,7 +44,7 @@ pub struct Dump {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Output {
     pub name: String,
-    /// The name of its config section, if it has one.
+    /// "make model serial", which a config section can have as its name. None when the display says nothing.
     pub config_name: Option<String>,
     pub enabled: bool,
     pub transform: String,

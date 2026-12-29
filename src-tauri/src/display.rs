@@ -2,6 +2,7 @@
 //!
 //! A new value is only set for the running Umbriel, so the files change when it is kept.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -432,27 +433,55 @@ impl Session {
         let risky = |key: &String| is_risky(&[path, std::slice::from_ref(key)].concat());
         if let NameChange::Add { value, .. } = change {
             let key = value.as_object().and_then(|fields| fields.keys().find(|key| risky(key)));
-            return key.map_or(Ok(()), |key| {
-                Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &format!("{}.{key}", path.join(".")))]))
-            });
+            if let Some(key) = key {
+                let path = format!("{}.{key}", path.join("."));
+                return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &path)]));
+            }
         }
-        let origins = state.tree.iter().flat_map(|tree| &tree.origins);
-        if !origins.into_iter().any(|origin| origin.path.starts_with(path) && is_risky(&origin.path)) {
+        let is_set = |(key, value): &(&String, &Json)| risky(key) && !value.is_null();
+        let risky_of = |section: &Json| -> BTreeMap<String, Json> {
+            let fields = section.as_object().into_iter().flatten().filter(is_set);
+            fields.map(|(key, value)| (key.clone(), value.clone())).collect()
+        };
+        let sections = state.values["output"].as_object().into_iter().flatten();
+        let before: BTreeMap<String, _> = sections.map(|(name, section)| (name.clone(), risky_of(section))).collect();
+        if before.values().all(BTreeMap::is_empty) {
             return Ok(());
         }
-        let outputs = self.cli.outputs().await?;
-        let names = [Some(path.to_vec()), change.new_path()];
-        match names.iter().flatten().find(|path| find_output(&outputs, path).is_some()) {
-            Some(path) => Err(AppMessage::new(MessageCode::DisplayInUse, [("name", &path[1])])),
+        let mut after = before.clone();
+        let moved = after.remove(&path[1]).unwrap_or_default();
+        match change {
+            NameChange::Add { .. } => drop(after.insert(path[1].clone(), BTreeMap::new())),
+            NameChange::Rename { to, .. } => drop(after.insert(to.clone(), moved)),
+            NameChange::Remove { .. } => {}
+        }
+        let changes = |output: &&Output| used_by(output, &before) != used_by(output, &after);
+        match self.cli.outputs().await?.iter().find(changes) {
+            Some(output) => {
+                let name = output.config_name.as_ref().unwrap_or(&output.name);
+                Err(AppMessage::new(MessageCode::DisplayInUse, [("name", name)]))
+            }
             None => Ok(()),
         }
     }
 }
 
+/// The settings a display gets. Umbriel takes only one section, and the one with what the display
+/// is wins over the one with its port.
+fn used_by<'a>(
+    output: &Output,
+    sections: &'a BTreeMap<String, BTreeMap<String, Json>>,
+) -> Option<&'a BTreeMap<String, Json>> {
+    let named = |name: &String| sections.iter().find(|(section, _)| section.eq_ignore_ascii_case(name));
+    let found = output.config_name.as_ref().and_then(named).or_else(|| named(&output.name));
+    found.map(|(_, settings)| settings).filter(|settings| !settings.is_empty())
+}
+
 fn find_output<'a>(outputs: &'a [Output], path: &[String]) -> Option<&'a Output> {
     let name = path.get(1).filter(|_| path[0] == "output")?;
-    let by_config = outputs.iter().find(|output| output.config_name.as_ref() == Some(name));
-    by_config.or_else(|| outputs.iter().find(|output| output.name == *name))
+    let is_named = |other: &String| other.eq_ignore_ascii_case(name);
+    let by_config = outputs.iter().find(|output| output.config_name.as_ref().is_some_and(is_named));
+    by_config.or_else(|| outputs.iter().find(|output| is_named(&output.name)))
 }
 
 fn stays_as_it_is(path: &[String]) -> bool {

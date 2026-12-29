@@ -35,6 +35,7 @@ const shown = computed(() => [...held.value.map((name) => (name === props.modKey
 
 /** Changes when a recording starts or ends, so late answers are ignored. */
 let run = 0
+let isRunning = false
 let timer = 0
 let listeners: (() => void)[] = []
 
@@ -45,6 +46,7 @@ useEventListener(window, 'blur', () => !isTyping.value && (open.value = false))
 
 async function begin() {
   const current = ++run
+  isRunning = true
   held.value = []
   text.value = ''
   failure.value = null
@@ -60,8 +62,8 @@ async function begin() {
     failure.value = toFailure(reason)
     giveUp()
   }
-  // It was closed while starting.
-  if (current !== run && !open.value) void stop()
+  // It ended while starting.
+  if (!isRunning) void stop()
 }
 
 function onStep(modifiers: string[]) {
@@ -79,6 +81,7 @@ const stop = () => ipc.stopRecording().catch(() => {})
 
 function release() {
   run++
+  isRunning = false
   window.clearTimeout(timer)
   listeners.forEach((remove) => remove())
   listeners = []
