@@ -156,6 +156,7 @@ test('Files & Backups lists files in load order with owner and missing ones mark
     owner,
     optional: !exists,
     exists,
+    read_only: null,
   })
   const files = [file('general.toml', 'user', true), file('noctalia.toml', 'noctalia', false), file('config.toml', 'user', true)]
   const app = await open(makeState({ tree: makeTree({ files }) }))

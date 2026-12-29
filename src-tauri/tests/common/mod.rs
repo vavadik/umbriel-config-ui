@@ -37,6 +37,23 @@ impl FakeUmbriel {
         self
     }
 
+    /// Answers `config validate -c` for any file. `{dir}` stands for that file's folder.
+    pub fn reply_validate_any(self, diagnostics: serde_json::Value) -> Self {
+        self.set_validate_any(diagnostics);
+        self
+    }
+
+    pub fn set_validate_any(&self, diagnostics: serde_json::Value) {
+        let reply = serde_json::json!({"path": "", "valid": false, "diagnostics": diagnostics});
+        fs::write(self.file("validate_any", "out"), reply.to_string()).unwrap();
+    }
+
+    /// The staged main file as Umbriel saw it, or another file next to it.
+    pub fn staged(&self, name: Option<&str>) -> String {
+        let main = fs::read_to_string(self.dir.path().join("staged_main")).unwrap();
+        fs::read_to_string(self.dir.path().join("staged").join(name.unwrap_or(main.trim()))).unwrap()
+    }
+
     pub fn hang(self, args: &str) -> Self {
         fs::write(self.file(args, "hang"), "").unwrap();
         self

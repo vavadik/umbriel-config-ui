@@ -1,5 +1,5 @@
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;
 
@@ -60,6 +60,14 @@ impl UmbrielCli {
     pub async fn validate(&self) -> Result<Validation, AppMessage> {
         // Exits with 1 whenever it reports a problem, so only the output says whether it worked.
         let args = ["config", "validate", "--json"];
+        let output = self.run(&args).await?;
+        parse(&args, &output)
+    }
+
+    /// Checks another file than the one Umbriel uses.
+    pub async fn validate_file(&self, path: &Path) -> Result<Validation, AppMessage> {
+        let path = path.display().to_string();
+        let args = ["config", "validate", "--json", "-c", &path];
         let output = self.run(&args).await?;
         parse(&args, &output)
     }

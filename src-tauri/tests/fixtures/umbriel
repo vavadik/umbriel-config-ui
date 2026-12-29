@@ -4,6 +4,20 @@
 dir=$(dirname "$0")
 name=$(printf '%s' "$*" | tr ' /' '__')
 echo "$*" >>"$dir/calls"
+case "$*" in
+"config validate --json -c "*)
+  # Staged copies are gone when the test looks, so keep what was there.
+  staged=$(dirname "$5")
+  rm -rf "$dir/staged"
+  cp -r "$staged" "$dir/staged"
+  basename "$5" >"$dir/staged_main"
+  name=validate_any
+  if [ -e "$dir/$name.out" ]; then
+    sed "s#{dir}#$staged#g" "$dir/$name.out"
+    exit 1
+  fi
+  ;;
+esac
 if [ -e "$dir/$name.hang" ]; then
   echo $$ >"$dir/pid"
   exec sleep 30

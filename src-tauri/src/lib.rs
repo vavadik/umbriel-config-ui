@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod config_tree;
 pub mod editor;
 pub mod message;
