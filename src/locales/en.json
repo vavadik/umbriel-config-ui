@@ -412,6 +412,26 @@
       "title": "Nothing was exported",
       "body": "{path} can't be left out, because of the way it is written in {file}. Keep it in the export, or change that file in a text editor first."
     },
+    "export_failed": {
+      "title": "The export wasn't saved",
+      "body": "{file} couldn't be written: {detail}"
+    },
+    "import_not_an_export": {
+      "title": "This file can't be imported",
+      "body": "{file} isn't a complete export from Umbriel Settings."
+    },
+    "import_newer": {
+      "title": "This file is too new",
+      "body": "{file} was exported by a newer version of Umbriel Settings. Update the app to import it."
+    },
+    "import_unsafe": {
+      "title": "This file was refused",
+      "body": "It contains {name}, which could lead outside your config folder or replace a file that isn't yours to import. An export from Umbriel Settings never contains that."
+    },
+    "import_too_big": {
+      "title": "This file is too big",
+      "body": "{file} holds more than 200 files, a file over 1 MB, or more than 16 MB in total."
+    },
     "save_file_changed": {
       "title": "A config file was changed elsewhere",
       "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."

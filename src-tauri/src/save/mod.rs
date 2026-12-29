@@ -272,7 +272,7 @@ fn replace(path: &Path, text: Option<&str>) -> io::Result<()> {
     result
 }
 
-fn new_path(target: &Path) -> PathBuf {
+pub(crate) fn new_path(target: &Path) -> PathBuf {
     target.with_file_name(format!("{NEW}{}", target.file_name().unwrap_or_default().display()))
 }
 
