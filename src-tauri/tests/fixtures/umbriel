@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stands in for the umbriel command. Replies come from files next to the
+# symlink that started it, named after the arguments.
+dir=$(dirname "$0")
+name=$(printf '%s' "$*" | tr ' /' '__')
+echo "$*" >>"$dir/calls"
+if [ -e "$dir/$name.hang" ]; then
+  echo $$ >"$dir/pid"
+  exec sleep 30
+fi
+[ -e "$dir/$name.exit" ] || exit 64
+cat "$dir/$name.out"
+cat "$dir/$name.err" >&2
+exit "$(cat "$dir/$name.exit")"

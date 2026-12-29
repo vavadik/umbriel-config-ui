@@ -1,3 +1,7 @@
+pub mod message;
+pub mod schema;
+pub mod umbriel;
+
 use tauri::Manager;
 
 pub fn run() {
