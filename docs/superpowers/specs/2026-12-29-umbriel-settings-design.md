@@ -334,8 +334,9 @@ Each stage is usable on its own and gets its own implementation plan. The first 
 ## Publishing
 
 - Licence: MIT, the same as Umbriel. **(my call; the owner should confirm)**
-- Host and owner: not decided. The app identifier depends on the owner and is disruptive to change after release, so it must be settled before stage 1 creates the app shell.
-- Nothing is pushed or published until the owner asks.
+- Repository: https://github.com/vavadik/umbriel-config-ui, default branch `main`.
+- App identifier: `io.github.vavadik.UmbrielSettings`. It is disruptive to change after release. **(my call, based on the owner)**
+- Releases and the AUR package are published only when the owner asks.
 
 ## Left to the builder
 
