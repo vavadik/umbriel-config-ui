@@ -286,6 +286,7 @@
     "export": "Export...",
     "exportHelp": "Save your config in one file, to move it to another computer or to share it.",
     "import": "Import...",
+    "chooseImport": "Choose an exported config",
     "importHelp": "Use an exported config. You see every change before anything happens.",
     "backups": "Backups",
     "backupsHelp": "Made before the first change each time you use this app, and before every import and restore. The 20 newest and the very first one are kept.",
@@ -551,7 +552,51 @@
     "comments": "Comments in the files are exported as they are.",
     "saveAs": "Save as...",
     "leak": "Saved to {target}, but a value you left out is still in it",
-    "leakPlace": "{file}, line {line}"
+    "leakPlace": "{file}, line {line}",
+    "title": {
+      "import": "Import a config",
+      "restore": "Restore a backup"
+    },
+    "from": "Exported on {time} from Umbriel {version}",
+    "restoreHelp": "Your config becomes what it was then. A backup of today's is made first.",
+    "leftOut": "Left out when it was exported: {names}",
+    "way": "What to do with it",
+    "ways": {
+      "replace": "Replace my config",
+      "add": "Add settings to mine"
+    },
+    "waysHelp": {
+      "replace": "Everything becomes as in the file. A backup of your config is made first.",
+      "add": "Your config stays. Where both set the same thing, the file wins."
+    },
+    "displays": "Also use its display and graphics card settings",
+    "parts": "What to add",
+    "continue": "Continue",
+    "back": "Back",
+    "verb": {
+      "replace": "Replace",
+      "add": "Add",
+      "restore": "Restore"
+    },
+    "checking": "Comparing it with your config...",
+    "errors": "Umbriel wouldn't accept this config",
+    "same": "Your config already matches this file.",
+    "sameBackup": "Your config already matches this backup.",
+    "noKeybinds": "You would have no keyboard shortcuts.",
+    "countdown": "A display changes. You will be asked whether to keep the new settings. Without an answer, everything will go back by itself.",
+    "newCommands": "These commands can run on your computer",
+    "added": "Added",
+    "removed": "Removed",
+    "reordered": "{label}: in another order",
+    "notSet": "not set",
+    "warnings": "Warnings",
+    "skipped": "Skipped",
+    "fileKind": {
+      "created": "New",
+      "changed": "Changed",
+      "removed": "Removed",
+      "unused": "Not used any more, but stays"
+    }
   },
   "trial": {
     "title": {

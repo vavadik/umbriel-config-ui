@@ -7,13 +7,20 @@ import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BackupList from './BackupList.vue'
 import ExportDialog from './ExportDialog.vue'
+import ImportDialog from './ImportDialog.vue'
 
 const { t } = useI18n()
 const config = useConfigStore()
 const exporting = useTemplateRef('exporting')
+const importing = useTemplateRef('importing')
 
 /** Umbriel's packaged config is on every computer. */
 const canExport = computed(() => !!config.state?.tree && config.state.is_user_config)
+
+async function chooseImport() {
+  const path = await ipc.chooseFile(t('files.chooseImport'), null)
+  if (path) await importing.value?.open({ kind: 'file', path })
+}
 
 async function openFile(path: string) {
   await ipc.openFile(path).catch((reason) => (config.notice = { kind: 'failed', failure: toFailure(reason) }))
@@ -29,7 +36,7 @@ async function openFile(path: string) {
       </div>
       <div class="flex items-center gap-5 border-t pt-3">
         <p class="text-muted-foreground flex-1">{{ t('files.importHelp') }}</p>
-        <Button variant="outline">{{ t('files.import') }}</Button>
+        <Button variant="outline" @click="chooseImport">{{ t('files.import') }}</Button>
       </div>
     </section>
 
@@ -61,8 +68,9 @@ async function openFile(path: string) {
     <section>
       <h3 class="mb-1 text-base font-semibold">{{ t('files.backups') }}</h3>
       <p class="text-muted-foreground mb-3">{{ t('files.backupsHelp') }}</p>
-      <BackupList />
+      <BackupList @restore="({ id }) => importing?.open({ kind: 'backup', id })" />
     </section>
     <ExportDialog ref="exporting" />
+    <ImportDialog ref="importing" />
   </div>
 </template>
