@@ -1,0 +1,236 @@
+{
+  "app": {
+    "title": "Umbriel Settings",
+    "search": "Search settings...",
+    "onlyChanged": "Only my changes",
+    "reload": "Reload",
+    "retry": "Retry",
+    "loading": "Reading your Umbriel config...",
+    "sections": "Sections",
+    "cards": "Groups in this section",
+    "undo": "Undo",
+    "close": "Close"
+  },
+  "setting": {
+    "notSet": "Not set",
+    "emptyList": "Empty list",
+    "noDescription": "No description yet",
+    "setIn": "Set in {file}, line {line}",
+    "overridden": "Temporarily overridden",
+    "restart": "Restart required",
+    "afterRestart": "Available after restarting Umbriel",
+    "on": "On",
+    "off": "Off",
+    "reset": "Reset",
+    "clear": "Clear",
+    "resetTitle": "Reset {setting}?",
+    "resetHelp": "It is set in more than one file. Resetting removes it from all of them:",
+    "cancel": "Cancel",
+    "invalid": {
+      "number": "Enter a number.",
+      "whole": "Enter a whole number.",
+      "range": "Enter a number between {min} and {max}.",
+      "min": "Enter a number of at least {min}.",
+      "max": "Enter a number of at most {max}.",
+      "color": "Enter a color like #7aa3ff or #7aa3ff80."
+    },
+    "blocked": {
+      "noctalia": "Noctalia sets this, and would overwrite any change made here.",
+      "permission": "The app can't write to {file}.",
+      "parent": "Your config sets the whole group with one value. Change it in a text editor.",
+      "later": "This can't be changed here yet."
+    },
+    "color": {
+      "open": "Choose a color for {setting}",
+      "area": "Saturation and brightness",
+      "hue": "Hue",
+      "alpha": "Opacity"
+    }
+  },
+  "sections": {
+    "appearance": "Appearance",
+    "colors": "Colors",
+    "animation": "Animation",
+    "effects": "Effects",
+    "layout": "Layout",
+    "workspaces": "Workspaces",
+    "overview": "Overview",
+    "displays": "Displays",
+    "input": "Input",
+    "keybinds": "Keybinds",
+    "window_rules": "Window Rules",
+    "layer_rules": "Layer Rules",
+    "scratchpads": "Scratchpads",
+    "hot_corners": "Hot Corners",
+    "capture": "Capture",
+    "general": "General",
+    "advanced": "Advanced",
+    "files": "Files & Backups"
+  },
+  "page": {
+    "empty": "Nothing is set here.",
+    "noChanges": "You have no changes here.",
+    "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload.",
+    "later": "Lists and keybinds can't be changed here yet."
+  },
+  "search": {
+    "none": "No settings match \"{query}\".",
+    "limited": "Showing the first {shown} of {total} results. Add another word to narrow them down."
+  },
+  "files": {
+    "help": "Umbriel reads these files from top to bottom. When two files set the same thing, the lower one wins.",
+    "unknown": "The list of files isn't available until the config error above is fixed.",
+    "missing": "Missing",
+    "optional": "Optional",
+    "owner": {
+      "user": "Yours",
+      "app": "Umbriel Settings",
+      "noctalia": "Noctalia"
+    }
+  },
+  "notices": {
+    "packaged": "You don't have your own Umbriel config yet. These settings come from {file}.",
+    "problems": "Umbriel found problems in your config",
+    "noOrigins": "Until this is fixed, the app can't show which file a value comes from.",
+    "error": "Error",
+    "warning": "Warning",
+    "outdated": "Umbriel can't use the newest version of your files, so the values below may differ from them.",
+    "create": "Create my config",
+    "savingOff": "You can't change anything until this is fixed.",
+    "saved": "Saved: {settings}",
+    "undone": "Undone: {settings}",
+    "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
+    "timed_out": "The old setting is back.",
+    "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
+  },
+  "messages": {
+    "umbriel_not_installed": {
+      "title": "Umbriel isn't installed",
+      "body": "The \"umbriel\" command wasn't found. Install Umbriel, then try again."
+    },
+    "umbriel_not_running": {
+      "title": "Umbriel isn't running",
+      "body": "The app reads your settings from the running compositor. Open it inside an Umbriel session."
+    },
+    "umbriel_timed_out": {
+      "title": "Umbriel isn't responding",
+      "body": "\"umbriel {command}\" got no answer. Try again in a moment."
+    },
+    "umbriel_failed": {
+      "title": "Umbriel reported an error",
+      "body": "\"umbriel {command}\" failed: {detail}"
+    },
+    "umbriel_bad_output": {
+      "title": "Umbriel's answer couldn't be read",
+      "body": "The app may be too old for this version of Umbriel. \"umbriel {command}\": {detail}"
+    },
+    "config_unreadable": {
+      "title": "A config file can't be read",
+      "body": "{file}: {detail}"
+    },
+    "unexpected": {
+      "title": "Something went wrong",
+      "body": "{detail}"
+    },
+    "settings_not_saved": {
+      "title": "The setting wasn't saved",
+      "body": "{file}: {detail}"
+    },
+    "save_needs_manual_edit": {
+      "title": "This one needs a text editor",
+      "body": "{path} is written in {file} in a way the app can't change safely. Edit it there, and the app will follow."
+    },
+    "save_guard_failed": {
+      "title": "The setting wasn't saved",
+      "body": "The change would have affected something else in {file}, so nothing was written."
+    },
+    "save_read_only": {
+      "title": "This file can't be changed",
+      "body": "The value is set in {file}, which the app can't write to."
+    },
+    "save_unknown_setting": {
+      "title": "This can't be changed here yet",
+      "body": "{path}"
+    },
+    "save_bad_value": {
+      "title": "That value doesn't work",
+      "body": "{detail}"
+    },
+    "save_rejected": {
+      "title": "Umbriel doesn't accept that value",
+      "body": "{detail}"
+    },
+    "save_write_failed": {
+      "title": "The setting wasn't saved",
+      "body": "{file}: {detail}. Your files are as they were."
+    },
+    "save_write_failed_partly": {
+      "title": "Your config was only partly saved",
+      "body": "{file}: {detail}. Copies of your files are in {backup}."
+    },
+    "backup_failed": {
+      "title": "The setting wasn't saved",
+      "body": "Your files couldn't be backed up first: {detail}"
+    },
+    "save_file_changed": {
+      "title": "A config file was changed elsewhere",
+      "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."
+    },
+    "save_old_settings": {
+      "title": "Old settings would come back",
+      "body": "{file} isn't in use, but it still has settings, and saving here would turn them on again. Delete that file or move it away, then try again."
+    },
+    "save_disabled": {
+      "title": "Saving is off",
+      "body": "Fix the config problem first, then try again."
+    },
+    "save_needs_trial": {
+      "title": "This setting has to be tried first",
+      "body": "{path}"
+    },
+    "undo_file_changed": {
+      "title": "The change can't be undone",
+      "body": "{file} was changed since then."
+    },
+    "nothing_to_undo": {
+      "title": "Nothing to undo",
+      "body": "No changes were saved since the app started."
+    },
+    "config_exists": {
+      "title": "You already have a config",
+      "body": "{file} already exists, so nothing was copied."
+    },
+    "last_display": {
+      "title": "The last display can't be turned off",
+      "body": "Turn on another display first."
+    },
+    "trial_running": {
+      "title": "Decide about the display first",
+      "body": "Another display setting is still being tried."
+    },
+    "trial_over": {
+      "title": "Time was up",
+      "body": "The old display setting is already back."
+    },
+    "trial_not_reverted": {
+      "title": "The old display setting couldn't be restored",
+      "body": "Umbriel isn't answering. {path} may still have the new value until Umbriel restarts."
+    }
+  },
+  "appSettings": {
+    "title": "App Settings",
+    "help": "These settings are for this app only. They don't change your Umbriel config.",
+    "smoothScrolling": "Smooth scrolling",
+    "smoothScrollingHelp": "Scroll at the full refresh rate of your display instead of about 60 frames per second. Uses more CPU while something moves.",
+    "fixed": "Set by the {variable} environment variable. Start the app without it to use this switch.",
+    "needsRestart": "Restart the app to apply this.",
+    "restart": "Restart now"
+  },
+  "trial": {
+    "title": "Keep this display setting?",
+    "help": "If the display looks wrong, do nothing. The old setting comes back by itself.",
+    "left": "Going back in {n} second. | Going back in {n} seconds.",
+    "keep": "Keep",
+    "back": "Go back"
+  }
+}

@@ -1,0 +1,183 @@
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::process::Output as Finished;
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::process::Command;
+use ts_rs::TS;
+
+use crate::editor::dotted;
+use crate::message::{AppMessage, MessageCode};
+use crate::schema::Schema;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Diagnostic {
+    pub severity: String,
+    pub message: String,
+    pub file: Option<String>,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Validation {
+    pub path: String,
+    /// False for warnings too, so it doesn't mean the config is unusable.
+    pub valid: bool,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Dump {
+    pub base: Value,
+    pub effective: Value,
+    /// Set with `umbriel config set`.
+    #[serde(default)]
+    pub runtime_overrides: Value,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Output {
+    pub name: String,
+    /// The name of its config section, if it has one.
+    pub config_name: Option<String>,
+    pub enabled: bool,
+    pub transform: String,
+    #[serde(default)]
+    pub modes: Vec<Mode>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Mode {
+    pub width: u32,
+    pub height: u32,
+    pub refresh_mhz: u32,
+    pub current: bool,
+    pub preferred: bool,
+}
+
+/// Runs the `umbriel` command.
+#[derive(Debug, Clone)]
+pub struct UmbrielCli {
+    program: PathBuf,
+    timeout: Duration,
+    /// The whole environment for the command, instead of the app's own.
+    env: Option<Vec<(String, String)>>,
+}
+
+impl UmbrielCli {
+    pub fn new(program: impl Into<PathBuf>, timeout: Duration) -> Self {
+        Self { program: program.into(), timeout, env: None }
+    }
+
+    /// Talks to another Umbriel than the one the app runs in.
+    pub fn with_env(self, env: Vec<(String, String)>) -> Self {
+        Self { env: Some(env), ..self }
+    }
+
+    pub async fn schema(&self) -> Result<Schema, AppMessage> {
+        let args = ["config", "schema", "--json"];
+        let output = self.run(&args).await?;
+        if !output.status.success() {
+            return Err(failure(&args, &output));
+        }
+        parse(&args, &output)
+    }
+
+    pub async fn validate(&self) -> Result<Validation, AppMessage> {
+        // Exits with 1 whenever it reports a problem, so only the output says whether it worked.
+        let args = ["config", "validate", "--json"];
+        let output = self.run(&args).await?;
+        parse(&args, &output)
+    }
+
+    /// Checks another file than the one Umbriel uses.
+    pub async fn validate_file(&self, path: &Path) -> Result<Validation, AppMessage> {
+        let path = path.display().to_string();
+        let args = ["config", "validate", "--json", "-c", &path];
+        let output = self.run(&args).await?;
+        parse(&args, &output)
+    }
+
+    pub async fn dump(&self) -> Result<Dump, AppMessage> {
+        let args = ["config", "dump"];
+        let output = self.run(&args).await?;
+        if !output.status.success() {
+            return Err(failure(&args, &output));
+        }
+        parse(&args, &output)
+    }
+
+    pub async fn outputs(&self) -> Result<Vec<Output>, AppMessage> {
+        let args = ["outputs", "--json"];
+        let output = self.run(&args).await?;
+        if !output.status.success() {
+            return Err(failure(&args, &output));
+        }
+        parse(&args, &output)
+    }
+
+    /// Changes a setting until Umbriel stops. `value` is TOML.
+    pub async fn set_override(&self, path: &[String], value: &str) -> Result<(), AppMessage> {
+        let args = ["config", "set", &dotted(path), value];
+        let output = self.run(&args).await?;
+        if output.status.success() { Ok(()) } else { Err(failure(&args, &output)) }
+    }
+
+    /// Drops a value set with `config set`. It is fine if there is none.
+    pub async fn clear_override(&self, path: &[String]) -> Result<(), AppMessage> {
+        let args = ["config", "unset", &dotted(path)];
+        let output = self.run(&args).await?;
+        let missing = String::from_utf8_lossy(&output.stderr).contains("no runtime override");
+        if output.status.success() || missing { Ok(()) } else { Err(failure(&args, &output)) }
+    }
+
+    async fn run(&self, args: &[&str]) -> Result<Finished, AppMessage> {
+        let mut command = Command::new(&self.program);
+        command.args(args).kill_on_drop(true);
+        if let Some(env) = &self.env {
+            command.env_clear().envs(env.iter().cloned());
+        }
+        let command = command.output();
+        let joined = args.join(" ");
+        match tokio::time::timeout(self.timeout, command).await {
+            Err(_) => Err(AppMessage::new(MessageCode::UmbrielTimedOut, [("command", &joined)])),
+            Ok(Err(error)) if error.kind() == ErrorKind::NotFound => {
+                Err(AppMessage::new(MessageCode::UmbrielNotInstalled, []))
+            }
+            Ok(Err(error)) => Err(AppMessage::new(
+                MessageCode::UmbrielFailed,
+                [("command", &joined), ("detail", &error.to_string())],
+            )),
+            Ok(Ok(output)) => Ok(output),
+        }
+    }
+}
+
+fn failure(args: &[&str], output: &Finished) -> AppMessage {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stderr.contains("umbriel socket") {
+        return AppMessage::new(MessageCode::UmbrielNotRunning, []);
+    }
+    // Printed when the compositor doesn't answer within the command's own limit of two seconds.
+    if stderr.contains("malformed response") {
+        return AppMessage::new(MessageCode::UmbrielTimedOut, [("command", &args.join(" "))]);
+    }
+    AppMessage::new(
+        MessageCode::UmbrielFailed,
+        [("command", &args.join(" ")), ("detail", stderr.trim())],
+    )
+}
+
+fn parse<T: DeserializeOwned>(args: &[&str], output: &Finished) -> Result<T, AppMessage> {
+    serde_json::from_slice(&output.stdout).map_err(|error| {
+        AppMessage::new(
+            MessageCode::UmbrielBadOutput,
+            [("command", &args.join(" ")), ("detail", &error.to_string())],
+        )
+    })
+}

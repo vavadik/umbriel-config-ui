@@ -1,0 +1,282 @@
+# Names and help for Umbriel's settings, keyed by the path in `umbriel config schema`.
+# Based on Umbriel's user documentation (MIT licence): https://github.com/noctalia-dev/umbriel
+#
+#   label        shown as the setting's name
+#   description  one or two short sentences
+#   unit         shown after a number
+#   restart      true when Umbriel has to be restarted
+#
+# `pnpm descriptions:check` lists what is missing.
+
+# Appearance
+
+["appearance.border_width"]
+label = "Border width"
+description = "Inner border width in logical pixels"
+unit = "px"
+
+["appearance.outer_border_width"]
+label = "Outer border width"
+description = "Width of an extra ring around the border. 0 draws none"
+unit = "px"
+
+["appearance.corner_radius"]
+label = "Corner radius"
+description = "Rounds the corners of the whole window, borders included. 0 keeps them square"
+unit = "px"
+
+["appearance.corner_shape"]
+label = "Corner shape"
+description = "Smooth corners ease out of the straight edges. Circular corners are plain arcs"
+
+["appearance.drag_opacity"]
+label = "Opacity while dragging"
+description = "How solid a window looks while you drag it"
+
+["appearance.opaque_fullscreen"]
+label = "Opaque fullscreen windows"
+description = "Draw fullscreen windows over a solid background and ignore opacity from window rules"
+
+["appearance.prefer_no_csd"]
+label = "Let Umbriel draw window decorations"
+description = "Ask apps to leave out their own decorations. Restart an app for it to notice a change"
+
+# Appearance: blur
+
+["appearance.blur"]
+label = "Blur"
+
+["appearance.blur.enabled"]
+label = "Blur"
+description = "Main switch for blur. Window and layer rules choose what gets blurred"
+
+["appearance.blur.client_requests"]
+label = "Let apps ask for blur"
+description = "Window rules can override this for single apps"
+
+["appearance.blur.optimized"]
+label = "Optimized blur"
+description = "Blur the wallpaper once and reuse it. Turn it off to blur the live windows behind, which costs more"
+
+["appearance.blur.include_title_bar"]
+label = "Blur the title bar with its window"
+description = "Treat a translucent title bar and its window as one blurred area. Needs optimized blur turned off"
+
+["appearance.blur.passes"]
+label = "Passes"
+description = "More passes give a smoother blur and cost more"
+
+["appearance.blur.radius"]
+label = "Radius"
+description = "How far the blur spreads"
+
+["appearance.blur.noise"]
+label = "Noise"
+description = "Grain added over the blur"
+
+["appearance.blur.brightness"]
+label = "Brightness"
+description = "Brightness of the blurred background. 1 leaves it unchanged"
+
+["appearance.blur.contrast"]
+label = "Contrast"
+description = "Contrast of the blurred background. 1 leaves it unchanged"
+
+["appearance.blur.saturation"]
+label = "Saturation"
+description = "Color strength of the blurred background. 1 leaves it unchanged"
+
+# Appearance: shadow
+
+["appearance.shadow"]
+label = "Shadow"
+
+["appearance.shadow.enabled"]
+label = "Shadows"
+description = "Draw shadows for windows, panels and popups"
+
+["appearance.shadow.softness"]
+label = "Softness"
+description = "How far the shadow fades out"
+
+["appearance.shadow.offset_x"]
+label = "Horizontal offset"
+description = "Moves the shadow right, or left when negative"
+
+["appearance.shadow.offset_y"]
+label = "Vertical offset"
+description = "Moves the shadow down, or up when negative"
+
+# Appearance: tab bar
+
+["appearance.tab_bar"]
+label = "Tab bar"
+
+["appearance.tab_bar.visible"]
+label = "Show tab bars"
+description = "When off, tabs still work from the keyboard. Actions can show or hide the bar of a single group"
+
+["appearance.tab_bar.hide_when_single"]
+label = "Hide with a single tab"
+description = "Draw no bar while a tab group holds one window"
+
+["appearance.tab_bar.position"]
+label = "Position"
+description = "The edge of the group the bar sits on. On the left or right, tabs form a vertical list"
+
+["appearance.tab_bar.attach"]
+label = "Connection to the window"
+description = "None keeps the bar apart, joined sets it against the border, framed draws one border around both"
+
+["appearance.tab_bar.height"]
+label = "Thickness"
+description = "Height of a bar at the top or bottom, width of a bar at the side. Side bars with titles need about 160"
+unit = "px"
+
+["appearance.tab_bar.font"]
+label = "Font"
+description = "Font family, style and size, such as \"Inter Bold 9\""
+
+["appearance.tab_bar.title_format"]
+label = "Title format"
+description = "Text on each tab. {title}, {app_id} and {index} are replaced. Leave it empty for tabs without text"
+
+["appearance.tab_bar.title_align"]
+label = "Title alignment"
+description = "Where the title sits within its tab"
+
+["appearance.tab_bar.padding"]
+label = "Title padding"
+description = "Space between a title and the ends of its tab"
+
+["appearance.tab_bar.tab_gap"]
+label = "Space between tabs"
+description = "Space between neighboring tabs"
+
+["appearance.tab_bar.gap"]
+label = "Space to the window"
+description = "Space between the bar and its window. -1 uses the layout gap. Joined and framed bars have none"
+
+["appearance.tab_bar.corner_radius"]
+label = "Corner radius"
+description = "Rounds the corners of each tab. -1 uses the window corner radius"
+
+["appearance.tab_bar.max_tabs"]
+label = "Visible tabs"
+description = "How many tabs the bar shows at once. 0 shows all"
+
+["appearance.tab_bar.overflow"]
+label = "When there are more tabs"
+description = "Scroll keeps the size of the tabs and adds arrow buttons. Shrink makes the tabs narrower"
+
+# Appearance: title bar
+
+["appearance.title_bar"]
+label = "Title bar"
+
+["appearance.title_bar.mode"]
+label = "Show title bars"
+description = "Negotiated shows a bar when the app asks for one. On also shows it when the app doesn't say. Forced always shows it"
+
+["appearance.title_bar.height"]
+label = "Height"
+description = "Height of the bar"
+unit = "px"
+
+["appearance.title_bar.font"]
+label = "Font"
+description = "Font family, style and size, such as \"Inter Bold 9\""
+
+["appearance.title_bar.title_align"]
+label = "Title alignment"
+description = "Centered titles move aside only as far as the buttons need"
+
+["appearance.title_bar.buttons"]
+label = "Buttons"
+description = "In order from the title outwards, so the last one sits at the edge"
+
+["appearance.title_bar.button_position"]
+label = "Button position"
+description = "The side of the bar with the buttons"
+
+["appearance.title_bar.button_size"]
+label = "Button size"
+description = "-1 derives it from the height of the bar"
+
+["appearance.title_bar.button_gap"]
+label = "Space between buttons"
+description = "Space between neighboring buttons"
+
+["appearance.title_bar.button_padding"]
+label = "Space at the edge"
+description = "Space between the buttons and the edge of the bar. -1 matches the space above the buttons"
+
+["appearance.title_bar.button_corner_radius"]
+label = "Button corner radius"
+description = "-1 uses the window corner radius. Large values make round buttons"
+
+["appearance.title_bar.button_background"]
+label = "Colored buttons"
+description = "Draw a colored background behind each button symbol"
+
+["appearance.title_bar.button_glyph"]
+label = "Button symbols"
+description = "When to draw the symbols on the buttons"
+
+["appearance.title_bar.button_glyph_size"]
+label = "Symbol size"
+description = "-1 uses half the size of the button"
+
+["appearance.title_bar.button_glyph_stroke"]
+label = "Symbol line width"
+description = "-1 uses a twelfth of the size of the button"
+
+# General
+
+["general.autostart"]
+label = "Autostart"
+description = "Commands started once with the session"
+restart = true
+
+["general.mod_key"]
+label = "Mod key"
+description = "The key that Mod stands for in keybinds. By default Super, or Alt when Umbriel runs in a window"
+
+["general.show_cheatsheet"]
+label = "Show the keybind cheatsheet at start"
+description = "Lists your keybinds when Umbriel starts"
+
+["general.focus_on_activate"]
+label = "Let apps take focus"
+description = "When an app asks for attention, focus its window and bring it into view"
+
+["general.attach_modal_dialogs"]
+label = "Attach dialogs to their window"
+description = "A dialog that blocks its window moves along with it"
+
+["general.honor_restored_maximize"]
+label = "Let apps open maximized"
+description = "Follow a request to maximize that an app makes while its window opens"
+
+["general.xwayland"]
+label = "Xwayland"
+description = "Start Xwayland when an X11 app needs it"
+restart = true
+
+["general.xwayland_native_resolution"]
+label = "Sharp X11 apps on scaled displays"
+description = "Show displays to X11 apps at their physical resolution"
+restart = true
+
+["general.xwayland_xsettings"]
+label = "Share settings with X11 apps"
+description = "Tell X11 apps the scale, cursor theme and desktop appearance. Turn it off to run your own XSETTINGS manager"
+restart = true
+
+["general.xwayland_primary_output"]
+label = "Primary display for X11 apps"
+description = "Some X11 games take their resolution from this display. Enter a connector such as DP-1, or a monitor name"
+
+["general.nvidia_sync_workaround"]
+label = "NVIDIA synchronization workaround"
+description = "Wait for the GPU to finish on NVIDIA displays without explicit synchronization"

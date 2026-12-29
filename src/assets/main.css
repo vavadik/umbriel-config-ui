@@ -1,0 +1,182 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn-vue/tailwind.css";
+
+/* Never set: Umbriel's colors decide whether the app is dark or light. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: Inter, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Umbriel's default colors, until lib/theme.ts receives the real ones.
+   Declaring their type lets all of them fade together. */
+@property --background {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #141419;
+}
+@property --foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e8e8ea;
+}
+@property --card {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1f1f23;
+}
+@property --card-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e8e8ea;
+}
+@property --popover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1f1f23;
+}
+@property --popover-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e8e8ea;
+}
+@property --primary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7aa3ff;
+}
+@property --primary-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #141419;
+}
+@property --secondary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #29292e;
+}
+@property --secondary-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e8e8ea;
+}
+@property --muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #29292e;
+}
+@property --muted-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8a8a92;
+}
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #29292e;
+}
+@property --accent-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e8e8ea;
+}
+@property --destructive {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ff6b6b;
+}
+@property --warning {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f5c96b;
+}
+@property --border {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #323236;
+}
+@property --input {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #434347;
+}
+@property --ring {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7aa3ff;
+}
+
+:root {
+  --radius: 10px;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition:
+      --background 250ms,
+      --foreground 250ms,
+      --card 250ms,
+      --card-foreground 250ms,
+      --popover 250ms,
+      --popover-foreground 250ms,
+      --primary 250ms,
+      --primary-foreground 250ms,
+      --secondary 250ms,
+      --secondary-foreground 250ms,
+      --muted 250ms,
+      --muted-foreground 250ms,
+      --accent 250ms,
+      --accent-foreground 250ms,
+      --destructive 250ms,
+      --warning 250ms,
+      --border 250ms,
+      --input 250ms,
+      --ring 250ms;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  /* Everything that reacts to a click, except text fields. */
+  button:not(:disabled),
+  label:has(button:not(:disabled)),
+  [data-slot='slider']:not([data-disabled]) {
+    cursor: pointer;
+  }
+}
+
+/* Shows how transparent a color is. */
+@utility checkerboard {
+  background: repeating-conic-gradient(#999 0 25%, #fff 0 50%) 0 0 / 12px 12px;
+}

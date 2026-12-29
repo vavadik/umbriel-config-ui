@@ -1,0 +1,399 @@
+mod common;
+
+use std::fs;
+use std::time::Duration;
+
+use common::setup::{MAIN, Setup, VALIDATE, change, gap, problem, validation};
+use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
+use umbriel_settings_lib::display::{Trial, TrialEnd, TrialEnded, TrialStart};
+use umbriel_settings_lib::message::{AppMessage, MessageCode};
+use umbriel_settings_lib::save::{Action, Change};
+
+const NAME: &str = "Dell U27.5 X";
+const SHORT: Duration = Duration::from_millis(200);
+const LONG: Duration = Duration::from_secs(60);
+
+struct Display(Setup);
+
+impl Display {
+    /// `config` is what general.toml says about the display.
+    fn new(trial: Duration, config: &str, overrides: Value) -> Self {
+        let mode = |refresh: u32, current: bool, preferred: bool| {
+            json!({"width": 2560, "height": 1440, "refresh_mhz": refresh, "current": current, "preferred": preferred})
+        };
+        let outputs = json!([{
+            "name": "DP-1", "config_name": NAME, "enabled": true, "transform": "normal",
+            "modes": [mode(143855, true, false), mode(60000, false, true)],
+        }]);
+        let used = json!({"base": {"output": {NAME: {}}}, "effective": {"output": {NAME: {}}}, "runtime_overrides": overrides});
+        let setup = Setup::with_trials_of(trial, |fake| {
+            fake.reply("outputs --json", &outputs.to_string(), "", 0)
+        });
+        setup.fake.script("config dump", &format!("cat <<'END'\n{used}\nEND\n"));
+        setup.fake.accept_overrides(0);
+        let text = format!("[output.\"{NAME}\"]\nvrr = \"on\"\n{config}");
+        fs::write(setup.path("general.toml"), text).unwrap();
+        Self(setup)
+    }
+
+    fn plain(trial: Duration) -> Self {
+        Self::new(trial, "", json!({}))
+    }
+
+    async fn start(&self, key: &str, action: Action) -> Result<TrialStart, AppMessage> {
+        self.0.session.start_trial(setting(key, action)).await
+    }
+
+    async fn try_value(&self, key: &str, value: Value) -> Trial {
+        match self.start(key, Action::Set(value)).await.unwrap() {
+            TrialStart::Trial(trial) => trial,
+            TrialStart::Saved(_) => panic!("saved without a trial"),
+        }
+    }
+
+    fn text(&self) -> String {
+        self.0.read("general.toml")
+    }
+
+    /// The app's own file, where values go that no file set before.
+    fn saved(&self) -> String {
+        self.0.read("umbriel-settings/output.toml")
+    }
+
+    fn note(&self) -> bool {
+        self.0.home.path().join("state/trial.json").exists()
+    }
+
+    fn calls(&self) -> Vec<String> {
+        let name = format!("output.\"{NAME}\".");
+        self.0.fake.overrides().iter().map(|call| call.replace(&name, "")).collect()
+    }
+}
+
+fn setting(key: &str, action: Action) -> Change {
+    change(&["output", NAME, key], action)
+}
+
+async fn end(mut events: Receiver<TrialEnded>) -> TrialEnd {
+    tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap().end
+}
+
+#[tokio::test]
+async fn trying_a_value_does_not_touch_the_files() {
+    let display = Display::plain(LONG);
+    let before = display.text();
+    let trial = display.try_value("scale", json!(1.5)).await;
+    assert_eq!((trial.seconds, trial.path), (60, vec!["output".into(), NAME.into(), "scale".into()]));
+    assert_eq!(display.calls(), ["set scale 1.5"]);
+    assert_eq!(display.0.read("config.toml"), MAIN);
+    assert_eq!(display.text(), before);
+}
+
+#[tokio::test]
+async fn doing_nothing_goes_back() {
+    let display = Display::plain(SHORT);
+    let before = display.text();
+    let events = display.0.session.trial_events();
+    display.try_value("scale", json!(1.5)).await;
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!(display.calls(), ["set scale 1.5", "unset scale"]);
+    assert_eq!(display.text(), before);
+}
+
+#[tokio::test]
+async fn rotation_and_resolution_go_back_when_no_file_sets_them() {
+    for (key, value, back) in [
+        ("transform", "90", "set transform \"normal\""),
+        ("mode", "1920x1080", "set mode \"2560x1440@143.855\""),
+    ] {
+        let display = Display::plain(LONG);
+        let trial = display.try_value(key, json!(value)).await;
+        display.0.session.revert_trial(trial.id).await.unwrap();
+        // Umbriel leaves the display as it is when nothing sets these.
+        assert_eq!(display.calls(), [format!("set {key} \"{value}\""), back.into(), format!("unset {key}")]);
+    }
+}
+
+#[tokio::test]
+async fn a_rotation_from_a_file_only_needs_clearing() {
+    let display = Display::new(LONG, "transform = \"180\"\n", json!({}));
+    let trial = display.try_value("transform", json!("90")).await;
+    display.0.session.revert_trial(trial.id).await.unwrap();
+    assert_eq!(display.calls(), ["set transform \"90\"", "unset transform"]);
+}
+
+#[tokio::test]
+async fn an_earlier_temporary_value_comes_back() {
+    let display = Display::new(LONG, "", json!({"output": {NAME: {"scale": 2.0}}}));
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.session.revert_trial(trial.id).await.unwrap();
+    assert_eq!(display.calls(), ["set scale 1.5", "set scale 2.0"]);
+}
+
+#[tokio::test]
+async fn keeping_saves_first_and_then_clears() {
+    let display = Display::plain(LONG);
+    let events = display.0.session.trial_events();
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.fake.copy_at_unset(&display.0.path("umbriel-settings/output.toml"));
+    let result = display.0.session.keep_trial(trial.id).await.unwrap();
+    assert!(display.saved().contains("scale = 1.5"));
+    assert_eq!(display.calls(), ["set scale 1.5", "unset scale"]);
+    assert!(display.0.fake.copied().contains("scale = 1.5"));
+    assert_eq!(result.state.unwrap().undo.unwrap(), [["output", NAME, "scale"]]);
+    assert!(matches!(end(events).await, TrialEnd::Kept));
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_failed_save_goes_back() {
+    let display = Display::plain(LONG);
+    let before = display.text();
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.fake.set_validate_any(problem("warning"));
+    let error = display.0.session.keep_trial(trial.id).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::SaveRejected);
+    assert_eq!(display.calls(), ["set scale 1.5", "unset scale"]);
+    assert_eq!(display.text(), before);
+}
+
+#[tokio::test]
+async fn keeping_too_late_is_refused() {
+    let display = Display::plain(SHORT);
+    let before = display.text();
+    let events = display.0.session.trial_events();
+    let trial = display.try_value("scale", json!(1.5)).await;
+    end(events).await;
+    assert_eq!(display.0.session.keep_trial(trial.id).await.unwrap_err().code, MessageCode::TrialOver);
+    assert_eq!(display.0.session.revert_trial(trial.id).await.unwrap_err().code, MessageCode::TrialOver);
+    assert_eq!(display.text(), before);
+}
+
+#[tokio::test]
+async fn nothing_else_changes_during_a_trial() {
+    let display = Display::plain(LONG);
+    display.try_value("scale", json!(1.5)).await;
+    let session = &display.0.session;
+    let second = display.start("transform", Action::Set(json!("90"))).await.unwrap_err();
+    let save = session.save(gap(1)).await.unwrap_err();
+    let undo = session.undo().await.unwrap_err();
+    let clear = session.clear_override(&setting("scale", Action::Reset).path).await.unwrap_err();
+    for error in [second, save, undo, clear] {
+        assert_eq!(error.code, MessageCode::TrialRunning);
+    }
+    assert_eq!(display.calls(), ["set scale 1.5"]);
+}
+
+#[tokio::test]
+async fn the_last_display_stays_on() {
+    let display = Display::plain(LONG);
+    let error = display.start("enabled", Action::Set(json!(false))).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::LastDisplay);
+    assert!(display.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_display_that_is_not_connected_needs_no_trial() {
+    let display = Display::plain(LONG);
+    display.0.fake.set_reply("outputs --json", "[]", "", 0);
+    let start = display.start("scale", Action::Set(json!(1.5))).await.unwrap();
+    assert!(matches!(start, TrialStart::Saved(_)));
+    assert!(display.calls().is_empty());
+    assert!(display.saved().contains("scale = 1.5"));
+}
+
+#[tokio::test]
+async fn going_back_is_repeated_when_umbriel_does_not_answer() {
+    let display = Display::plain(LONG);
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.fake.accept_overrides(2);
+    display.0.session.revert_trial(trial.id).await.unwrap();
+    assert_eq!(display.calls().len(), 1 + 3);
+    assert!(!display.note());
+
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.fake.accept_overrides(5);
+    let error = display.0.session.revert_trial(trial.id).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::TrialNotReverted);
+    assert_eq!(error.params["path"], format!("output.{NAME}.scale"));
+    assert!(display.note());
+}
+
+#[tokio::test]
+async fn a_refused_value_leaves_nothing_behind() {
+    let display = Display::plain(LONG);
+    display.0.fake.accept_overrides(1);
+    assert_eq!(display.start("scale", Action::Set(json!(1.5))).await.unwrap_err().code, MessageCode::UmbrielFailed);
+    assert!(!display.note());
+    display.try_value("scale", json!(1.5)).await;
+}
+
+#[tokio::test]
+async fn a_killed_app_leaves_a_note() {
+    let display = Display::plain(LONG);
+    let trial = display.try_value("transform", json!("90")).await;
+    assert!(display.note());
+    // The running trial isn't a leftover.
+    assert_eq!(display.0.session.leftover_trial().await, None);
+
+    let used = json!({"base": {}, "effective": {}, "runtime_overrides": {"output": {NAME: {"transform": "90"}}}});
+    display.0.fake.script("config dump", &format!("cat <<'END'\n{used}\nEND\n"));
+    let restarted = display.0.another_session();
+    assert_eq!(restarted.leftover_trial().await, Some(trial.path));
+    restarted.clear_leftover().await.unwrap();
+    assert_eq!(display.calls()[1..], ["set transform \"normal\"", "unset transform"]);
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_note_without_its_temporary_value_is_dropped() {
+    let display = Display::plain(LONG);
+    display.try_value("scale", json!(1.5)).await;
+    // The fake reports no temporary values, like an Umbriel that was started again.
+    let restarted = display.0.another_session();
+    assert_eq!(restarted.leftover_trial().await, None);
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn resetting_a_display_setting_counts_down_too() {
+    let display = Display::new(SHORT, "transform = \"90\"\n", json!({}));
+    let before = display.text();
+    let events = display.0.session.trial_events();
+    let start = display.start("transform", Action::Reset).await.unwrap();
+    assert!(matches!(start, TrialStart::Trial(_)));
+    assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
+    assert!(!display.text().contains("transform"));
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!(display.text(), before);
+
+    let display = Display::new(LONG, "mode = \"1920x1080\"\n", json!({}));
+    let TrialStart::Trial(trial) = display.start("mode", Action::Reset).await.unwrap() else { panic!() };
+    assert_eq!(display.calls(), ["set mode \"2560x1440@60\"", "unset mode"]);
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    assert!(!display.text().contains("mode"));
+}
+
+#[tokio::test]
+async fn undoing_a_saved_rotation_turns_the_display_back() {
+    let display = Display::plain(LONG);
+    let before = display.text();
+    let trial = display.try_value("transform", json!("90")).await;
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    display.0.session.undo().await.unwrap();
+    assert_eq!(display.text(), before);
+    let calls = ["set transform \"90\"", "unset transform", "set transform \"normal\"", "unset transform"];
+    assert_eq!(display.calls(), calls);
+}
+
+#[tokio::test]
+async fn clearing_a_temporary_rotation_turns_the_display_back() {
+    let display = Display::new(LONG, "", json!({"output": {NAME: {"transform": "90"}}}));
+    display.0.session.clear_override(&setting("transform", Action::Reset).path).await.unwrap();
+    assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
+}
+
+#[tokio::test]
+async fn closing_the_app_goes_back() {
+    let display = Display::plain(LONG);
+    display.try_value("scale", json!(1.5)).await;
+    display.0.session.end_trial().await;
+    assert_eq!(display.calls(), ["set scale 1.5", "unset scale"]);
+    assert!(!display.note());
+    display.0.session.end_trial().await;
+    assert_eq!(display.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn no_trial_while_saving_is_off() {
+    let display = Display::plain(LONG);
+    let reply = validation(&display.0.path("config.toml"), problem("error"));
+    display.0.fake.set_reply(VALIDATE, &reply, "", 1);
+    let error = display.start("scale", Action::Set(json!(1.5))).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::SaveDisabled);
+    assert!(display.calls().is_empty());
+}
+
+#[tokio::test]
+async fn other_settings_are_saved_at_once() {
+    let display = Display::plain(LONG);
+    for path in [vec!["output", NAME, "tearing"], vec!["layout", "center_focused"]] {
+        // Whether Umbriel knows the setting doesn't matter here, only that nothing is tried.
+        let result = display.0.session.start_trial(change(&path, Action::Set(json!(true)))).await;
+        assert!(!matches!(result, Ok(TrialStart::Trial(_))));
+    }
+    assert!(display.calls().is_empty());
+}
+
+const ROTATED: &str = "transform = \"90\"\n";
+
+#[tokio::test]
+async fn a_reset_counts_down_even_when_the_settings_cannot_be_read() {
+    let display = Display::new(SHORT, ROTATED, json!({}));
+    let before = display.text();
+    display.0.session.load().await.unwrap();
+    display.0.unreadable_while("! grep -q transform general.toml");
+    let events = display.0.session.trial_events();
+    assert!(matches!(display.start("transform", Action::Reset).await.unwrap(), TrialStart::Trial(_)));
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!(display.text(), before);
+}
+
+#[tokio::test]
+async fn keeping_counts_even_when_the_settings_cannot_be_read() {
+    let display = Display::plain(LONG);
+    let events = display.0.session.trial_events();
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.unreadable_while("[ -e umbriel-settings/output.toml ]");
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    assert!(display.saved().contains("scale = 1.5"));
+    assert!(matches!(end(events).await, TrialEnd::Kept));
+}
+
+#[tokio::test]
+async fn a_reset_goes_back_even_when_its_file_was_edited() {
+    let display = Display::new(SHORT, ROTATED, json!({}));
+    let events = display.0.session.trial_events();
+    display.start("transform", Action::Reset).await.unwrap();
+    let edited = display.text() + "tearing = true\n";
+    fs::write(display.0.path("general.toml"), &edited).unwrap();
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!(display.text(), edited + ROTATED);
+    assert!(!display.note());
+    // Nothing is left to undo.
+    assert_eq!(display.0.session.undo().await.unwrap_err().code, MessageCode::NothingToUndo);
+}
+
+#[tokio::test]
+async fn a_killed_app_can_take_back_a_reset() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    let before = display.text();
+    display.start("transform", Action::Reset).await.unwrap();
+    assert!(display.note());
+    let restarted = display.0.another_session();
+    assert_eq!(restarted.leftover_trial().await, Some(setting("transform", Action::Reset).path));
+    restarted.clear_leftover().await.unwrap();
+    assert_eq!(display.text(), before);
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_kept_reset_leaves_no_note() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    let TrialStart::Trial(trial) = display.start("transform", Action::Reset).await.unwrap() else { panic!() };
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_forgotten_leftover_is_not_offered_again() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    display.start("transform", Action::Reset).await.unwrap();
+    // Not while the trial still needs it.
+    display.0.session.forget_leftover().await;
+    assert!(display.note());
+    display.0.another_session().forget_leftover().await;
+    assert!(!display.note());
+    assert!(!display.text().contains("transform"));
+}

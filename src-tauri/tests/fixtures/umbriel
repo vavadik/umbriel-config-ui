@@ -1,0 +1,51 @@
+#!/bin/sh
+# Stands in for the umbriel command. Replies come from files next to the
+# symlink that started it, named after the arguments.
+dir=$(dirname "$0")
+name=$(printf '%s' "$*" | tr ' /' '__')
+echo "$*" >>"$dir/calls"
+case "$*" in
+"config validate --json -c "*)
+  # Staged copies are gone when the test looks, so keep what was there.
+  staged=$(dirname "$5")
+  rm -rf "$dir/staged"
+  cp -r "$staged" "$dir/staged"
+  basename "$5" >"$dir/staged_main"
+  name=validate_any
+  if [ -e "$dir/$name.out" ]; then
+    sed "s#{dir}#$staged#g" "$dir/$name.out"
+    exit 1
+  fi
+  ;;
+esac
+if [ -e "$dir/overrides" ]; then
+  case "$*" in
+  "config set "* | "config unset "*)
+    [ -e "$dir/watched" ] && cp "$(cat "$dir/watched")" "$dir/copied"
+    # The number of calls that still fail.
+    left=$(cat "$dir/overrides")
+    [ "$left" -eq 0 ] && exit 0
+    echo $((left - 1)) >"$dir/overrides"
+    echo "error: busy" >&2
+    exit 1
+    ;;
+  esac
+fi
+if [ -e "$dir/$name.run" ]; then
+  . "$dir/$name.run"
+  exit 0
+fi
+if [ -e "$dir/$name.hang" ]; then
+  echo $$ >"$dir/pid"
+  exec sleep 30
+fi
+if [ -e "$dir/$name.stream" ]; then
+  echo $$ >"$dir/pid"
+  cat "$dir/$name.stream"
+  [ -e "$dir/$name.ends" ] && exit 0
+  exec sleep 30
+fi
+[ -e "$dir/$name.exit" ] || exit 64
+cat "$dir/$name.out"
+cat "$dir/$name.err" >&2
+exit "$(cat "$dir/$name.exit")"

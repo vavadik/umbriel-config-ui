@@ -1,0 +1,289 @@
+import type { ConfigState } from '@/bindings/ConfigState'
+import type { ListEntry } from '@/bindings/ListEntry'
+import type { Origin } from '@/bindings/Origin'
+import type { SchemaOption } from '@/bindings/SchemaOption'
+import { describe, humanize, type Description } from './descriptions'
+import { ENTRY, isContainer, NAME, splitSchemaPath } from './schema-path'
+
+export type ControlKind = 'switch' | 'number' | 'menu' | 'text' | 'color' | 'toml'
+
+export interface Setting {
+  /** Real key names. In a list entry, the entry's position follows the list's name. */
+  path: string[]
+  schemaPath: string
+  option: SchemaOption
+  control: ControlKind
+  description: Description
+  /** Null when nothing is set. */
+  value: unknown
+  origin: Origin | null
+  /** Changed for this session only, with `umbriel config set`. */
+  overridden: boolean
+  /** The running Umbriel doesn't know this setting yet. */
+  needsRestart: boolean
+}
+
+export interface Card {
+  id: string
+  title: string | null
+  schemaPath: string
+  settings: Setting[]
+  /** Set when the card is a list entry from a config file. */
+  entry: ListEntry | null
+}
+
+export interface Section {
+  id: string
+  /** Null for sections this version of the app doesn't know; use `label` then. */
+  labelKey: string | null
+  label: string
+  cards: Card[]
+  topLevel: string[]
+}
+
+const SECTIONS: Record<string, string[]> = {
+  appearance: ['appearance'],
+  colors: ['colors'],
+  animation: ['animation'],
+  effects: ['effects'],
+  layout: ['layout'],
+  workspaces: ['workspaces', 'workspace'],
+  overview: ['overview'],
+  displays: ['output'],
+  input: ['input'],
+  keybinds: ['keybinds', 'global_shortcuts'],
+  window_rules: ['window_rule'],
+  layer_rules: ['layer_rule'],
+  scratchpads: ['scratchpad'],
+  hot_corners: ['hot_corners'],
+  capture: ['screenshot', 'screencast'],
+  general: ['general'],
+  advanced: ['drm', 'environment', 'events', 'security_context_rule'],
+  files: ['include'],
+}
+
+export function buildSections(state: ConfigState, locale: string): Section[] {
+  const schema = schemaTree(state.schema.options)
+  const known = new Set(Object.values(SECTIONS).flat())
+  const sections = Object.entries(SECTIONS).map(([id, topLevel]) => ({ id, topLevel, labelKey: `sections.${id}` }))
+  const unknown = [...schema.children.keys()]
+    .filter((key) => !known.has(key))
+    .map((key) => ({ id: key, topLevel: [key], labelKey: null }))
+  // Files stays last.
+  sections.splice(-1, 0, ...(unknown as never[]))
+
+  return sections.map((section) => {
+    const builder = new CardBuilder(state, locale, section.topLevel.length > 1)
+    for (const key of section.topLevel) {
+      const node = schema.children.get(key)
+      if (node && section.id !== 'files') builder.addTopLevel(key, node)
+    }
+    return { ...section, label: humanize(section.id), cards: builder.cards.filter((card) => card.settings.length > 0) }
+  })
+}
+
+export function onlyChanged(sections: Section[]): Section[] {
+  const changed = (card: Card) => (card.entry ? card.settings : card.settings.filter((setting) => setting.origin))
+  return sections.map((section) => ({
+    ...section,
+    cards: section.cards
+      .map((card) => ({ ...card, settings: changed(card) }))
+      .filter((card) => card.settings.length > 0),
+  }))
+}
+
+interface Node {
+  schemaPath: string
+  option: SchemaOption | null
+  children: Map<string, Node>
+}
+
+function schemaTree(options: SchemaOption[]): Node {
+  const root: Node = { schemaPath: '', option: null, children: new Map() }
+  for (const option of options) {
+    let node = root
+    for (const key of splitSchemaPath(option.path)) {
+      let child = node.children.get(key)
+      if (!child) {
+        const separator = !node.schemaPath || key === ENTRY ? '' : '.'
+        child = { schemaPath: node.schemaPath + separator + key, option: null, children: new Map() }
+        node.children.set(key, child)
+      }
+      node = child
+    }
+    node.option = option
+  }
+  return root
+}
+
+/** Where the walk through the schema currently is. */
+interface Place {
+  node: Node
+  path: string[]
+  /** Undefined when the running Umbriel didn't report the key at all. */
+  value: unknown
+  card: Card
+  /** Names of the tables between the card and this key. */
+  labels: string[]
+}
+
+class CardBuilder {
+  readonly cards: Card[] = []
+
+  constructor(
+    private state: ConfigState,
+    private locale: string,
+    private named: boolean,
+  ) {}
+
+  addTopLevel(key: string, node: Node) {
+    const title = this.named ? this.label(node) : null
+    const card = this.addCard([key], title, node)
+    this.walk({ node, path: [key], value: child(this.state.values, key), card, labels: [] })
+  }
+
+  private walk(place: Place) {
+    const { node, path, value } = place
+    if (node.option?.type === 'array_of_tables' && !node.schemaPath.includes(NAME)) {
+      this.addEntries(place)
+    } else if ((!node.option || isContainer(node.option)) && node.children.size > 0) {
+      // A group's main switch comes first.
+      const children = [...node.children].sort(([a], [b]) => Number(b === 'enabled') - Number(a === 'enabled'))
+      for (const [key, next] of children) {
+        for (const name of key === NAME ? Object.keys(Object(value)) : [key]) {
+          this.enter(place, next, name)
+        }
+      }
+    } else if (node.option) {
+      const isNamed = node.schemaPath.endsWith(NAME)
+      place.card.settings.push({
+        ...this.setting(place, node.option),
+        origin: this.origin(path),
+        overridden: this.state.overridden.some((other) => startsWith(other, path) || startsWith(path, other)),
+        needsRestart: value === undefined && !node.schemaPath.includes(NAME),
+        ...(isNamed && { description: { ...describe(node.schemaPath, this.locale), label: path.at(-1)! } }),
+      })
+    }
+  }
+
+  private enter(parent: Place, node: Node, key: string) {
+    const path = [...parent.path, key]
+    const place: Place = { ...parent, node, path, value: child(parent.value, key) }
+    const isTable = (!node.option || isContainer(node.option)) && node.children.size > 0
+    const isNamed = node.schemaPath.endsWith(NAME)
+    if (isTable && (path.length === 2 || isNamed)) {
+      const title = isNamed ? key : this.label(node)
+      const isRoot = parent.card.title === null
+      place.card = this.addCard(path, isRoot ? title : `${parent.card.title} / ${title}`, node)
+      place.labels = []
+    } else if (isTable) {
+      place.labels = [...parent.labels, this.label(node)]
+    }
+    this.walk(place)
+  }
+
+  private addEntries({ node, path, value, card }: Place) {
+    const fields = node.children.get(ENTRY)
+    if (!fields) return
+    const list = path.join('.')
+    const fromFiles = this.state.tree?.entries.filter((entry) => entry.list === list) ?? []
+    const fromUmbriel = Array.isArray(value) ? value.map((item: unknown) => ({ item, entry: null })) : []
+    const entries = fromFiles.length ? fromFiles.map((entry) => ({ item: entry.value, entry })) : fromUmbriel
+    // A list inside a section, like input devices, says what it lists.
+    const prefix = [card.title, path.length > 1 && this.label(node)].filter(Boolean)
+
+    entries.forEach(({ item, entry }, index) => {
+      const entryPath = [...path, String(index)]
+      const title = [...prefix, entryTitle(item, index)].join(' / ')
+      const card = this.addCard(entryPath, title, node, entry)
+      this.addFields({ node: fields, path: entryPath, value: item, card, labels: [] })
+    })
+  }
+
+  /** Only the fields that are set, because an entry could have a hundred. */
+  private addFields(place: Place) {
+    for (const [key, node] of place.node.children) {
+      const value = child(place.value, key)
+      if (value === undefined || value === null) continue
+      const next = { ...place, node, path: [...place.path, key], value }
+      if (node.option && !isContainer(node.option)) {
+        place.card.settings.push(this.setting(next, node.option))
+      } else {
+        this.addFields({ ...next, labels: [...place.labels, this.label(node)] })
+      }
+    }
+  }
+
+  private setting({ node, path, value, labels }: Place, option: SchemaOption): Setting {
+    const description = describe(node.schemaPath, this.locale)
+    return {
+      path,
+      schemaPath: node.schemaPath,
+      option,
+      control: controlFor(option),
+      description: { ...description, label: [...labels, description.label].join(' / ') },
+      value: value ?? null,
+      origin: null,
+      overridden: false,
+      needsRestart: false,
+    }
+  }
+
+  private origin(path: string[]): Origin | null {
+    const tree = this.state.tree
+    // A value made of several keys, like a keybind, has an origin for each key.
+    const origin = tree?.origins.find((origin) => startsWith(origin.path, path))
+    if (origin) return origin
+    const entry = tree?.entries.find((entry) => entry.list === path.join('.'))
+    return entry ? { path, file: entry.file, line: entry.line, also_in: [] } : null
+  }
+
+  private label(node: Node): string {
+    return describe(node.schemaPath, this.locale).label
+  }
+
+  private addCard(path: string[], title: string | null, node: Node, entry: ListEntry | null = null): Card {
+    const card: Card = { id: path.join('.'), title, schemaPath: node.schemaPath, settings: [], entry }
+    this.cards.push(card)
+    return card
+  }
+}
+
+function controlFor({ type, values, format }: SchemaOption): ControlKind {
+  switch (type) {
+    case 'bool':
+      return 'switch'
+    case 'int':
+    case 'float':
+      return 'number'
+    case 'enum':
+      return 'menu'
+    case 'string':
+      return values && format !== 'path' ? 'menu' : 'text'
+    case 'color':
+      return 'color'
+    default:
+      return 'toml'
+  }
+}
+
+function entryTitle(entry: unknown, index: number): string {
+  const name = child(entry, 'name')
+  if (typeof name === 'string' && name) return name
+  const conditions = Object.entries(Object(child(entry, 'match'))).flatMap(([key, value]) => {
+    const values: unknown[] = Array.isArray(value) ? value : [value]
+    return values.map((value) => (typeof value === 'string' ? value : `${key} = ${JSON.stringify(value)}`))
+  })
+  return conditions.join(', ') || `#${index + 1}`
+}
+
+/** Undefined means the key isn't there; anything inside a null is unset too. */
+function child(value: unknown, key: string): unknown {
+  if (value === null) return null
+  if (typeof value !== 'object' || !Object.hasOwn(value, key)) return undefined
+  return (value as Record<string, unknown>)[key]
+}
+
+function startsWith(path: string[], start: string[]): boolean {
+  return start.every((key, index) => path[index] === key)
+}

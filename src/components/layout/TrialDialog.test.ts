@@ -1,0 +1,152 @@
+import type { AppMessage } from '@/bindings/AppMessage'
+import type { TrialEnd } from '@/bindings/TrialEnd'
+import App from '@/App.vue'
+import { Select } from '@/components/ui/select'
+import { createAppI18n } from '@/i18n'
+import { defaultValues, makeState, setValue } from '@/test/state'
+import { emit } from '@tauri-apps/api/event'
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+
+beforeEach(() => vi.useFakeTimers())
+// The last one runs first, and unmounting still needs the mocks.
+afterEach(() => vi.useRealTimers())
+afterEach(clearMocks)
+enableAutoUnmount(afterEach)
+
+const path = ['output', 'DP-1', 'transform']
+const settle = () => vi.advanceTimersByTimeAsync(20)
+
+async function open({ leftover = null as string[] | null, refuse = null as AppMessage | null } = {}) {
+  const calls: [string, unknown][] = []
+  const values = setValue(defaultValues(), ['output', 'DP-1'], { transform: 'normal', vrr: 'on' })
+  const state = makeState({ values })
+  mockIPC(
+    (command, payload) => {
+      if (command === 'load_config') return state
+      if (command === 'current_theme') return null
+      if (command === 'leftover_trial') return leftover
+      calls.push([command, payload])
+      if (command === 'start_trial') {
+        if (refuse) throw refuse
+        return { kind: 'trial', value: { id: 7, path, seconds: 15 } }
+      }
+      if (command === 'keep_trial') return { state, applied: true }
+      return state
+    },
+    { shouldMockEvents: true },
+  )
+  const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), createAppI18n('en')] } })
+  await settle()
+  await app.findAll('nav button').find((button) => button.text() === 'Displays')!.trigger('click')
+  const rotation = () => app.findAllComponents(Select).find((select) => select.text().match(/normal|90|180/))!
+  const rotate = async () => {
+    rotation().vm.$emit('update:modelValue', '90')
+    await settle()
+  }
+  const end = async (end: TrialEnd, id = 7) => {
+    await emit('trial-ended', { id, end })
+    await settle()
+  }
+  return { app, calls, rotate, rotation, end }
+}
+
+const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]')
+const press = (text: string) =>
+  [...dialog()!.querySelectorAll('button')].find((button) => button.textContent!.trim() === text)!.click()
+
+test('a risky setting is tried, not saved, and shows how much time is left', async () => {
+  const { calls, rotate, rotation } = await open()
+  await rotate()
+  expect(calls).toEqual([['start_trial', { change: { path, action: { kind: 'set', value: '90' } } }]])
+  expect(rotation().text()).toContain('90')
+  expect(dialog()!.textContent).toContain('Keep this display setting?')
+  expect(dialog()!.textContent).toContain('15 seconds')
+  expect(document.activeElement!.textContent!.trim()).toBe('Go back')
+
+  // Screen readers would never finish a sentence if every second was announced.
+  const announced = new Set<string>()
+  for (let second = 0; second < 14; second++) {
+    announced.add(dialog()!.querySelector('[role=status]')!.textContent!.trim())
+    await vi.advanceTimersByTimeAsync(1000)
+  }
+  expect([...announced].map((text) => text.match(/\d+/)![0])).toEqual(['15', '10', '5'])
+  expect(dialog()!.textContent).toContain('1 second')
+})
+
+test('Keep saves it', async () => {
+  const { app, calls, rotate, end } = await open()
+  await rotate()
+  press('Keep')
+  await end({ kind: 'kept' })
+  expect(calls.at(-1)).toEqual(['keep_trial', { id: 7 }])
+  expect(dialog()).toBeNull()
+  expect(app.find('[data-notice]').text()).toContain('Saved')
+})
+
+test('Go back, Escape and a click outside go back', async () => {
+  for (const leave of [
+    () => press('Go back'),
+    () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    () => document.querySelector('[data-slot=alert-dialog-overlay]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })),
+  ]) {
+    const { app, calls, rotate, rotation, end } = await open()
+    await rotate()
+    leave()
+    await settle()
+    expect(calls.slice(1)).toEqual([['revert_trial', { id: 7 }]])
+    await end({ kind: 'reverted' })
+    expect(dialog()).toBeNull()
+    expect(rotation().text()).toContain('normal')
+    app.unmount()
+  }
+})
+
+test('when time is up, the window closes and says what happened', async () => {
+  const { app, rotate, rotation, end } = await open()
+  await rotate()
+  await end({ kind: 'timed_out' }, 6)
+  expect(dialog()).not.toBeNull()
+  await end({ kind: 'timed_out' })
+  expect(dialog()).toBeNull()
+  expect(app.find('[data-notice]').text()).toContain('The old setting is back')
+  expect(rotation().text()).toContain('normal')
+})
+
+test('says when the old setting could not be restored', async () => {
+  const { app, rotate, end } = await open()
+  await rotate()
+  await end({ kind: 'failed', message: { code: 'trial_not_reverted', params: { path: path.join('.') } } })
+  expect(dialog()).toBeNull()
+  expect(app.find('[data-notice]').text()).toContain("couldn't be restored")
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(app.find('[data-notice]').exists()).toBe(true)
+})
+
+test('a refused value is explained in its row', async () => {
+  const { app, rotate, rotation } = await open({ refuse: { code: 'last_display', params: {} } })
+  await rotate()
+  expect(dialog()).toBeNull()
+  expect(app.find('main [role=alert]').text()).toContain("last display can't be turned off")
+  expect(rotation().text()).toContain('normal')
+})
+
+test('offers to clear what a killed app left behind', async () => {
+  const { app, calls } = await open({ leftover: path })
+  await vi.advanceTimersByTimeAsync(20_000)
+  const notice = app.find('[data-notice]')
+  expect(notice.text()).toContain('output.DP-1.transform')
+  await notice.findAll('button').find((button) => button.text() === 'Go back')!.trigger('click')
+  await settle()
+  expect(calls).toEqual([['clear_leftover', {}]])
+  expect(app.find('[data-notice]').exists()).toBe(false)
+})
+
+test('closing the offer leaves the setting as it is', async () => {
+  const { app, calls } = await open({ leftover: path })
+  await app.find('[data-notice] [aria-label=Close]').trigger('click')
+  await settle()
+  expect(calls).toEqual([['forget_leftover', {}]])
+  expect(app.find('[data-notice]').exists()).toBe(false)
+})

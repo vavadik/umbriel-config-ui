@@ -54,6 +54,10 @@ The app has failed, even if it technically works, if it:
 
 **Validation.** `umbriel config validate --json -c <path>` returns `valid`, `path` and `diagnostics` (`severity`, `message`, `file`, `line`, `column`). `valid` is false for warnings too, so it can't be used as a yes/no gate.
 
+**Reload.** Umbriel notices changed files by itself, in about 160 ms. A wrong type or a number out of range is only a warning: the value is ignored or clamped.
+
+**Rotation and resolution stick.** Umbriel applies `transform` and `mode` only when they are set. Clearing them, as a temporary value or in a file, leaves the display as it is until the old value is set again.
+
 **DRM.** If an included file defines `[drm]`, the main file must declare it too. Umbriel also rejects any config that has `[drm]` while an optional include is missing.
 
 **Noctalia.** Its optional template writes `noctalia.toml` (colours plus a scratchpad window rule) and puts it last in `include.optional.files`.
@@ -124,7 +128,7 @@ One save request can hold several changes, possibly across files. They are valid
 1. **Choose the file.** The one that sets the value now. If none does, `umbriel-settings/<key>.toml`. Unset `[drm]` keys go in `config.toml`.
 2. **Check for outside edits.** If the file changed since it was read, reload and ask the user to repeat the change.
 3. **Edit** with `toml_edit`, keeping the old value's surrounding comments.
-4. **Guard.** Parse the result and confirm that only the intended value changed and no comment disappeared. Otherwise stop with an error.
+4. **Guard.** Parse the result and confirm that only the intended value changed and no comment disappeared. Otherwise stop with an error. When a value is reset, a comment on the same line goes with it; comment lines above it stay. **(my call)**
 5. **Validate a staged copy.** Write the changed file, and each file that includes it up to `config.toml`, as hidden siblings with include paths pointing at the copies. Siblings keep relative paths working. Compare diagnostics with those from before the change; any new one blocks the save and is shown beside the setting. Always delete the copies.
 6. **Back up** all loaded config files before the first change in each run of the app. Keep the latest 20 backups, and always keep the very first.
 7. **Replace each file atomically**, included files before the files that include them, writing through symlinks to their target and keeping permissions.
@@ -132,7 +136,7 @@ One save request can hold several changes, possibly across files. They are valid
 
 Saves run one at a time.
 
-**Undo** restores the previous file contents, only if the file hasn't changed since. It lasts until the app closes.
+**Undo** restores the previous file contents, only if the file hasn't changed since. It lasts until the app closes, so besides the message there is an Undo button in the header, and Ctrl+Z. **(my call)**
 
 **Reset** removes the value from every file the app may edit, so an earlier file's value doesn't resurface. The confirmation lists the files if there is more than one.
 
@@ -169,6 +173,10 @@ Keybinds are named keys, not a list, so they follow the normal saving rules, exc
 | `array_of_tables` | List of collapsible cards |
 | Anything unknown | Raw TOML field, still validated |
 
+In stage 2, arrays and mixed types outside lists use the raw TOML field too. Their own controls come in stage 3. **(my call)**
+
+The scroll wheel always scrolls the page and never changes a setting, even when a control has focus. This rules out the browser's own number and range inputs, and Reka UI's `NumberField` and `ColorField` unless their wheel handling is turned off. A test covers every control, and new controls must be added to it.
+
 | Format | Extra help |
 |---|---|
 | `action` | Action picker from `umbriel complete`, with descriptions and arguments |
@@ -198,7 +206,7 @@ Custom screens:
 - **Window Rules:** one-line summaries that open into "When a window matches" and "Do this"; add from an open window; count of matching windows.
 - **Keybinds:** grouped by the kind of action; record a shortcut; find by pressing keys; warn about duplicates, treating `Ctrl` and `Control` (and `Super`, `Logo`, `Win`) as the same.
 - **Displays:** a visual page built as a separate late feature; see Displays page. Until then, displays use the standard controls.
-- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first.
+- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first. Import and export are here too; see Import and export.
 
 ### Displays page
 
@@ -245,10 +253,17 @@ Virtual outputs, display power control and saved monitor profiles are out of sco
 A wrong display setting can leave the screen black, so this is needed from the moment displays can be edited (stage 2). It covers on/off, `mode`, `scale`, `transform`, `position`, `hdr` and `bit_depth`.
 
 - The change is first applied with `umbriel config set` and shown with a 15-second countdown.
-- Keep writes it to the file, then clears the temporary value. Otherwise the temporary value is cleared.
+- Keep writes it to the file, then clears the temporary value. Otherwise the display goes back: for rotation and resolution that no file sets, the old value is set before clearing, because they stick.
+- Reset can't be tried with a temporary value. It is saved at once, with the same countdown, and undone unless kept. **(my call)**
 - Rust runs the countdown, so it finishes even if the window can't be seen or stops responding.
 - If the app itself closes unexpectedly, it offers to clear leftovers at next start.
 - The last enabled display can't be turned off.
+
+### App settings
+
+The app's own settings are on a separate page below the sections, and are saved in `~/.config/umbriel-settings/settings.json`, outside the Umbriel config. A missing or damaged file means defaults.
+
+- **Smooth scrolling**, off by default: sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when the app starts. Measured on a 240 Hz display: 63 frames per second without it, 241 with it, for much more CPU while scrolling. WebKit reads the variable only at start, so the page offers a restart. A variable set by the user wins and locks the switch.
 
 ### Descriptions
 
@@ -270,6 +285,29 @@ restart = true
 - A setting without an entry gets a label made from its key and the note "No description yet".
 - `pnpm descriptions:check` compares the file with the installed schema and lists missing and obsolete entries. It reports without failing the build, because a new Umbriel release must not block the app.
 - Layout and drop-zone settings repeated under workspaces and scratchpads may share one entry. **(my call)**
+
+### Import and export
+
+For moving a setup to another computer, sharing it, or keeping a copy. Part of Files & Backups (stage 4), because importing works like restoring a backup. The details are **my call** until that stage is planned.
+
+**Export** saves one `.tar.gz` archive with the user's config files, comments included, and a manifest with their places relative to the config folder and the Umbriel version. Before saving, the app lists what goes in:
+
+- `noctalia.toml` is left out, because Noctalia creates it.
+- Files included from outside the config folder are listed, and left out unless the user adds them.
+- Environment variables can hold secrets and commands can hold private paths, so the app points them out and offers to leave them out.
+
+**Import** first shows what would change, then asks. The user chooses between:
+
+- **Replace:** the imported files take the place of the current ones.
+- **Add settings:** only the chosen sections are applied, each saved where it is set now, like any other change.
+
+Rules for both:
+
+- The current files are backed up first, and one Undo takes the whole import back.
+- The result is validated as a staged copy. Errors block the import. Settings this Umbriel version doesn't know are listed, not dropped silently.
+- Display settings are left out by default, because monitors differ. If chosen, the risky ones go through the countdown.
+- Commands from the file, such as keybinds and startup programs, are shown before they are applied, because a shared config can run anything.
+- An archive never writes outside the config folder: absolute paths, `..` and links are refused.
 
 ### Languages
 
@@ -326,7 +364,7 @@ Commands are run with argument lists, never through a shell.
 | 1. Foundation | Repository, README, contributor docs, app shell, translation groundwork, live theme, schema and dump loading; all sections visible but read-only |
 | 2. Saving | Plain settings editable with validation, backup, undo and reset; confirmation countdown for risky display settings; outside changes detected |
 | 3. Lists and keybinds | Generic list editing, Window Rules, Keybinds, action picker |
-| 4. First release | Curve editor, complete descriptions, Files & Backups screen, desktop entry, AUR package |
+| 4. First release | Curve editor, complete descriptions, Files & Backups screen, import and export, desktop entry, AUR package |
 | 5. Displays page | Visual arrangement, resolution menus, HDR and gaming settings; released as an update |
 
 Each stage is usable on its own and gets its own implementation plan. The first plan covers stage 1.
