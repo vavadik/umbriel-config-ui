@@ -1,10 +1,13 @@
 pub mod actions;
+pub mod archive;
 pub mod backup;
 pub mod config_tree;
 pub mod display;
 pub mod editor;
+pub mod export;
 #[cfg(target_os = "linux")]
 mod files;
+pub mod mentions;
 pub mod message;
 pub mod recorder;
 pub mod request;

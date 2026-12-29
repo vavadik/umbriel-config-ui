@@ -408,6 +408,10 @@
       "title": "The setting wasn't saved",
       "body": "Your files couldn't be backed up first: {detail}"
     },
+    "export_cannot_leave_out": {
+      "title": "Nothing was exported",
+      "body": "{path} can't be left out, because of the way it is written in {file}. Keep it in the export, or change that file in a text editor first."
+    },
     "save_file_changed": {
       "title": "A config file was changed elsewhere",
       "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."

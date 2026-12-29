@@ -34,6 +34,7 @@ pub enum MessageCode {
     SaveWriteFailed,
     SaveWriteFailedPartly,
     BackupFailed,
+    ExportCannotLeaveOut,
     SaveFileChanged,
     SaveOldSettings,
     SaveDisabled,

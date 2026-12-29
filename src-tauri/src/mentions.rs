@@ -1,0 +1,154 @@
+//! Finds what the config files mention that matters to others: commands, environment variables
+//! and files.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value as Json;
+use ts_rs::TS;
+
+use crate::config_tree::{FileOwner, LoadedConfig, resolve};
+use crate::editor::json_of;
+use crate::schema::Schema;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MentionKind {
+    Command,
+    Environment,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct Mention {
+    pub kind: MentionKind,
+    /// Of the whole keybind, setting or list.
+    pub path: Vec<String>,
+    /// For something inside a list.
+    pub entry: Option<EntryPlace>,
+    /// The commands or values, one per line. Several when more than one file sets it.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct EntryPlace {
+    pub file: String,
+    pub index: u32,
+    pub field: Vec<String>,
+}
+
+/// In every file but Noctalia's, also where a later file wins.
+pub fn mentions(config: &LoadedConfig) -> Vec<Mention> {
+    let mut found: Vec<Mention> = Vec::new();
+    for (file, json) in jsons(config) {
+        let place =
+            |index, field: &str| EntryPlace { file: file.display().to_string(), index, field: vec![field.to_string()] };
+        let mut add = |kind, path: &[&str], entry: Option<EntryPlace>, text: String| {
+            if text.is_empty() {
+                return;
+            }
+            let same = found.iter_mut().find(|other| other.path == path && other.entry == entry);
+            match same {
+                Some(other) if format!("\n{}\n", other.text).contains(&format!("\n{text}\n")) => {}
+                Some(other) => other.text = format!("{}\n{text}", other.text),
+                None => {
+                    let path = path.iter().map(|key| key.to_string()).collect();
+                    found.push(Mention { kind, path, entry, text });
+                }
+            }
+        };
+        for (name, value) in fields(&json["environment"]) {
+            add(MentionKind::Environment, &["environment", name], None, lines(value));
+        }
+        for (chord, value) in fields(&json["keybinds"]) {
+            let actions = [value, &value["action"], &value["release"]];
+            let commands = actions.into_iter().filter_map(Json::as_str).filter(|action| runs_something(action));
+            add(MentionKind::Command, &["keybinds", chord], None, commands.collect::<Vec<_>>().join("\n"));
+        }
+        for (corner, value) in fields(&json["hot_corners"]) {
+            if let Some(action) = value["action"].as_str().filter(|action| runs_something(action)) {
+                add(MentionKind::Command, &["hot_corners", corner, "action"], None, action.into());
+            }
+        }
+        add(MentionKind::Command, &["general", "autostart"], None, lines(&json["general"]["autostart"]));
+        for (event, value) in fields(&json["events"]) {
+            add(MentionKind::Command, &["events", event], None, lines(value));
+        }
+        for (index, entry) in (0..).zip(json["scratchpad"].as_array().into_iter().flatten()) {
+            let field = "spawn_when_empty";
+            add(MentionKind::Command, &["scratchpad"], Some(place(index, field)), lines(&entry[field]));
+        }
+    }
+    found
+}
+
+fn runs_something(action: &str) -> bool {
+    let mut words = action.split_whitespace();
+    words.next().is_some_and(|name| name == "spawn" || name == "spawn-floating")
+        || words.any(|word| word.starts_with("--pipe"))
+}
+
+fn lines(value: &Json) -> String {
+    match value {
+        Json::String(text) => text.clone(),
+        Json::Array(items) => items.iter().map(lines).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn fields(value: &Json) -> impl Iterator<Item = (&str, &Json)> {
+    value.as_object().into_iter().flatten().map(|(key, value)| (key.as_str(), value))
+}
+
+/// The files that settings name, such as shaders. Whether they exist is not checked.
+pub fn named_files(config: &LoadedConfig, schema: &Schema, env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for (file, json) in jsons(config) {
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let mut visit = |path: &[String], text: &str| {
+            let is_path = schema.find(path).is_some_and(|option| option.format.as_deref() == Some("path"));
+            // The others are words such as "edid".
+            if is_path && !matches!(path[0].as_str(), "drm" | "include") && text.contains(['/', '.']) {
+                found.push(resolve(text, folder, env));
+            }
+        };
+        visit_texts(&json, &mut Vec::new(), &mut visit);
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Paths are as in the schema, so a list is written `passes[]`.
+fn visit_texts(value: &Json, path: &mut Vec<String>, visit: &mut dyn FnMut(&[String], &str)) {
+    match value {
+        Json::String(text) if !path.is_empty() => visit(path, text),
+        Json::Object(fields) => {
+            for (key, value) in fields {
+                path.push(key.clone());
+                visit_texts(value, path, visit);
+                path.pop();
+            }
+        }
+        Json::Array(items) if !path.is_empty() => {
+            let last = path.len() - 1;
+            let name = path[last].clone();
+            for item in items {
+                path[last] = if item.is_object() { format!("{name}[]") } else { name.clone() };
+                visit_texts(item, path, visit);
+            }
+            path[last] = name;
+        }
+        _ => {}
+    }
+}
+
+fn jsons(config: &LoadedConfig) -> impl Iterator<Item = (&Path, Json)> {
+    let files = config.tree.files.iter().filter(|file| file.exists && file.owner != FileOwner::Noctalia);
+    files.filter_map(|file| {
+        let (path, text) = config.texts.get_key_value(Path::new(&file.path))?;
+        Some((path.as_path(), json_of(text)?))
+    })
+}

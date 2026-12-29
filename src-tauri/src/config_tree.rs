@@ -212,48 +212,7 @@ impl Loader<'_> {
         let folder = path.parent().unwrap_or(Path::new(""));
         let required = files(include).into_iter().map(|file| (file, false));
         let optional = optional.map(files).unwrap_or_default().into_iter().map(|file| (file, true));
-        required.chain(optional).map(|(file, optional)| (file.clone(), self.resolve(&file, folder), optional)).collect()
-    }
-
-    fn resolve(&self, raw: &str, folder: &Path) -> PathBuf {
-        let expanded = self.expand(raw);
-        let home = (self.env)("HOME").filter(|home| !home.is_empty());
-        let path = match (expanded.strip_prefix('~'), home) {
-            (Some(""), Some(home)) => PathBuf::from(home),
-            (Some(rest), Some(home)) if rest.starts_with('/') => Path::new(&home).join(&rest[1..]),
-            _ => PathBuf::from(&expanded),
-        };
-        normalize(&folder.join(path))
-    }
-
-    /// Replaces `$NAME` and `${NAME}`. Unset variables become empty, as in Umbriel.
-    fn expand(&self, raw: &str) -> String {
-        let mut result = String::new();
-        let mut rest = raw;
-        while let Some(start) = rest.find('$') {
-            result.push_str(&rest[..start]);
-            let after = &rest[start + 1..];
-            let (name, tail) = if let Some(braced) = after.strip_prefix('{') {
-                match braced.split_once('}') {
-                    Some(parts) => parts,
-                    None => ("", after),
-                }
-            } else {
-                let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
-                let end = after.find(|c| !is_name(c)).unwrap_or(after.len());
-                match after.chars().next() {
-                    Some(first) if first.is_ascii_digit() => ("", after),
-                    _ => after.split_at(end),
-                }
-            };
-            if tail.len() == after.len() {
-                result.push('$');
-            } else {
-                result.push_str(&(self.env)(name).unwrap_or_default());
-            }
-            rest = tail;
-        }
-        result + rest
+        required.chain(optional).map(|(file, optional)| (file.clone(), resolve(&file, folder, self.env), optional)).collect()
     }
 
     fn record(&mut self, path: &Path, optional: bool, exists: bool) {
@@ -271,6 +230,48 @@ impl Loader<'_> {
         };
         self.files.push(ConfigFile { path: path.display().to_string(), owner, optional, exists, read_only });
     }
+}
+
+/// The path that a file in `folder` means, with `~` and variables as in Umbriel.
+pub(crate) fn resolve(raw: &str, folder: &Path, env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    let expanded = expand(raw, env);
+    let home = env("HOME").filter(|home| !home.is_empty());
+    let path = match (expanded.strip_prefix('~'), home) {
+        (Some(""), Some(home)) => PathBuf::from(home),
+        (Some(rest), Some(home)) if rest.starts_with('/') => Path::new(&home).join(&rest[1..]),
+        _ => PathBuf::from(&expanded),
+    };
+    normalize(&folder.join(path))
+}
+
+/// Replaces `$NAME` and `${NAME}`. Unset variables become empty, as in Umbriel.
+fn expand(raw: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut result = String::new();
+    let mut rest = raw;
+    while let Some(start) = rest.find('$') {
+        result.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let (name, tail) = if let Some(braced) = after.strip_prefix('{') {
+            match braced.split_once('}') {
+                Some(parts) => parts,
+                None => ("", after),
+            }
+        } else {
+            let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let end = after.find(|c| !is_name(c)).unwrap_or(after.len());
+            match after.chars().next() {
+                Some(first) if first.is_ascii_digit() => ("", after),
+                _ => after.split_at(end),
+            }
+        };
+        if tail.len() == after.len() {
+            result.push('$');
+        } else {
+            result.push_str(&env(name).unwrap_or_default());
+        }
+        rest = tail;
+    }
+    result + rest
 }
 
 /// Replacing a file needs write access to its folder too. This only asks, because opening the
