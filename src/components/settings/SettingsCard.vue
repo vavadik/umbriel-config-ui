@@ -19,8 +19,14 @@ const open = defineModel<boolean>('open', { required: true })
         class="text-muted-foreground size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180"
       />
     </CollapsibleTrigger>
-    <CollapsibleContent class="pb-2" :class="{ 'pt-2': !card.title }">
-      <SettingRow v-for="setting in card.settings" :key="setting.path.join('\n')" :setting="setting" />
+    <!-- As wide as the card, so hiding the overflow doesn't cut off focus rings. -->
+    <CollapsibleContent
+      class="motion-safe:data-[state=closed]:animate-collapsible-up motion-safe:data-[state=open]:animate-collapsible-down -mx-3.5 overflow-hidden"
+    >
+      <!-- Padding of the animated element itself would never shrink away. -->
+      <div class="px-3.5 pb-2" :class="{ 'pt-2': !card.title }">
+        <SettingRow v-for="setting in card.settings" :key="setting.path.join('\n')" :setting="setting" />
+      </div>
     </CollapsibleContent>
   </Collapsible>
 </template>

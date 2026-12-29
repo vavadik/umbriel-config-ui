@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { blockedReason } from '@/lib/editable'
 import type { Card, Section } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
+import { usePreferredReducedMotion } from '@vueuse/core'
 import { computed, nextTick, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FilesPage from './FilesPage.vue'
@@ -11,6 +12,7 @@ import SettingsCard from './SettingsCard.vue'
 const props = defineProps<{ section: Section; mismatchedLists: string[]; onlyChanged: boolean }>()
 const { t } = useI18n()
 const config = useConfigStore()
+const motion = usePreferredReducedMotion()
 
 const groups = computed(() => {
   const cards = props.section.cards.filter((card) => card.title && !card.entry)
@@ -38,8 +40,12 @@ async function toggle(card: Card) {
   toggled.set(card.id, !isOpen(card))
   if (!isOpen(card)) return
   await nextTick()
-  // Only moves when the card is out of view.
-  document.getElementById(`card-${card.id}`)?.scrollIntoView({ block: 'nearest' })
+  const element = document.getElementById(`card-${card.id}`)
+  // It has its full height only after the animation. Closing it meanwhile cancels that one.
+  await Promise.allSettled(element?.getAnimations?.({ subtree: true }).map((animation) => animation.finished) ?? [])
+  if (!isOpen(card)) return
+  // Only moves when part of the card is out of view.
+  element?.scrollIntoView({ block: 'nearest', behavior: motion.value === 'reduce' ? 'auto' : 'smooth' })
 }
 </script>
 
