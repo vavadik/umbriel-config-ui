@@ -4,7 +4,7 @@ import type { ListEntry } from '@/bindings/ListEntry'
 import WindowPicker from '@/components/rules/WindowPicker.vue'
 import { Button } from '@/components/ui/button'
 import { blockedList } from '@/lib/editable'
-import { LIST_KINDS, placeFor, refOf } from '@/lib/entries'
+import { kindOf, placeFor, refOf } from '@/lib/entries'
 import { isSame } from '@/lib/json'
 import { useReorder } from '@/lib/reorder'
 import type { Card, EntryList } from '@/lib/sections'
@@ -31,7 +31,7 @@ onMounted(refresh)
 // They may have opened or closed windows meanwhile.
 useEventListener(window, 'focus', refresh)
 
-const name = computed(() => t(`list.names.${LIST_KINDS[props.list.schemaPath]?.name ?? 'other'}`))
+const name = computed(() => t(`list.names.${kindOf(props.list.schemaPath)?.name ?? 'other'}`))
 const blocked = computed(() => (config.state ? blockedList(props.list.list, config.state) : 'saving_off'))
 const isBusy = computed(() => config.isListBusy(props.list.list))
 const canChange = computed(() => !blocked.value && !isBusy.value)

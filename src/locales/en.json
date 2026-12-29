@@ -77,6 +77,15 @@
     },
     "path": {
       "choose": "Choose…"
+    },
+    "pick": {
+      "search": "Search or type",
+      "empty": "Nothing matches.",
+      "other": "Use “{text}”",
+      "choose": "Choose…",
+      "none": "None",
+      "own": "Yours",
+      "builtin": "Built in"
     }
   },
   "list": {
@@ -88,7 +97,14 @@
       "workspace": "workspace",
       "device": "input device",
       "pass": "pass",
-      "other": "entry"
+      "other": "entry",
+      "variable": "variable",
+      "curve": "curve",
+      "spring": "spring",
+      "preset": "preset",
+      "pool": "pool",
+      "display": "display",
+      "app_shortcut": "app shortcut"
     },
     "add": "Add {name}",
     "newTitle": "New {name}",
@@ -112,6 +128,27 @@
     "mismatch": "Umbriel is using a different list than the one in your files. Fix any config errors, then reload.",
     "reload": "Reload",
     "identity": "Workspace"
+  },
+  "names": {
+    "rename": "Rename",
+    "new": "New name",
+    "used": "{name} is in use",
+    "usedHelp": "Umbriel can't use a config with a name that is missing. Choose something else in these places first.",
+    "ok": "OK",
+    "firstPass": "Shader of the first pass",
+    "fields": {
+      "name": "Name",
+      "value": "Value",
+      "numbers": "Numbers",
+      "app": "App ID",
+      "shortcut": "Shortcut",
+      "keys": "Keys"
+    },
+    "help": {
+      "curve": "Four numbers for a cubic Bézier curve, such as [0.25, 0.1, 0.25, 1].",
+      "display": "Its settings appear once it is added.",
+      "shortcut": "The app decides what its shortcuts are called."
+    }
   },
   "rules": {
     "whenWindow": "When a window matches",

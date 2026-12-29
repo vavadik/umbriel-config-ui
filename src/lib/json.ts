@@ -16,7 +16,8 @@ export function setIn(value: JsonValue, path: string[], next: JsonValue): JsonVa
 /** A copy without the value at the path, and without tables that become empty. */
 export function removeIn(value: JsonValue, path: string[]): JsonValue {
   const [key, ...rest] = path
-  if (key === undefined || !isTable(value) || !(key in value)) return value
+  if (key === undefined) return null
+  if (!isTable(value) || !(key in value)) return value
   const { [key]: old, ...others } = value
   const next = rest.length ? removeIn(old!, rest) : null
   const isGone = !isTable(next) || Object.keys(next).length === 0

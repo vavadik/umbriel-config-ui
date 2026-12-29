@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
+import { isNamed } from '@/lib/names'
 import { NAME } from '@/lib/schema-path'
 import type { Card, EntryList, Section } from '@/lib/sections'
 import { usePreferredReducedMotion } from '@vueuse/core'
@@ -7,6 +8,7 @@ import { computed, nextTick, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FilesPage from './FilesPage.vue'
 import ListPage from '@/components/lists/ListPage.vue'
+import NamedEntries from '@/components/lists/NamedEntries.vue'
 import SettingsCard from './SettingsCard.vue'
 
 const props = defineProps<{ section: Section; onlyChanged: boolean }>()
@@ -14,7 +16,10 @@ const { t } = useI18n()
 const motion = usePreferredReducedMotion()
 
 /** A list inside something with a name, like the passes of a preset, belongs to that card. */
-const isShown = (card: Card) => card.settings.length > 0 || card.lists.some((list) => list.schemaPath.includes(NAME))
+const isShown = (card: Card) =>
+  card.settings.length > 0 ||
+  isNamed(card.schemaPath) ||
+  card.lists.some((list) => list.schemaPath.includes(NAME))
 
 /** The section's own name is enough for its only list. */
 function titleOf(card: Card, list: EntryList): string | null {
@@ -64,7 +69,7 @@ async function toggle(card: Card) {
         {{ card.title }}
       </Button>
     </div>
-    <p v-if="section.cards.length === 0" class="text-muted-foreground">
+    <p v-if="!section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
       {{ onlyChanged ? t('page.noChanges') : t('page.empty') }}
     </p>
     <div class="flex flex-col gap-2.5">
@@ -79,6 +84,7 @@ async function toggle(card: Card) {
       <template v-for="card in section.cards" :key="card.id">
         <template v-if="!isShown(card)">
           <ListPage v-for="list in card.lists" :key="list.list.join('.')" :list="list" :title="titleOf(card, list)" />
+          <NamedEntries v-for="names in card.names" :key="names.schemaPath" :names="names" />
         </template>
       </template>
     </div>

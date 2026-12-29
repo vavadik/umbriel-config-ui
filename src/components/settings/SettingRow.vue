@@ -2,9 +2,11 @@
 import type { Action } from '@/bindings/Action'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import ValueControl from '@/components/controls/ValueControl.vue'
+import NamedLabel from '@/components/lists/NamedLabel.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { blockedReason } from '@/lib/editable'
+import { isNamed } from '@/lib/names'
 import { NAME } from '@/lib/schema-path'
 import type { Setting } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
@@ -12,6 +14,7 @@ import { useDraftsStore } from '@/stores/drafts'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FileLabel from './FileLabel.vue'
+import MessageBox from './MessageBox.vue'
 import ResetButton from './ResetButton.vue'
 
 const props = defineProps<{ setting: Setting; showPath?: boolean; /** For a field of a list entry. */ removable?: boolean }>()
@@ -30,8 +33,11 @@ const blocked = computed(() => {
   if (isDraft.value) return null
   return config.state ? blockedReason(props.setting, config.state) : 'saving_off'
 })
-/** While entries move, a change could hit another one. */
-const isBusy = computed(() => !!props.setting.entry && config.isListBusy(props.setting.entry.list))
+/** While entries move or change their names, a change could hit another one. */
+const isBusy = computed(() => {
+  const { entry, path } = props.setting
+  return entry ? config.isListBusy(entry.list) : config.isNameBusy(path)
+})
 /** The page already explains the other reasons once, except in the search results. */
 const reason = computed(() => {
   // A list entry says it once for all its rows.
@@ -64,7 +70,10 @@ function remove() {
     <div class="flex items-center gap-5 max-[760px]:flex-wrap">
       <div class="min-w-0 flex-1 max-[760px]:basis-full">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
+          <NamedLabel v-if="isNamed(setting.schemaPath)" :path="setting.path" :schema-path="setting.schemaPath">
+            <span class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
+          </NamedLabel>
+          <span v-else class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
           <FileLabel v-if="setting.origin" :file="setting.origin.file" :line="setting.origin.line" />
           <ResetButton v-if="setting.origin && !blocked" :setting="setting" />
           <Button v-if="removable" size="xs" variant="ghost" class="-my-0.5" @click="remove">
@@ -92,9 +101,6 @@ function remove() {
         @toml="(text) => save({ kind: 'set_toml', value: text })"
       />
     </div>
-    <div v-if="error" role="alert" class="border-destructive mt-2 rounded-md border px-2.5 py-1.5 wrap-anywhere">
-      <p class="font-semibold">{{ t(`messages.${error.code}.title`) }}</p>
-      <p>{{ t(`messages.${error.code}.body`, error.params) }}</p>
-    </div>
+    <MessageBox v-if="error" :message="error" class="mt-2" />
   </div>
 </template>

@@ -19,6 +19,7 @@ const values: Record<ControlKind, unknown> = {
   form: 1.5,
   path: '/x',
   mode: '800x600',
+  name: 'x',
 }
 
 // People scroll the page with the pointer over the controls. That must never change a setting.

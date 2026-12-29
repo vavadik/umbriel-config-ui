@@ -9,6 +9,7 @@ import KindControl from './KindControl.vue'
 import ListControl from './ListControl.vue'
 import MenuControl from './MenuControl.vue'
 import ModeControl from './ModeControl.vue'
+import NameControl from './NameControl.vue'
 import NumberControl from './NumberControl.vue'
 import PathControl from './PathControl.vue'
 import PointControl from './PointControl.vue'
@@ -37,6 +38,7 @@ const controls: Record<ControlKind, { component: Component; accepts: Test }> = {
   menu: { component: MenuControl, accepts: isText },
   text: { component: TextControl, accepts: isText },
   color: { component: ColorControl, accepts: isText },
+  name: { component: NameControl, accepts: isText },
   path: { component: PathControl, accepts: isText },
   mode: { component: ModeControl, accepts: isText },
   list: {

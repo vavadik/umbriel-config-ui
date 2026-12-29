@@ -18,6 +18,7 @@ export type ControlKind =
   | 'point'
   | 'kind'
   | 'form'
+  | 'name'
   | 'toml'
 
 export interface Setting {
@@ -46,10 +47,13 @@ export interface Setting {
 
 export interface Card {
   id: string
+  path: string[]
   title: string | null
   schemaPath: string
   settings: Setting[]
   lists: EntryList[]
+  /** Places where the user can add something with a name. */
+  names: NameList[]
   /** Set when the card is a list entry from a config file. */
   entry: ListEntry | null
 }
@@ -60,6 +64,13 @@ export interface EntryList {
   title: string
   /** One for each entry, in the order they apply. */
   cards: Card[]
+}
+
+/** A table whose keys the user chooses. */
+export interface NameList {
+  path: string[]
+  /** Ends with `<name>`, or with one for each table that has to be named. */
+  schemaPath: string
 }
 
 export interface Section {
@@ -112,7 +123,7 @@ export function buildSections(state: ConfigState, locale: string): Section[] {
   })
 }
 
-const hasContent = (card: Card) => card.settings.length > 0 || card.lists.length > 0
+const hasContent = (card: Card) => card.settings.length > 0 || card.lists.length > 0 || card.names.length > 0
 
 /** The cards of a section with those of its list entries. */
 export function allCards(section: Section): Card[] {
@@ -128,12 +139,13 @@ export function onlyChanged(sections: Section[]): Section[] {
         settings: card.settings.filter((setting) => setting.origin),
         // All of these are the user's own.
         lists: card.lists.filter((list) => list.cards.some((card) => card.entry)),
+        names: [],
       }))
       .filter(hasContent),
   }))
 }
 
-/** Every field an entry can have, with its value or null. */
+/** Every field an entry can have, with its value or null. An entry that is just a value has one. */
 export function entryFields(
   state: ConfigState,
   locale: string,
@@ -144,7 +156,7 @@ export function entryFields(
     (node, key) => node?.children.get(key),
     treeOf(state.schema.options),
   )
-  const fields = node?.children.get(ENTRY)
+  const fields = schemaPath.endsWith(NAME) ? node : node?.children.get(ENTRY)
   if (!fields) return []
   const builder = new CardBuilder(state, locale, false)
   return builder.fieldsOf(fields, [...list, owner.index], owner.value, owner.entry ?? null, owner.draft ?? null)
@@ -211,6 +223,12 @@ class CardBuilder {
 
   private walk(place: Place) {
     const { node, path, value } = place
+    // Keybinds have their own page.
+    if (path[0] !== 'keybinds' && node.children.has(NAME)) {
+      let last = node
+      while (last.children.has(NAME)) last = last.children.get(NAME)!
+      place.card.names.push({ path, schemaPath: last.schemaPath })
+    }
     if (node.option?.type === 'array_of_tables') {
       this.addEntries(place)
     } else if ((!node.option || isContainer(node.option)) && node.children.size > 0) {
@@ -261,17 +279,23 @@ class CardBuilder {
       const all = entryFields(this.state, this.locale, list, { value: item, index: String(index), entry })
       list.cards.push({
         id: entryPath.join('.'),
+        path: entryPath,
         title: entryTitle(item, index),
         schemaPath: node.schemaPath,
         // Only what is set, because an entry could have a hundred.
         settings: all.filter((setting) => setting.value !== null),
         lists: [],
+        names: [],
         entry,
       })
     })
   }
 
   fieldsOf(node: Node, path: string[], value: unknown, entry: ListEntry | null, draft: number | null): Setting[] {
+    if (node.option && !isContainer(node.option)) {
+      const place = { node, path, value: value ?? undefined, labels: [] }
+      return [{ ...this.setting(place, node.option), entry, draft }]
+    }
     const walk = (node: Node, field: string[], value: unknown, labels: string[]): Setting[] =>
       [...node.children].flatMap(([key, next]) => {
         const place = { node: next, path: [...path, ...field, key], value: child(value, key), labels }
@@ -317,7 +341,7 @@ class CardBuilder {
   }
 
   private addCard(path: string[], title: string | null, node: Node): Card {
-    const card: Card = { id: path.join('.'), title, schemaPath: node.schemaPath, settings: [], lists: [], entry: null }
+    const card: Card = { id: path.join('.'), path, title, schemaPath: node.schemaPath, settings: [], lists: [], names: [], entry: null }
     this.cards.push(card)
     return card
   }
@@ -335,6 +359,7 @@ export function controlFor({ path, type, values, format }: SchemaOption): Contro
     case 'string':
       if (format === 'path') return 'path'
       if (format === 'output_mode') return 'mode'
+      if (format === 'curve' || format === 'effect') return 'name'
       return values ? 'menu' : 'text'
     case 'color':
       return 'color'

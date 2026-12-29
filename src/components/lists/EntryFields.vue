@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ListEntry } from '@/bindings/ListEntry'
 import SettingRow from '@/components/settings/SettingRow.vue'
-import { LIST_KINDS, withIdentity } from '@/lib/entries'
+import { kindOf, withFirstPass, withIdentity } from '@/lib/entries'
 import { entryFields, type EntryList, type Setting } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
 import { useWindowsStore } from '@/stores/windows'
@@ -22,13 +22,13 @@ const { t } = useI18n()
 const config = useConfigStore()
 const windows = useWindowsStore()
 
-const kind = computed(() => LIST_KINDS[props.list.schemaPath])
+const kind = computed(() => kindOf(props.list.schemaPath))
 const key = (setting: Setting) => setting.field.join('\n')
 const settings = computed(() => {
   const { value, index, entry, draft } = props
   if (!config.state) return []
   const fields = entryFields(config.state, config.locale, props.list, { value, index, entry, draft })
-  return withIdentity(fields, t('list.identity'))
+  return withFirstPass(withIdentity(fields, t('list.identity')), t('names.firstPass'))
 })
 const required = computed(() => new Set(kind.value?.required.flat()))
 const isRequired = (setting: Setting) =>

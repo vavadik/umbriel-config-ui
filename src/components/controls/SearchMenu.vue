@@ -3,8 +3,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ListboxContent, ListboxFilter, ListboxGroup, ListboxGroupLabel, ListboxItem, ListboxRoot } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
-const props = defineProps<{ items: Item[]; searchLabel: string; empty: string }>()
-const emit = defineEmits<{ pick: [item: Item] }>()
+const props = defineProps<{ items: Item[]; searchLabel: string; empty: string; /** Names the choice of the typed text itself. */ other?: (text: string) => string }>()
+const emit = defineEmits<{ pick: [item: Item]; other: [text: string] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const query = ref('')
@@ -26,6 +26,16 @@ const groups = computed(() => {
   }
   return [...groups].map(([name, items]) => ({ name, items }))
 })
+
+const typed = computed(() => {
+  const text = query.value.trim()
+  return props.other && text && !props.items.some((item) => item.id === text) ? text : null
+})
+
+function pickTyped() {
+  open.value = false
+  emit('other', typed.value!)
+}
 
 function pick(item: Item) {
   open.value = false
@@ -61,7 +71,15 @@ function pick(item: Item) {
               <div v-if="item.help" class="text-muted-foreground text-xs">{{ item.help }}</div>
             </ListboxItem>
           </ListboxGroup>
-          <p v-if="!found.length" class="text-muted-foreground px-2 py-1.5">{{ empty }}</p>
+          <ListboxItem
+            v-if="typed"
+            :value="`\n${typed}`"
+            class="data-highlighted:bg-accent data-highlighted:text-accent-foreground cursor-pointer rounded-md px-2 py-1.5 outline-none"
+            @select="pickTyped"
+          >
+            {{ other!(typed) }}
+          </ListboxItem>
+          <p v-else-if="!found.length" class="text-muted-foreground px-2 py-1.5">{{ empty }}</p>
         </ListboxContent>
       </ListboxRoot>
     </PopoverContent>

@@ -106,7 +106,7 @@ test('each monitor is one card', () => {
   const values = { ...defaultValues(), output: { 'Dell U27.5 X': { scale: 1 } } }
   const path = ['output', 'Dell U27.5 X', 'scale']
   const tree = makeTree({ origins: [{ path, file, line: 7, also_in: [] }] })
-  const cards = section(makeState({ values, tree }), 'displays').cards
+  const cards = section(makeState({ values, tree }), 'displays').cards.filter((card) => card.settings.length)
   expect(cards.map((card) => card.title)).toEqual(['Dell U27.5 X'])
   const scale = cards[0]!.settings.find((s) => s.schemaPath === 'output.<name>.scale')!
   expect(scale).toMatchObject({ value: 1, needsRestart: false, origin: { line: 7 } })
@@ -116,7 +116,7 @@ test('each monitor is one card', () => {
 test('keybinds are rows named by their keys', () => {
   const values = { ...defaultValues(), keybinds: { 'Mod+T': { action: 'spawn term', repeat: true } } }
   const tree = makeTree({ origins: [{ path: ['keybinds', 'Mod+T', 'action'], file, line: 3, also_in: [] }] })
-  const cards = section(makeState({ values, tree }), 'keybinds').cards
+  const cards = section(makeState({ values, tree }), 'keybinds').cards.filter((card) => card.settings.length)
   expect(cards).toHaveLength(1)
   expect(cards[0]!.settings).toHaveLength(1)
   expect(cards[0]!.settings[0]).toMatchObject({

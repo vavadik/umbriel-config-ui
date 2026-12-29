@@ -80,6 +80,8 @@ pub struct ConfigTree {
     /// In the order they apply: later files win.
     pub files: Vec<ConfigFile>,
     pub origins: Vec<Origin>,
+    /// Tables without a single key, such as `[output.DP-1]`, in every file that has them.
+    pub empty_tables: Vec<Origin>,
     pub entries: Vec<ListEntry>,
 }
 
@@ -130,6 +132,7 @@ pub fn load_config_with(
     let mut tree = ConfigTree { files: loader.files, ..Default::default() };
     collect(merged, &mut Vec::new(), &mut tree);
     find_other_files(&mut tree, &loader.texts);
+    find_empty_tables(&mut tree, &loader.texts);
     Ok(LoadedConfig { root: root.to_path_buf(), tree, texts: loader.texts, includes: loader.includes })
 }
 
@@ -359,6 +362,27 @@ fn collect(table: Table, path: &mut Vec<String>, tree: &mut ConfigTree) {
             }
         }
         path.pop();
+    }
+}
+
+fn find_empty_tables(tree: &mut ConfigTree, texts: &BTreeMap<PathBuf, String>) {
+    fn collect(source: &Source, table: &dyn TableLike, path: &mut Vec<String>, found: &mut Vec<Origin>) {
+        for (key, item) in table.iter() {
+            let Some(inner) = item.as_table_like() else { continue };
+            path.push(key.to_string());
+            if inner.is_empty() {
+                let Place { file, line } = source.place(item.span());
+                found.push(Origin { path: path.clone(), file, line, also_in: Vec::new() });
+            }
+            collect(source, inner, path, found);
+            path.pop();
+        }
+    }
+    for file in &tree.files {
+        let Some(text) = texts.get(Path::new(&file.path)) else { continue };
+        let Ok(document) = Document::parse(text.as_str()) else { continue };
+        let source = Source { file: file.path.clone(), text };
+        collect(&source, document.as_table(), &mut Vec::new(), &mut tree.empty_tables);
     }
 }
 

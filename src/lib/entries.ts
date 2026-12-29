@@ -5,7 +5,7 @@ import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListEntry } from '@/bindings/ListEntry'
 import type { Action } from '@/bindings/Action'
 import { parse } from 'smol-toml'
-import { removeIn, setIn } from './json'
+import { removeIn, setIn, valueIn } from './json'
 import { hasConditions } from './matching'
 import type { Setting } from './sections'
 
@@ -16,6 +16,16 @@ export interface ListKind {
   required: string[][]
   /** An entry without conditions applies to everything. */
   conditions: boolean
+  /** For entries with a name instead of a place: what to ask for, as keys of `names.fields`. */
+  names?: string[]
+  /** The entry is just a value, called this in `names.fields`. */
+  value?: string
+  /** What the value is before anything is typed. */
+  start?: JsonValue
+  /** Added without any settings. */
+  isEmpty?: boolean
+  /** A key of `names.help`. */
+  help?: string
 }
 
 export const LIST_KINDS: Record<string, ListKind> = {
@@ -33,8 +43,30 @@ function isEmpty(value: unknown): boolean {
   return value === null || value === undefined || (Array.isArray(value) && value.length === 0)
 }
 
-/** The fields an entry can't be added without. */
+/** What has a name of its own, by the schema path that ends with the name. */
+const NAME_KINDS: Record<string, ListKind> = Object.fromEntries(
+  Object.entries({
+    'environment.<name>': { name: 'variable', value: 'value', start: '' },
+    'animation.beziers.<name>': { name: 'curve', value: 'numbers', help: 'curve' },
+    'animation.springs.<name>': { name: 'spring', required: [['damping', 'stiffness']] },
+    'effects.preset.<name>': { name: 'preset', required: [['kind', 'shader'], ['kind', 'passes']] },
+    'effects.pool.<name>': { name: 'pool', required: [['kind', 'choose']] },
+    'output.<name>': { name: 'display', isEmpty: true, help: 'display' },
+    'global_shortcuts.<name>.<name>': { name: 'app_shortcut', names: ['app', 'shortcut'], value: 'keys', help: 'shortcut' },
+  } as Record<string, Partial<ListKind> & { name: string }>).map(([path, kind]) => [
+    path,
+    { names: ['name'], required: [], conditions: false, ...kind },
+  ]),
+)
+
+export function kindOf(schemaPath: string): ListKind | undefined {
+  return LIST_KINDS[schemaPath] ?? NAME_KINDS[schemaPath]
+}
+
+/** The fields an entry can't be added without. An entry that is just a value has the field "". */
 export function missing(kind: ListKind, value: unknown): string[] {
+  // A variable may well be empty.
+  if (kind.value) return value !== kind.start && isEmpty(value) ? [''] : []
   const lacking = kind.required.map((group) => group.filter((field) => isEmpty(Object(value)[field])))
   return lacking.some((fields) => fields.length === 0) ? [] : (lacking[0] ?? [])
 }
@@ -96,8 +128,30 @@ export function withIdentity(settings: Setting[], label: string): Setting[] {
   return settings.filter((setting) => setting !== index).map((setting) => (setting === name ? identity : setting))
 }
 
+/** A preset has either one shader or several passes, and this makes the first of them. */
+const FIRST_PASS = 'passes.0.shader'
+
+export function withFirstPass(settings: Setting[], label: string): Setting[] {
+  return settings.map((setting) =>
+    setting.schemaPath !== 'effects.preset.<name>.passes'
+      ? setting
+      : {
+          ...setting,
+          field: [FIRST_PASS],
+          control: 'path',
+          option: { ...setting.option, type: 'string', format: 'path' },
+          description: { ...setting.description, label },
+          value: valueIn(setting.value, ['0', 'shader']),
+        },
+  )
+}
+
 /** What to change inside the entry when this setting changes. */
 export function entryChanges({ field }: Setting, action: Action): Change[] {
+  if (field[0] === FIRST_PASS) {
+    const passes: Action = action.kind === 'set' ? { kind: 'set', value: [{ shader: action.value }] } : { kind: 'reset' }
+    return [{ path: ['passes'], action: passes }]
+  }
   if (field[0] !== IDENTITY) return [{ path: field, action }]
   const isNumber = action.kind === 'set' && typeof action.value === 'number'
   const [other, own] = isNumber ? ['name', 'index'] : ['index', 'name']

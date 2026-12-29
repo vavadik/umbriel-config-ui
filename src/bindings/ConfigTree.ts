@@ -7,4 +7,8 @@ export type ConfigTree = {
 /**
  * In the order they apply: later files win.
  */
-files: Array<ConfigFile>, origins: Array<Origin>, entries: Array<ListEntry>, };
+files: Array<ConfigFile>, origins: Array<Origin>, 
+/**
+ * Tables without a single key, such as `[output.DP-1]`, in every file that has them.
+ */
+empty_tables: Array<Origin>, entries: Array<ListEntry>, };

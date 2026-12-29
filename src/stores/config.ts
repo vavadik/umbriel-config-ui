@@ -3,6 +3,7 @@ import type { ConfigState } from '@/bindings/ConfigState'
 import type { EntryRef } from '@/bindings/EntryRef'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListChange } from '@/bindings/ListChange'
+import type { NameChange } from '@/bindings/NameChange'
 import type { Request } from '@/bindings/Request'
 import type { Display } from '@/bindings/Display'
 import type { SaveResult } from '@/bindings/SaveResult'
@@ -14,6 +15,7 @@ import { appliesToAll, changedValue, entryChanges, refOf } from '@/lib/entries'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
 import { allCards, buildSections, type Setting } from '@/lib/sections'
 import { isSame } from '@/lib/json'
+import type { Use } from '@/lib/uses'
 import { isSamePath } from '@/lib/schema-path'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
@@ -228,6 +230,31 @@ export const useConfigStore = defineStore('config', () => {
     return failure
   }
 
+  /** Names that are about to change. */
+  const naming = reactive(new Set<string>())
+  const isNameBusy = (path: string[]) => path.some((_, index) => naming.has(keyOf(path.slice(0, index + 1))))
+
+  /** Adds, renames or removes something with a name. Gives back what went wrong, if anything. */
+  async function saveName(change: NameChange): Promise<Failure | null> {
+    const key = keyOf(change.path)
+    let failure: Failure | null = null
+    naming.add(key)
+    await enqueue(async () => {
+      try {
+        await show(await ipc.save({ kind: 'name', value: change }), 'saved', [change.path.at(-1)!])
+        for (const other of [...errors.keys()]) if (`${other}\n`.startsWith(`${key}\n`)) errors.delete(other)
+      } catch (reason) {
+        failure = toFailure(reason)
+        await catchUp(failure)
+      }
+      naming.delete(key)
+    })
+    return failure
+  }
+
+  /** The places that use a name, shown because it can't change before they do. */
+  const uses = shallowRef<{ name: string; uses: Use[] } | null>(null)
+
   /** When everything the user changed is saved. */
   const idle = () => queue
 
@@ -358,6 +385,9 @@ export const useConfigStore = defineStore('config', () => {
     clearOverride,
     saveList,
     isListBusy,
+    saveName,
+    isNameBusy,
+    uses,
     idle,
     question,
     askAboutAll,

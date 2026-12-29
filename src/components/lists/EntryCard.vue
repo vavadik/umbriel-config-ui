@@ -4,7 +4,7 @@ import RuleSummary from '@/components/rules/RuleSummary.vue'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { blockedEntry } from '@/lib/editable'
-import { LIST_KINDS } from '@/lib/entries'
+import { kindOf } from '@/lib/entries'
 import type { Card, EntryList } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
 import { ChevronDown, GripVertical } from '@lucide/vue'
@@ -54,7 +54,7 @@ const reason = computed(() => {
       </button>
       <CollapsibleTrigger class="min-w-0 flex-1 py-3 text-left text-base font-semibold wrap-anywhere">
         <RuleSummary
-          v-if="LIST_KINDS[list.schemaPath]?.conditions"
+          v-if="kindOf(list.schemaPath)?.conditions"
           :list="list.schemaPath"
           :value="card.entry?.value"
           :settings="card.settings"
