@@ -69,9 +69,11 @@ export const useConfigStore = defineStore('config', () => {
     return done
   }
 
+  /** Umbriel leaves out some values that no file sets, such as those of a display. */
   function valueOf(setting: Setting): unknown {
     const change = pending.get(keyOf(setting.path))
-    return change ? change.value : setting.value
+    if (change) return change.value
+    return setting.value ?? (setting.needsRestart ? null : setting.option.default)
   }
 
   function errorOf(setting: Setting): Failure | null {

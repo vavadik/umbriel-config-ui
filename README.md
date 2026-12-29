@@ -2,16 +2,19 @@
 
 A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbriel) Wayland compositor.
 
-**Status: in development, read-only.** The app shows your settings but doesn't change them yet. Editing comes in the next stage.
+**Status: in development.** Plain settings can be changed. Lists such as window rules and keybinds are shown, but still need a text editor.
 
 ![The Appearance section, with sliders, switches and the file each setting comes from](docs/images/appearance.png)
 
 ## What works now
 
+- Change a setting and Umbriel uses it at once. Undo takes back any change made since the app started, and Reset returns a setting to its default.
+- Risky display settings, such as resolution or rotation, are tried for 15 seconds first. If you don't choose "Keep", the old setting comes back.
 - Every setting your installed Umbriel knows, in 18 sections. New settings appear by themselves after an Umbriel update.
 - The value Umbriel is using, and the file that sets it.
 - Search by name, description or TOML path, and "Only my changes".
-- Config errors with file and line.
+- Config errors with file and line. Umbriel checks every change before it is saved.
+- Changes made in a text editor appear by themselves.
 - The app uses Umbriel's colors and follows them live.
 - "Smooth scrolling" under App Settings, off by default.
 
@@ -37,6 +40,15 @@ pnpm tauri build --no-bundle
 ./src-tauri/target/release/umbriel-settings
 ```
 
+## Your files
+
+A setting is saved in the file that already sets it, and the rest of that file stays as it is, comments included. Settings that no file sets yet go into `~/.config/umbriel/umbriel-settings/`, and one line in your `config.toml` includes that folder. The app never changes `noctalia.toml`, because Noctalia overwrites it.
+
+Before the first change in each run, the app copies your config files to `~/.local/state/umbriel-settings/backups/`. It keeps the first copy and the newest 20. To restore one by hand:
+
+1. Open the folder with the date you want. `manifest.json` says where each copy came from.
+2. Copy the files back to those places. Umbriel notices by itself.
+
 ## Smooth scrolling
 
 WebKitGTK, which draws the window, can be limited to about 60 frames per second even on faster displays. "Smooth scrolling" removes the limit by starting the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. It uses more CPU while something moves, and needs an app restart.
@@ -47,6 +59,7 @@ If you set that variable yourself, it overrides the switch. `0` keeps WebKit's d
 
 - [Design](docs/superpowers/specs/2026-12-29-umbriel-settings-design.md)
 - [Stage 1 plan](docs/superpowers/plans/2026-12-29-stage-1-foundation.md)
+- [Stage 2 plan](docs/superpowers/plans/2026-12-29-stage-2-saving.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Credits

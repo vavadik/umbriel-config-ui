@@ -12,6 +12,7 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:rust": "cd src-tauri && cargo test",
+    "test:umbriel": "cd src-tauri && cargo test --test live -- --ignored --test-threads=3",
     "check": "pnpm run \"/^(lint|typecheck|test|test:rust)$/\"",
     "descriptions:check": "node scripts/check-descriptions.ts"
   },

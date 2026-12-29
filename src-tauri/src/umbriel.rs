@@ -65,11 +65,18 @@ pub struct Mode {
 pub struct UmbrielCli {
     program: PathBuf,
     timeout: Duration,
+    /// The whole environment for the command, instead of the app's own.
+    env: Option<Vec<(String, String)>>,
 }
 
 impl UmbrielCli {
     pub fn new(program: impl Into<PathBuf>, timeout: Duration) -> Self {
-        Self { program: program.into(), timeout }
+        Self { program: program.into(), timeout, env: None }
+    }
+
+    /// Talks to another Umbriel than the one the app runs in.
+    pub fn with_env(self, env: Vec<(String, String)>) -> Self {
+        Self { env: Some(env), ..self }
     }
 
     pub async fn schema(&self) -> Result<Schema, AppMessage> {
@@ -130,7 +137,12 @@ impl UmbrielCli {
     }
 
     async fn run(&self, args: &[&str]) -> Result<Finished, AppMessage> {
-        let command = Command::new(&self.program).args(args).kill_on_drop(true).output();
+        let mut command = Command::new(&self.program);
+        command.args(args).kill_on_drop(true);
+        if let Some(env) = &self.env {
+            command.env_clear().envs(env.iter().cloned());
+        }
+        let command = command.output();
         let joined = args.join(" ");
         match tokio::time::timeout(self.timeout, command).await {
             Err(_) => Err(AppMessage::new(MessageCode::UmbrielTimedOut, [("command", &joined)])),

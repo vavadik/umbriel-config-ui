@@ -49,7 +49,8 @@ test('shows what limits a setting', () => {
 
 test('a value that is not set says so, for every kind of control', () => {
   for (const control of ['switch', 'number', 'menu', 'text', 'color', 'toml'] satisfies ControlKind[]) {
-    expect(row('appearance.border_width', { control, value: null }).text()).toContain('Not set')
+    const option = makeOption({ path: 'a', type: 'int' })
+    expect(row('appearance.border_width', { control, value: null, option }).text()).toContain('Not set')
   }
 })
 

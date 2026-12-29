@@ -405,3 +405,12 @@ test('a list is edited as TOML', async () => {
   expect(saves).toEqual([change, change])
   expect(field.element.value).toBe('["c"]')
 })
+
+test('a value Umbriel leaves out shows its default', async () => {
+  // Umbriel reports only the display settings that a file sets.
+  const { app, saves } = await open({ values: setValue(defaultValues(schema.options), ['appearance', 'on'], null) })
+  expect(toggle(app, 'On').attributes('aria-checked')).toBe('true')
+  await toggle(app, 'On').trigger('click')
+  await flushPromises()
+  expect(saves).toEqual(one('on', false))
+})

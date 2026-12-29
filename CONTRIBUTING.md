@@ -2,6 +2,8 @@
 
 Run `pnpm check` before committing. It runs linting, type checking, the interface tests and the Rust tests at the same time.
 
+`pnpm test:umbriel` checks saving and display settings against the Umbriel installed on your computer. It starts private copies without a screen, so your own session isn't touched. Run it after changing how the app saves or talks to Umbriel.
+
 Tests must never read or change your real `~/.config/umbriel`. Example configs in tests are invented; don't paste real ones.
 
 ## Where texts live
@@ -19,6 +21,10 @@ Don't write text directly in components; the linter rejects it. Rust sends messa
 2. Add an entry to `descriptions/en.toml`, keyed by the setting's path.
 
 The app shows settings without a description too, so this never blocks an Umbriel update.
+
+## Add a control
+
+The scroll wheel must never change a setting. Add new controls to `src/components/controls/wheel.test.ts`.
 
 ## Add a language
 
