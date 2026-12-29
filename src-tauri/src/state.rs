@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use ts_rs::TS;
 
-use crate::config_tree::{ConfigTree, load_tree};
+use crate::config_tree::{ConfigTree, LoadedConfig, load_config};
 use crate::message::AppMessage;
 use crate::schema::Schema;
 use crate::umbriel::{Diagnostic, UmbrielCli};
@@ -29,21 +29,28 @@ pub struct ConfigState {
     pub mismatched_lists: Vec<String>,
 }
 
+pub struct Loaded {
+    pub state: ConfigState,
+    /// Missing when a file can't be read.
+    pub config: Option<LoadedConfig>,
+}
+
 pub async fn load_state(
     cli: &UmbrielCli,
     env: &(dyn Fn(&str) -> Option<String> + Sync),
-) -> Result<ConfigState, AppMessage> {
+) -> Result<Loaded, AppMessage> {
     let (schema, validation, dump) = tokio::try_join!(cli.schema(), cli.validate(), cli.dump())?;
 
     let config_path = PathBuf::from(&validation.path);
-    let (tree, tree_error) = match load_tree(&config_path, env) {
-        Ok(tree) => (Some(tree), None),
+    let (config, tree_error) = match load_config(&config_path, env) {
+        Ok(config) => (Some(config), None),
         Err(error) => (None, Some(error)),
     };
+    let tree = config.as_ref().map(|config| config.tree.clone());
     let mut overridden = Vec::new();
     differences(&dump.base, &dump.effective, &mut Vec::new(), &mut overridden);
 
-    Ok(ConfigState {
+    let state = ConfigState {
         is_user_config: user_config_path(env).as_deref() == Some(&config_path),
         mismatched_lists: tree.as_ref().map(|tree| mismatches(&schema, tree, &dump.base)).unwrap_or_default(),
         schema,
@@ -53,7 +60,8 @@ pub async fn load_state(
         overridden,
         tree,
         tree_error,
-    })
+    };
+    Ok(Loaded { state, config })
 }
 
 fn user_config_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {

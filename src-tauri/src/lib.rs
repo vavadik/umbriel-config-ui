@@ -1,6 +1,7 @@
 pub mod config_tree;
 pub mod editor;
 pub mod message;
+pub mod save;
 pub mod schema;
 pub mod settings;
 pub mod state;
@@ -25,7 +26,7 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 #[tauri::command]
 async fn load_config() -> Result<ConfigState, AppMessage> {
     let cli = UmbrielCli::new(UMBRIEL, COMMAND_TIMEOUT);
-    load_state(&cli, &|name| std::env::var(name).ok()).await
+    Ok(load_state(&cli, &|name| std::env::var(name).ok()).await?.state)
 }
 
 /// The latest colours, for a window that loads after they arrived.

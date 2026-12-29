@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use tempfile::TempDir;
-use umbriel_settings_lib::config_tree::{ConfigTree, FileOwner, load_tree};
+use umbriel_settings_lib::config_tree::{ConfigTree, FileOwner, load_config};
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
 
 /// A temporary config folder. `config.toml` is the entry point.
@@ -36,7 +36,7 @@ impl Folder {
     }
 
     fn try_load(&self) -> Result<ConfigTree, AppMessage> {
-        load_tree(&self.path("config.toml"), &|name| self.env.get(name).cloned())
+        load_config(&self.path("config.toml"), &|name| self.env.get(name).cloned()).map(|config| config.tree)
     }
 
     fn load(&self) -> ConfigTree {

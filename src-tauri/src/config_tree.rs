@@ -1,9 +1,11 @@
 //! Reads the config files the way Umbriel does, and remembers where each value was set.
 
 use std::collections::{BTreeMap, HashSet};
+use std::ffi::CString;
 use std::fs;
 use std::io::ErrorKind;
 use std::ops::Range;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
@@ -32,6 +34,17 @@ pub struct ConfigFile {
     pub owner: FileOwner,
     pub optional: bool,
     pub exists: bool,
+    /// Why the app can't change this file.
+    pub read_only: Option<ReadOnlyReason>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ReadOnlyReason {
+    /// Noctalia overwrites its file.
+    Noctalia,
+    Permission,
 }
 
 /// The place that decides a value.
@@ -63,17 +76,43 @@ pub struct ConfigTree {
     pub entries: Vec<ListEntry>,
 }
 
-pub fn load_tree(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<ConfigTree, AppMessage> {
+/// The config files as they were read.
+#[derive(Debug, Clone)]
+pub struct LoadedConfig {
+    pub root: PathBuf,
+    pub tree: ConfigTree,
+    pub texts: BTreeMap<PathBuf, String>,
+    pub includes: Vec<Include>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Include {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    /// As written in the file.
+    pub raw: String,
+}
+
+impl LoadedConfig {
+    /// The folder with the files this app creates.
+    pub fn app_folder(&self) -> PathBuf {
+        self.root.parent().unwrap_or(Path::new("")).join(APP_FOLDER)
+    }
+}
+
+pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<LoadedConfig, AppMessage> {
     let mut loader = Loader {
         env,
         config_folder: root.parent().unwrap_or(Path::new("")).to_path_buf(),
         visited: HashSet::new(),
         files: Vec::new(),
+        texts: BTreeMap::new(),
+        includes: Vec::new(),
     };
     let merged = loader.load(root, false)?;
     let mut tree = ConfigTree { files: loader.files, ..Default::default() };
     collect(merged, &mut Vec::new(), &mut tree);
-    Ok(tree)
+    Ok(LoadedConfig { root: root.to_path_buf(), tree, texts: loader.texts, includes: loader.includes })
 }
 
 type Table = BTreeMap<String, Node>;
@@ -100,6 +139,8 @@ struct Loader<'a> {
     config_folder: PathBuf,
     visited: HashSet<PathBuf>,
     files: Vec<ConfigFile>,
+    texts: BTreeMap<PathBuf, String>,
+    includes: Vec<Include>,
 }
 
 impl Loader<'_> {
@@ -121,7 +162,8 @@ impl Loader<'_> {
         let document = Document::parse(text.as_str()).map_err(|error| unreadable(path, &error.to_string()))?;
 
         let mut merged = Table::new();
-        for (target, optional) in self.includes(document.as_table(), path) {
+        for (raw, target, optional) in self.includes(document.as_table(), path) {
+            self.includes.push(Include { from: path.to_path_buf(), to: target.clone(), raw });
             let included = self.load(&target, optional)?;
             merge(&mut merged, included);
         }
@@ -130,10 +172,11 @@ impl Loader<'_> {
         own.remove("include");
         merge(&mut merged, own);
         self.record(path, optional, true);
+        self.texts.insert(path.to_path_buf(), text);
         Ok(merged)
     }
 
-    fn includes(&self, table: &dyn TableLike, path: &Path) -> Vec<(PathBuf, bool)> {
+    fn includes(&self, table: &dyn TableLike, path: &Path) -> Vec<(String, PathBuf, bool)> {
         let Some(include) = table.get("include").and_then(Item::as_table_like) else {
             return Vec::new();
         };
@@ -145,7 +188,7 @@ impl Loader<'_> {
         let folder = path.parent().unwrap_or(Path::new(""));
         let required = files(include).into_iter().map(|file| (file, false));
         let optional = optional.map(files).unwrap_or_default().into_iter().map(|file| (file, true));
-        required.chain(optional).map(|(file, optional)| (self.resolve(&file, folder), optional)).collect()
+        required.chain(optional).map(|(file, optional)| (file.clone(), self.resolve(&file, folder), optional)).collect()
     }
 
     fn resolve(&self, raw: &str, folder: &Path) -> PathBuf {
@@ -197,8 +240,25 @@ impl Loader<'_> {
         } else {
             FileOwner::User
         };
-        self.files.push(ConfigFile { path: path.display().to_string(), owner, optional, exists });
+        let read_only = match owner {
+            FileOwner::Noctalia => Some(ReadOnlyReason::Noctalia),
+            _ if exists && !can_replace(path) => Some(ReadOnlyReason::Permission),
+            _ => None,
+        };
+        self.files.push(ConfigFile { path: path.display().to_string(), owner, optional, exists, read_only });
     }
+}
+
+/// Replacing a file needs write access to its folder too. This only asks, because opening the
+/// file for writing would make Umbriel reload.
+fn can_replace(path: &Path) -> bool {
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let writable = |path: &Path| {
+        CString::new(path.as_os_str().as_bytes())
+            // SAFETY: the pointer is a valid C string for the duration of the call.
+            .is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::W_OK) } == 0)
+    };
+    writable(&target) && target.parent().is_some_and(writable)
 }
 
 /// The same rules as `deepMerge` in Umbriel's `config_merge.cpp`.

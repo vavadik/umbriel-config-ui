@@ -3,4 +3,4 @@
 /**
  * What went wrong. The interface turns each code into a sentence.
  */
-export type MessageCode = "umbriel_not_installed" | "umbriel_not_running" | "umbriel_timed_out" | "umbriel_failed" | "umbriel_bad_output" | "config_unreadable" | "settings_not_saved";
+export type MessageCode = "umbriel_not_installed" | "umbriel_not_running" | "umbriel_timed_out" | "umbriel_failed" | "umbriel_bad_output" | "config_unreadable" | "settings_not_saved" | "save_needs_manual_edit" | "save_guard_failed" | "save_read_only" | "save_unknown_setting" | "save_bad_value" | "save_rejected" | "save_write_failed" | "save_write_failed_partly" | "backup_failed" | "save_file_changed" | "save_disabled" | "save_needs_trial" | "undo_file_changed" | "nothing_to_undo" | "config_exists" | "last_display" | "trial_running" | "trial_over" | "trial_not_reverted";

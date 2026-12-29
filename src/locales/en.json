@@ -99,6 +99,82 @@
     "settings_not_saved": {
       "title": "The setting wasn't saved",
       "body": "{file}: {detail}"
+    },
+    "save_needs_manual_edit": {
+      "title": "This one needs a text editor",
+      "body": "{path} is written in {file} in a way the app can't change safely. Edit it there, and the app will follow."
+    },
+    "save_guard_failed": {
+      "title": "The setting wasn't saved",
+      "body": "The change would have affected something else in {file}, so nothing was written."
+    },
+    "save_read_only": {
+      "title": "This file can't be changed",
+      "body": "The value is set in {file}, which the app can't write to."
+    },
+    "save_unknown_setting": {
+      "title": "This can't be changed here yet",
+      "body": "{path}"
+    },
+    "save_bad_value": {
+      "title": "That value doesn't work",
+      "body": "{detail}"
+    },
+    "save_rejected": {
+      "title": "Umbriel doesn't accept that value",
+      "body": "{detail}"
+    },
+    "save_write_failed": {
+      "title": "The setting wasn't saved",
+      "body": "{file}: {detail}. Your files are as they were."
+    },
+    "save_write_failed_partly": {
+      "title": "Your config was only partly saved",
+      "body": "{file}: {detail}. Copies of your files are in {backup}."
+    },
+    "backup_failed": {
+      "title": "The setting wasn't saved",
+      "body": "Your files couldn't be backed up first: {detail}"
+    },
+    "save_file_changed": {
+      "title": "A config file was changed elsewhere",
+      "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."
+    },
+    "save_disabled": {
+      "title": "Saving is off",
+      "body": "Fix the config problem first, then try again."
+    },
+    "save_needs_trial": {
+      "title": "This setting has to be tried first",
+      "body": "{path}"
+    },
+    "undo_file_changed": {
+      "title": "The change can't be undone",
+      "body": "{file} was changed since then."
+    },
+    "nothing_to_undo": {
+      "title": "Nothing to undo",
+      "body": "No changes were saved since the app started."
+    },
+    "config_exists": {
+      "title": "You already have a config",
+      "body": "{file} already exists, so nothing was copied."
+    },
+    "last_display": {
+      "title": "The last display can't be turned off",
+      "body": "Turn on another display first."
+    },
+    "trial_running": {
+      "title": "Decide about the display first",
+      "body": "Another display setting is still being tried."
+    },
+    "trial_over": {
+      "title": "Time was up",
+      "body": "The old display setting is already back."
+    },
+    "trial_not_reverted": {
+      "title": "The old display setting couldn't be restored",
+      "body": "Umbriel isn't answering. {path} may still have the new value until Umbriel restarts."
     }
   },
   "appSettings": {

@@ -43,7 +43,7 @@ impl Setup {
 
 async fn load_from(fake: &FakeUmbriel, home: &Path) -> Result<ConfigState, AppMessage> {
     let home = home.display().to_string();
-    load_state(&fake.cli(), &|name| (name == "HOME").then(|| home.clone())).await
+    load_state(&fake.cli(), &|name| (name == "HOME").then(|| home.clone())).await.map(|loaded| loaded.state)
 }
 
 const RULE: &str = "[[window_rule]]\nmatch.app_id = \"a\"\n";
