@@ -14,7 +14,7 @@ mod pieces;
 mod values;
 
 pub use entries::{EntryAt, edit_entry, entry_text, insert_entry, new_entry, remove_entry};
-pub use names::{remove_named, rename};
+pub use names::{add_table, remove_named, rename};
 pub use values::{add_include, rename_includes};
 use values::{inline_parent, remove, set};
 

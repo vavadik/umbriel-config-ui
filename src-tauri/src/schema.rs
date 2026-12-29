@@ -26,6 +26,19 @@ impl Schema {
         find(false).or_else(|| find(true))
     }
 
+    /// Whether the user chooses the last key of this path.
+    pub fn is_name(&self, path: &[String]) -> bool {
+        let is_name = |option: &SchemaOption| {
+            let mut parts = option.path.split('.');
+            let mut last = "";
+            path.iter().all(|key| parts.next().is_some_and(|part| {
+                last = part;
+                part == key || part == NAME
+            })) && last == NAME
+        };
+        self.options.iter().any(is_name)
+    }
+
     /// The option for a field of the entries of a list.
     pub fn find_in_list(&self, list: &[String], field: &[String]) -> Option<&SchemaOption> {
         let list = self.find(list).filter(|option| option.kind == "array_of_tables")?;

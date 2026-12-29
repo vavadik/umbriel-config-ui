@@ -15,10 +15,11 @@ use crate::config_tree::{ConfigTree, LoadedConfig, Origin, load_config_with, unr
 use crate::editor::{self, Edit, EditError};
 use crate::message::{AppMessage, MessageCode};
 use crate::request::Request;
-use crate::schema::{NAME, Schema, SchemaOption};
+use crate::schema::{Schema, SchemaOption};
 use crate::umbriel::{Diagnostic, UmbrielCli};
 
 mod lists;
+mod names;
 mod values;
 
 pub use values::{from_json, plan_changes};
@@ -83,6 +84,7 @@ pub fn plan_request(config: &LoadedConfig, schema: &Schema, request: &Request) -
     match request {
         Request::Values(changes) => plan.values(schema, changes)?,
         Request::List(change) => plan.list(schema, change)?,
+        Request::Name(change) => plan.name(schema, change)?,
     }
     Ok(plan.finish())
 }
@@ -100,8 +102,7 @@ pub fn read_planned(
     let is_new = |file: &&String| !config.texts.contains_key(Path::new(file));
     let values = after.origins.iter().filter(|origin| !request.sets(&origin.path));
     let files = values.flat_map(|origin| origin.also_in.iter().chain([&origin.file]));
-    // A new entry is the only one in its new file.
-    let entries = after.entries.iter().filter(|entry| !(request.sets(&entry.list) && entry.index == 0));
+    let entries = after.entries.iter().filter(|entry| !request.adds(&entry.list, entry.index));
     let old = files.chain(entries.map(|entry| &entry.file)).find(is_new).cloned();
     match old {
         Some(file) => Err(message(MessageCode::SaveOldSettings, [("file", &file)])),

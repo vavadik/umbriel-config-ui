@@ -14,12 +14,9 @@ pub fn plan_changes(
     Ok(plan.finish())
 }
 
-/// Lists, keybinds and values whose name the user chose need their own editors.
+/// Lists and names need requests of their own.
 fn is_changeable(option: &SchemaOption) -> bool {
-    let top = option.path.split('.').next().unwrap_or_default();
-    !matches!(top, "include" | "keybinds" | "global_shortcuts")
-        && !is_group(option)
-        && !option.path.ends_with(NAME)
+    !option.path.starts_with("include.") && !is_group(option)
 }
 
 pub(super) struct Plan<'a> {

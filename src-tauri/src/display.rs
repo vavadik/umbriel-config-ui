@@ -17,6 +17,7 @@ use ts_rs::TS;
 use crate::config_tree::unreadable;
 use crate::message::{AppMessage, MessageCode};
 use crate::editor::{self, Edit};
+use crate::request::NameChange;
 use crate::save::{
     Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, write,
     write_private,
@@ -424,6 +425,33 @@ fn reset_line(inner: &Inner, change: &Change) -> Result<Option<ResetLine>, AppMe
 
 fn take_trial(inner: &mut Inner, id: u32) -> Result<RunningTrial, AppMessage> {
     inner.trial.take_if(|trial| trial.id == id).ok_or_else(|| AppMessage::new(MessageCode::TrialOver, []))
+}
+
+impl Session {
+    /// Refuses what would change a display that is on without the countdown.
+    pub(crate) async fn protect_displays(&self, state: &ConfigState, change: &NameChange) -> Result<(), AppMessage> {
+        let path = change.path();
+        if path.len() != 2 || path[0] != "output" {
+            return Ok(());
+        }
+        let risky = |key: &String| is_risky(&[path, std::slice::from_ref(key)].concat());
+        if let NameChange::Add { value, .. } = change {
+            let key = value.as_object().and_then(|fields| fields.keys().find(|key| risky(key)));
+            return key.map_or(Ok(()), |key| {
+                Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &format!("{}.{key}", path.join(".")))]))
+            });
+        }
+        let origins = state.tree.iter().flat_map(|tree| &tree.origins);
+        if !origins.into_iter().any(|origin| origin.path.starts_with(path) && is_risky(&origin.path)) {
+            return Ok(());
+        }
+        let outputs = self.cli.outputs().await?;
+        let names = [Some(path.to_vec()), change.new_path()];
+        match names.iter().flatten().find(|path| find_output(&outputs, path).is_some()) {
+            Some(path) => Err(AppMessage::new(MessageCode::DisplayInUse, [("name", &path[1])])),
+            None => Ok(()),
+        }
+    }
 }
 
 fn find_output<'a>(outputs: &'a [Output], path: &[String]) -> Option<&'a Output> {

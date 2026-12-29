@@ -7,7 +7,7 @@ use toml_edit::Key;
 
 use super::pieces::{Piece, Step, cut, pieces, with_comment_above};
 use super::{
-    EditError, Found, comment_lines, find, inline_parent, line_end, line_start, parse, prune, put, remove, splice,
+    EditError, Found, comment_lines, dotted, find, inline_parent, line_end, line_start, newline, parse, prune, put, remove, splice,
 };
 use crate::config_tree::table_json;
 
@@ -42,6 +42,25 @@ pub fn rename(text: &str, path: &[String], to: &str) -> Result<String, EditError
     put(&mut expected, &target, value);
     same(expected, &result)?;
     if comment_lines(text) == comment_lines(&result) { Ok(result) } else { Err(EditError::Unexpected) }
+}
+
+/// An empty section, unless there is one.
+pub fn add_table(text: &str, path: &[String]) -> Result<String, EditError> {
+    let document = parse(text)?;
+    match find(&document, path) {
+        Found::Missing(_) => {}
+        Found::Table => return Ok(text.to_string()),
+        Found::Value(_) | Found::Blocked(_) => return Err(EditError::NotATable(path.to_vec())),
+    }
+    let end = newline(text);
+    let gap = match text {
+        "" => "",
+        _ if text.ends_with('\n') => end,
+        _ => &end.repeat(2),
+    };
+    let result = format!("{text}{gap}[{}]{end}", dotted(path));
+    same(table_json(document.as_table()), &result)?;
+    Ok(result)
 }
 
 /// Removes a named value, or a named table with everything below it.

@@ -14,10 +14,10 @@ use tokio::time::{Instant, sleep};
 use ts_rs::TS;
 
 use crate::backup;
-use crate::config_tree::LoadedConfig;
+use crate::config_tree::{ConfigTree, LoadedConfig};
 use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
 use crate::message::{AppMessage, MessageCode};
-use crate::request::Request;
+use crate::request::{NameChange, Request};
 use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
 use crate::state::{ConfigState, Loaded, list_in, load_state, same_value, user_config_path, value_at};
 use crate::umbriel::UmbrielCli;
@@ -250,6 +250,9 @@ impl Session {
             let list = change.list().join(".");
             return Err(AppMessage::new(MessageCode::ListReadOnly, [("list", &list), ("file", &state.config_path)]));
         }
+        if let Request::Name(change) = request {
+            self.protect_displays(state, change).await?;
+        }
         let plan = plan_request(config, &state.schema, request)?;
         if plan.is_empty() {
             return Ok(SaveResult { state: Some(state.clone()), applied: true });
@@ -278,6 +281,7 @@ impl Session {
                 let expected = list_in(&after, &list);
                 (vec![list], vec![expected])
             }
+            Request::Name(change) => renamed(&state.values, &after, change).into_iter().unzip(),
         };
         let values: Vec<_> =
             paths.into_iter().map(|path| (path.clone(), value_at(&state.values, &path).clone())).collect();
@@ -313,6 +317,22 @@ impl Session {
             }
             sleep(POLL).await;
         }
+    }
+}
+
+/// The values Umbriel should use after the change of a name.
+fn renamed(values: &Value, after: &ConfigTree, change: &NameChange) -> Vec<(Vec<String>, Value)> {
+    let path = change.path().to_vec();
+    match (change, change.new_path()) {
+        // Umbriel doesn't mention an empty section.
+        (NameChange::Add { value, .. }, _) if value.as_object().is_some_and(|fields| fields.is_empty()) => Vec::new(),
+        (NameChange::Add { value, .. }, _) => vec![(path, value.clone())],
+        (_, Some(new)) => {
+            let value = value_at(values, &path).clone();
+            vec![(path, Value::Null), (new, value)]
+        }
+        _ if after.origins.iter().any(|origin| origin.path == path) => vec![(path, "unbind".into())],
+        _ => vec![(path, Value::Null)],
     }
 }
 

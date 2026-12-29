@@ -168,6 +168,22 @@
       "title": "Umbriel doesn't know this setting",
       "body": "{path} isn't in the installed version of Umbriel."
     },
+    "name_taken": {
+      "title": "This name is taken",
+      "body": "{name} is already in your config. Choose another name, or change the one that is there."
+    },
+    "name_empty": {
+      "title": "A name is missing",
+      "body": "Type a name first."
+    },
+    "name_read_only": {
+      "title": "This one can't be changed here",
+      "body": "{name} is set in {file}, which the app can't write to."
+    },
+    "display_in_use": {
+      "title": "{name} is connected",
+      "body": "Its settings can't be renamed or removed all at once, because that could leave the display unusable. Reset its scale, resolution, rotation, position and similar settings first; each one has its countdown."
+    },
     "save_unknown_setting": {
       "title": "This can't be changed here yet",
       "body": "{path}"

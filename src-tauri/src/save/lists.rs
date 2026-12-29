@@ -94,7 +94,7 @@ impl Plan<'_> {
 }
 
 /// The entry with every value in the form its option asks for.
-fn checked_entry(schema: &Schema, list: &[String], value: &Json) -> Result<Json, AppMessage> {
+pub(super) fn checked_entry(schema: &Schema, list: &[String], value: &Json) -> Result<Json, AppMessage> {
     if schema.find(list).is_none_or(|option| option.kind != "array_of_tables") {
         return Err(unknown_field(list, &[]));
     }

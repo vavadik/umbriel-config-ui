@@ -192,12 +192,10 @@ fn toml_text_is_parsed_as_one_value() {
 #[test]
 fn unknown_and_unsupported_paths_are_refused() {
     let folder = Folder::new(&[]);
-    let paths: [&[&str]; 7] = [
+    let paths: [&[&str]; 5] = [
         &["layout", "nope"],
         &["include", "files"],
         &["window_rule", "0", "opacity"],
-        &["keybinds", "Mod+Q"],
-        &["environment", "X"],
         &["layout"],
         &[],
     ];
