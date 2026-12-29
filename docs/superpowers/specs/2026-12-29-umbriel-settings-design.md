@@ -206,7 +206,7 @@ Custom screens:
 - **Window Rules:** one-line summaries that open into "When a window matches" and "Do this"; add from an open window; count of matching windows.
 - **Keybinds:** grouped by the kind of action; record a shortcut; find by pressing keys; warn about duplicates, treating `Ctrl` and `Control` (and `Super`, `Logo`, `Win`) as the same.
 - **Displays:** a visual page built as a separate late feature; see Displays page. Until then, displays use the standard controls.
-- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first.
+- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first. Import and export are here too; see Import and export.
 
 ### Displays page
 
@@ -286,6 +286,29 @@ restart = true
 - `pnpm descriptions:check` compares the file with the installed schema and lists missing and obsolete entries. It reports without failing the build, because a new Umbriel release must not block the app.
 - Layout and drop-zone settings repeated under workspaces and scratchpads may share one entry. **(my call)**
 
+### Import and export
+
+For moving a setup to another computer, sharing it, or keeping a copy. Part of Files & Backups (stage 4), because importing works like restoring a backup. The details are **my call** until that stage is planned.
+
+**Export** saves one `.tar.gz` archive with the user's config files, comments included, and a manifest with their places relative to the config folder and the Umbriel version. Before saving, the app lists what goes in:
+
+- `noctalia.toml` is left out, because Noctalia creates it.
+- Files included from outside the config folder are listed, and left out unless the user adds them.
+- Environment variables can hold secrets and commands can hold private paths, so the app points them out and offers to leave them out.
+
+**Import** first shows what would change, then asks. The user chooses between:
+
+- **Replace:** the imported files take the place of the current ones.
+- **Add settings:** only the chosen sections are applied, each saved where it is set now, like any other change.
+
+Rules for both:
+
+- The current files are backed up first, and one Undo takes the whole import back.
+- The result is validated as a staged copy. Errors block the import. Settings this Umbriel version doesn't know are listed, not dropped silently.
+- Display settings are left out by default, because monitors differ. If chosen, the risky ones go through the countdown.
+- Commands from the file, such as keybinds and startup programs, are shown before they are applied, because a shared config can run anything.
+- An archive never writes outside the config folder: absolute paths, `..` and links are refused.
+
 ### Languages
 
 The app is translatable from stage 1, with English as the only language for now. How it is set up is my call:
@@ -341,7 +364,7 @@ Commands are run with argument lists, never through a shell.
 | 1. Foundation | Repository, README, contributor docs, app shell, translation groundwork, live theme, schema and dump loading; all sections visible but read-only |
 | 2. Saving | Plain settings editable with validation, backup, undo and reset; confirmation countdown for risky display settings; outside changes detected |
 | 3. Lists and keybinds | Generic list editing, Window Rules, Keybinds, action picker |
-| 4. First release | Curve editor, complete descriptions, Files & Backups screen, desktop entry, AUR package |
+| 4. First release | Curve editor, complete descriptions, Files & Backups screen, import and export, desktop entry, AUR package |
 | 5. Displays page | Visual arrangement, resolution menus, HDR and gaming settings; released as an update |
 
 Each stage is usable on its own and gets its own implementation plan. The first plan covers stage 1.
