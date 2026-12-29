@@ -20,7 +20,7 @@ use crate::message::{AppMessage, MessageCode};
 use crate::request::{NameChange, Request};
 use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
 use crate::state::{ConfigState, Loaded, list_in, load_state, same_value, user_config_path, value_at};
-use crate::umbriel::{Display, UmbrielCli};
+use crate::umbriel::{Display, OpenWindow, UmbrielCli};
 
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -76,6 +76,10 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 impl Session {
     pub async fn displays(&self) -> Result<Vec<Display>, AppMessage> {
         Ok(self.cli.outputs().await?.iter().map(Display::from).collect())
+    }
+
+    pub async fn windows(&self) -> Result<Vec<OpenWindow>, AppMessage> {
+        self.cli.windows().await
     }
 
     pub fn new(cli: UmbrielCli, env: Env, state_folder: PathBuf) -> Self {

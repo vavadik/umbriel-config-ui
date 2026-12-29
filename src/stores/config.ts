@@ -1,6 +1,7 @@
 import type { Action } from '@/bindings/Action'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { EntryRef } from '@/bindings/EntryRef'
+import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListChange } from '@/bindings/ListChange'
 import type { Request } from '@/bindings/Request'
 import type { Display } from '@/bindings/Display'
@@ -9,7 +10,7 @@ import type { Trial } from '@/bindings/Trial'
 import type { TrialEnded } from '@/bindings/TrialEnded'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { isRisky } from '@/lib/editable'
-import { entryChanges, refOf } from '@/lib/entries'
+import { appliesToAll, changedValue, entryChanges, refOf } from '@/lib/entries'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
 import { allCards, buildSections, type Setting } from '@/lib/sections'
 import { isSame } from '@/lib/json'
@@ -99,7 +100,46 @@ export const useConfigStore = defineStore('config', () => {
     return errors.get(keyOf(setting.path)) ?? null
   }
 
-  function save(setting: Setting, action: Action): Promise<void> {
+  /** Asked before a rule starts to apply to everything. */
+  const question = shallowRef<{ list: string; answer: (yes: boolean) => void } | null>(null)
+
+  function askAboutAll(list: string): Promise<boolean> {
+    question.value?.answer(false)
+    return new Promise((resolve) => {
+      const answer = (yes: boolean) => {
+        question.value = null
+        resolve(yes)
+      }
+      question.value = { list, answer }
+    })
+  }
+
+  /** What entries become once the waiting edits are saved. */
+  const foreseen = new Map<string, { value: JsonValue; edits: number }>()
+
+  /** Every way of changing a field of an entry goes through here, so the question is never missed. */
+  async function save(setting: Setting, action: Action): Promise<void> {
+    const { entry } = setting
+    if (!entry) return send(setting, action)
+    const key = keyOf([entry.file, ...entry.list, String(entry.index)])
+    const before = foreseen.get(key)?.value ?? entry.value
+    let after = before
+    try {
+      after = changedValue(before, entryChanges(setting, action))
+    } catch {
+      // Rust says what is wrong with it.
+    }
+    const list = setting.schemaPath.split('[]')[0]!
+    if (!appliesToAll(list, before) && appliesToAll(list, after) && !(await askAboutAll(list))) return
+    const edit = { value: after, edits: (foreseen.get(key)?.edits ?? 0) + 1 }
+    foreseen.set(key, edit)
+    await send(setting, action)
+    const now = foreseen.get(key)
+    // After a refused edit the guess is wrong, so it starts again from what is saved.
+    if (now && (--now.edits === 0 || errors.has(keyOf(setting.path)))) foreseen.delete(key)
+  }
+
+  function send(setting: Setting, action: Action): Promise<void> {
     const key = keyOf(setting.path)
     const id = ++changes
     errors.delete(key)
@@ -319,6 +359,8 @@ export const useConfigStore = defineStore('config', () => {
     saveList,
     isListBusy,
     idle,
+    question,
+    askAboutAll,
   }
 })
 

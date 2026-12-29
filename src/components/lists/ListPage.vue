@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListEntry } from '@/bindings/ListEntry'
+import WindowPicker from '@/components/rules/WindowPicker.vue'
 import { Button } from '@/components/ui/button'
 import { blockedList } from '@/lib/editable'
 import { LIST_KINDS, placeFor, refOf } from '@/lib/entries'
@@ -7,9 +9,11 @@ import { isSame } from '@/lib/json'
 import { useReorder } from '@/lib/reorder'
 import type { Card, EntryList } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
+import { useWindowsStore } from '@/stores/windows'
 import { useDraftsStore } from '@/stores/drafts'
 import { Plus } from '@lucide/vue'
-import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DraftCard from './DraftCard.vue'
 import EntryCard from './EntryCard.vue'
@@ -19,6 +23,13 @@ const props = defineProps<{ list: EntryList; title?: string | null }>()
 const { t } = useI18n()
 const config = useConfigStore()
 const drafts = useDraftsStore()
+const windows = useWindowsStore()
+
+const hasWindows = computed(() => props.list.schemaPath === 'window_rule')
+const refresh = () => hasWindows.value && void windows.refresh()
+onMounted(refresh)
+// They may have opened or closed windows meanwhile.
+useEventListener(window, 'focus', refresh)
 
 const name = computed(() => t(`list.names.${LIST_KINDS[props.list.schemaPath]?.name ?? 'other'}`))
 const blocked = computed(() => (config.state ? blockedList(props.list.list, config.state) : 'saving_off'))
@@ -76,7 +87,7 @@ const isLocked = (entry: ListEntry) => entry.inline || !!files.value.find(({ pat
 function menuOf(card: Card, index: number): MenuItem[] {
   const { entry } = card
   if (!canChange.value || !entry) return []
-  const duplicate = { label: t('list.duplicate'), run: () => void startDraft(entry) }
+  const duplicate = { label: t('list.duplicate'), run: () => void startDraft(entry.value, entry) }
   if (isLocked(entry)) return [duplicate]
   return [
     duplicate,
@@ -88,8 +99,8 @@ function menuOf(card: Card, index: number): MenuItem[] {
 
 const root = useTemplateRef<HTMLElement>('root')
 
-async function startDraft(original?: ListEntry) {
-  drafts.add(props.list, original?.value ?? {}, original ? refOf(original) : null)
+async function startDraft(value: JsonValue = {}, original?: ListEntry) {
+  drafts.add(props.list, value, original ? refOf(original) : null)
   await nextTick()
   const draft = [...(root.value?.querySelectorAll('[data-draft]') ?? [])].at(-1)
   draft?.scrollIntoView({ block: 'nearest' })
@@ -137,7 +148,7 @@ async function startDraft(original?: ListEntry) {
         <Button size="sm" variant="outline" :disabled="isBusy" @click="startDraft()">
           <Plus aria-hidden="true" />{{ t('list.add', { name }) }}
         </Button>
-        <slot name="actions" />
+        <WindowPicker v-if="hasWindows" :disabled="isBusy" @pick="(match) => startDraft({ match })" />
       </div>
     </div>
   </section>

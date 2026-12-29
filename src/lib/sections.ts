@@ -278,7 +278,9 @@ class CardBuilder {
         if (next.option && !isContainer(next.option)) {
           return [{ ...this.setting(place, next.option), field: [...field, key], entry, draft }]
         }
-        return walk(next, [...field, key], place.value, [...labels, this.label(next)])
+        // The interface has its own place for conditions, so their names don't need to say it.
+        const isMatch = field.length === 0 && key === 'match'
+        return walk(next, [...field, key], place.value, isMatch ? labels : [...labels, this.label(next)])
       })
     return walk(node, [], value, [])
   }

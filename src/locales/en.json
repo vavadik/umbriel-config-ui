@@ -113,6 +113,34 @@
     "reload": "Reload",
     "identity": "Workspace"
   },
+  "rules": {
+    "whenWindow": "When a window matches",
+    "whenLayer": "When a layer matches",
+    "then": "Do this",
+    "addCondition": "Add a condition",
+    "everyWindow": "Every window",
+    "everyLayer": "Every layer",
+    "name": "{name}:",
+    "effects": "→ {then}",
+    "nothing": "nothing",
+    "off": "{label}: off",
+    "or": " or ",
+    "more": "{count} more",
+    "matches": "Matches no open window | Matches 1 open window | Matches {n} open windows",
+    "atMost": "Matches no open window | Matches at most 1 open window | Matches at most {n} open windows",
+    "badPattern": "Not a valid pattern.",
+    "fromWindow": "From an open window",
+    "searchWindows": "Search windows",
+    "noWindows": "No window matches.",
+    "untitled": "Window without a name",
+    "ask": {
+      "window": "This rule will apply to every window",
+      "layer": "This rule will apply to every layer",
+      "help": "Nothing limits it to certain ones any more.",
+      "windowYes": "Apply to every window",
+      "layerYes": "Apply to every layer"
+    }
+  },
   "closing": {
     "title": "Close without adding?",
     "body": "You have something that isn't added yet. Closing the app discards it.",

@@ -6,7 +6,7 @@ import { Plus } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ settings: Setting[] }>()
+const props = defineProps<{ settings: Setting[]; label: string }>()
 const emit = defineEmits<{ pick: [setting: Setting] }>()
 const { t } = useI18n()
 
@@ -27,6 +27,6 @@ const items = computed(() =>
     :empty="t('list.noSettings')"
     @pick="(item) => emit('pick', item.setting)"
   >
-    <Button size="sm" variant="outline"><Plus aria-hidden="true" />{{ t('list.addSetting') }}</Button>
+    <Button size="sm" variant="outline"><Plus aria-hidden="true" />{{ label }}</Button>
   </SearchMenu>
 </template>

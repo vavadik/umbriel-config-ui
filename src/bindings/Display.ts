@@ -5,7 +5,7 @@
  */
 export type Display = { name: string, config_name: string | null, 
 /**
- * "make model serial", which Umbriel accepts as a name too.
+ * "make model serial", which Umbriel accepts as a name too. Empty when the display says nothing.
  */
 description: string, 
 /**

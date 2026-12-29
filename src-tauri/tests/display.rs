@@ -407,6 +407,7 @@ async fn displays_are_listed_with_their_modes() {
     display.0.fake.set_reply("outputs --json", &output.to_string(), "", 0);
     let displays = serde_json::to_value(display.0.session.displays().await.unwrap()).unwrap();
     let modes = ["2560x1440@143.855", "800x600"];
-    let expected = json!([{ "name": "DP-1", "config_name": null, "description": "Acme Wide 27", "modes": modes }]);
+    let expected =
+        json!([{ "name": "DP-1", "config_name": null, "description": "Acme Wide 27 Unknown", "modes": modes }]);
     assert_eq!(displays, expected);
 }

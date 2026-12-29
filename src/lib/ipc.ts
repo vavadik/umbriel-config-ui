@@ -2,6 +2,7 @@ import type { AppMessage } from '@/bindings/AppMessage'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { Display } from '@/bindings/Display'
+import type { OpenWindow } from '@/bindings/OpenWindow'
 import type { Request } from '@/bindings/Request'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
@@ -34,6 +35,7 @@ export const ipc = {
   forgetLeftover: () => invoke<void>('forget_leftover'),
   /** The connected displays. */
   listDisplays: () => invoke<Display[]>('list_displays'),
+  listWindows: () => invoke<OpenWindow[]>('list_windows'),
   /** Null when the user cancels. */
   chooseFile: (title: string, current: string | null) => invoke<string | null>('choose_file', { title, current }),
   currentTheme: () => invoke<Theme | null>('current_theme'),

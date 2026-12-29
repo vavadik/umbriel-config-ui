@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
 import { numberProblem, readNumber } from '@/lib/numbers'
+import { isPattern } from '@/lib/matching'
 import { moved, useReorder } from '@/lib/reorder'
 import type { Setting } from '@/lib/sections'
 import { formatToml } from '@/lib/toml'
@@ -34,6 +35,7 @@ const { drag, edgeOf, handle } = useReorder(
 const show = (entry: Entry) => (typeof entry === 'number' ? formatToml(entry) : entry)
 
 function check(text: string): string | null {
+  if (props.setting.option.format === 'regex' && !isPattern(text)) return t('rules.badPattern')
   const problem = isNumeric.value ? numberProblem(readNumber(text), props.setting.option) : null
   return problem && t(`setting.invalid.${problem.key}`, problem.params)
 }

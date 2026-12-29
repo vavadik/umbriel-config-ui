@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import FileLabel from '@/components/settings/FileLabel.vue'
+import RuleSummary from '@/components/rules/RuleSummary.vue'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { blockedEntry } from '@/lib/editable'
+import { LIST_KINDS } from '@/lib/entries'
 import type { Card, EntryList } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
 import { ChevronDown, GripVertical } from '@lucide/vue'
@@ -51,7 +53,13 @@ const reason = computed(() => {
         <GripVertical aria-hidden="true" class="size-4" />
       </button>
       <CollapsibleTrigger class="min-w-0 flex-1 py-3 text-left text-base font-semibold wrap-anywhere">
-        <slot>{{ card.title }}</slot>
+        <RuleSummary
+          v-if="LIST_KINDS[list.schemaPath]?.conditions"
+          :list="list.schemaPath"
+          :value="card.entry?.value"
+          :settings="card.settings"
+        />
+        <template v-else>{{ card.title }}</template>
       </CollapsibleTrigger>
       <span v-if="dropNote" role="status" class="text-primary shrink-0">{{ dropNote }}</span>
       <Badge v-if="blocked === 'noctalia'" variant="outline">{{ t('list.byNoctalia') }}</Badge>

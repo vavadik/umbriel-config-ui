@@ -17,7 +17,7 @@ const three = () =>
   rules([RULES, { name: 'One', blur: true }], [RULES, { name: 'Two', opacity: 0.5 }], [MAIN, { name: 'Three', opacity: 0.9 }])
 const section = 'Window Rules'
 const cards = (app: VueWrapper) => app.findAll('[data-entry-card]')
-const titles = (app: VueWrapper) => cards(app).map((card) => card.get('[data-slot=collapsible-trigger]').text())
+const titles = (app: VueWrapper) => cards(app).map((card) => card.get('[data-slot=collapsible-trigger]').text().replace(/( →|: ).*/, ''))
 
 async function toggle(app: VueWrapper, index: number) {
   await cards(app)[index]!.get('[data-slot=collapsible-trigger]').trigger('click')
@@ -31,8 +31,8 @@ async function menu(app: VueWrapper, index: number, item: string) {
   await click(outside(item, '[role=menuitem]'))
 }
 
-async function addSetting(app: VueWrapper, name: string) {
-  await buttonIn(app.get('main'), 'Add a setting').trigger('click')
+async function addSetting(app: VueWrapper, name: string, button = 'Add a setting') {
+  await buttonIn(app.get('main'), button).trigger('click')
   await flushPromises()
   await click(outside(name, '[role=option]'))
 }
@@ -100,15 +100,15 @@ test('a draft writes nothing until Add', async () => {
   await buttonIn(app, 'Add window rule').trigger('click')
   await addSetting(app, 'Opacity')
   await fill(app, 'Opacity', '0.4')
-  await addSetting(app, 'Match / App id')
+  await addSetting(app, 'App ID', 'Add a condition')
   await buttonIn(app.get('[data-draft]'), 'Add').trigger('click')
-  await fill(app, 'Match / App id: new entry', '^a$')
+  await fill(app, 'App ID: new entry', '^a$')
   // The first "Add" belongs to the list of patterns.
   await buttonIn(app.get('[data-draft-actions]'), 'Add').trigger('click')
   await flushPromises()
   const value = { opacity: 0.4, match: { app_id: '^a$' } }
   expect(saves).toEqual([{ kind: 'list', value: { kind: 'add', list: LIST, value, after: null } }])
-  expect(titles(app)).toEqual(['One', 'Two', 'Three', '^a$'])
+  expect(titles(app)).toEqual(['One', 'Two', 'Three', 'App ID ^a$'])
   expect(app.find('[data-draft]').exists()).toBe(false)
 })
 
@@ -290,6 +290,8 @@ test('duplicating starts a draft below the original', async () => {
   await menu(app, 0, 'Duplicate')
   expect(saves).toEqual([])
   await buttonIn(app.get('[data-draft-actions]'), 'Add').trigger('click')
+  await flushPromises()
+  await click(outside('Apply to every window'))
   await flushPromises()
   const was = { name: 'One', blur: true }
   expect(saves[0]).toEqual({

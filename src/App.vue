@@ -6,6 +6,7 @@ import DiagnosticsBanner from '@/components/layout/DiagnosticsBanner.vue'
 import SaveNotice from '@/components/layout/SaveNotice.vue'
 import StatusScreen from '@/components/layout/StatusScreen.vue'
 import TrialDialog from '@/components/layout/TrialDialog.vue'
+import EveryWindowDialog from '@/components/rules/EveryWindowDialog.vue'
 import AppSettingsPage from '@/components/settings/AppSettingsPage.vue'
 import SearchResults from '@/components/settings/SearchResults.vue'
 import SectionPage from '@/components/settings/SectionPage.vue'
@@ -59,5 +60,6 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
       <TrialDialog />
     </div>
     <CloseDialog />
+    <EveryWindowDialog />
   </div>
 </template>

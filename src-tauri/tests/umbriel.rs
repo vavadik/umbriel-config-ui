@@ -92,3 +92,19 @@ async fn compositor_that_does_not_answer() {
     let fake = FakeUmbriel::new().reply("config dump", "", "error: malformed response\n", 1);
     assert_eq!(fake.cli().dump().await.unwrap_err().code, MessageCode::UmbrielTimedOut);
 }
+
+#[tokio::test]
+async fn windows_are_listed_without_what_umbriel_leaves_out() {
+    let fake = FakeUmbriel::new();
+    let windows = r#"[
+        {"id": "1", "app_id": "a", "title": "T", "parent": "", "scratchpad": "", "floating": true, "w": 5},
+        {"id": "2", "parent": "1", "scratchpad": "notes", "xdg_tag": null}
+    ]"#;
+    fake.set_reply("windows --json", windows, "", 0);
+    let windows = serde_json::to_value(fake.cli().windows().await.unwrap()).unwrap();
+    assert_eq!(windows[0]["app_id"], "a");
+    assert_eq!(windows[0]["floating"], true);
+    assert_eq!((&windows[0]["dialog"], &windows[0]["scratchpad"]), (&false.into(), &false.into()));
+    assert_eq!((&windows[1]["dialog"], &windows[1]["scratchpad"]), (&true.into(), &true.into()));
+    assert_eq!(windows[1]["app_id"], serde_json::Value::Null);
+}

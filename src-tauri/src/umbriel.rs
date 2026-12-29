@@ -63,20 +63,68 @@ pub struct Output {
 pub struct Display {
     pub name: String,
     pub config_name: Option<String>,
-    /// "make model serial", which Umbriel accepts as a name too.
+    /// "make model serial", which Umbriel accepts as a name too. Empty when the display says nothing.
     pub description: String,
     /// As the config writes them, such as `2560x1440@143.912`.
     pub modes: Vec<String>,
 }
 
+/// An open window, for writing rules about it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct OpenWindow {
+    pub id: String,
+    pub app_id: Option<String>,
+    pub title: Option<String>,
+    pub xdg_tag: Option<String>,
+    /// The connector of its display.
+    pub output: Option<String>,
+    pub content_type: Option<String>,
+    /// Its app named a parent window for it.
+    pub dialog: bool,
+    pub focused: bool,
+    pub floating: bool,
+    pub fullscreen: bool,
+    pub maximized: bool,
+    pub maximized_to_edges: bool,
+    pub pinned: bool,
+    pub scratchpad: bool,
+}
+
+impl From<&Value> for OpenWindow {
+    /// Umbriel may leave out what doesn't apply.
+    fn from(window: &Value) -> Self {
+        let text = |key: &str| window[key].as_str().map(str::to_string);
+        let is = |key: &str| window[key].as_bool().unwrap_or(false);
+        let has = |key: &str| window[key].as_str().is_some_and(|text| !text.is_empty());
+        Self {
+            id: text("id").unwrap_or_default(),
+            app_id: text("app_id"),
+            title: text("title"),
+            xdg_tag: text("xdg_tag"),
+            output: text("output"),
+            content_type: text("content_type"),
+            dialog: has("parent"),
+            focused: is("focused"),
+            floating: is("floating"),
+            fullscreen: is("fullscreen"),
+            maximized: is("maximized"),
+            maximized_to_edges: is("maximized_to_edges"),
+            pinned: is("pinned"),
+            scratchpad: has("scratchpad"),
+        }
+    }
+}
+
 impl From<&Output> for Display {
     fn from(output: &Output) -> Self {
         let parts = [&output.make, &output.model, &output.serial];
-        let parts: Vec<&str> =
-            parts.into_iter().flatten().map(String::as_str).filter(|part| !part.is_empty()).collect();
+        let parts = parts.map(|part| part.as_deref().filter(|part| !part.is_empty()));
+        let is_known = parts.iter().any(Option::is_some);
         let mut modes: Vec<String> = output.modes.iter().map(Mode::text).collect();
         modes.dedup();
-        Self { name: output.name.clone(), config_name: output.config_name.clone(), description: parts.join(" "), modes }
+        let description = if is_known { parts.map(|part| part.unwrap_or("Unknown")).join(" ") } else { String::new() };
+        Self { name: output.name.clone(), config_name: output.config_name.clone(), description, modes }
     }
 }
 
@@ -156,6 +204,16 @@ impl UmbrielCli {
             return Err(failure(&args, &output));
         }
         parse(&args, &output)
+    }
+
+    pub async fn windows(&self) -> Result<Vec<OpenWindow>, AppMessage> {
+        let args = ["windows", "--json"];
+        let output = self.run(&args).await?;
+        if !output.status.success() {
+            return Err(failure(&args, &output));
+        }
+        let windows: Vec<Value> = parse(&args, &output)?;
+        Ok(windows.iter().map(OpenWindow::from).collect())
     }
 
     /// Changes a setting until Umbriel stops. `value` is TOML.

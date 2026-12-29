@@ -1,8 +1,12 @@
 import type { Change } from '@/bindings/Change'
 import type { ConfigFile } from '@/bindings/ConfigFile'
 import type { EntryRef } from '@/bindings/EntryRef'
+import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListEntry } from '@/bindings/ListEntry'
 import type { Action } from '@/bindings/Action'
+import { parse } from 'smol-toml'
+import { removeIn, setIn } from './json'
+import { hasConditions } from './matching'
 import type { Setting } from './sections'
 
 export interface ListKind {
@@ -33,6 +37,19 @@ function isEmpty(value: unknown): boolean {
 export function missing(kind: ListKind, value: unknown): string[] {
   const lacking = kind.required.map((group) => group.filter((field) => isEmpty(Object(value)[field])))
   return lacking.some((fields) => fields.length === 0) ? [] : (lacking[0] ?? [])
+}
+
+/** The entry's value after these changes. Throws when a text isn't TOML. */
+export function changedValue(value: JsonValue, changes: Change[]): JsonValue {
+  return changes.reduce((value, { path, action }) => {
+    if (action.kind === 'reset') return removeIn(value, path)
+    return setIn(value, path, action.kind === 'set' ? action.value : (parse(`x = ${action.value}`).x as JsonValue))
+  }, value)
+}
+
+/** A rule without conditions applies to everything, which is rarely what someone wants. */
+export function appliesToAll(schemaPath: string, value: JsonValue): boolean {
+  return !!LIST_KINDS[schemaPath]?.conditions && !hasConditions(value)
 }
 
 export function refOf({ file, list, index, value }: ListEntry): EntryRef {

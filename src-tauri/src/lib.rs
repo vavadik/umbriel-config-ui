@@ -29,7 +29,7 @@ use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
 use state::ConfigState;
 use theme::{Theme, watch_theme};
-use umbriel::{Display, UmbrielCli};
+use umbriel::{Display, OpenWindow, UmbrielCli};
 
 const UMBRIEL: &str = "umbriel";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -96,6 +96,11 @@ async fn forget_leftover(session: State<'_, Arc<Session>>) -> Result<(), ()> {
 #[tauri::command]
 async fn list_displays(session: State<'_, Arc<Session>>) -> Result<Vec<Display>, AppMessage> {
     session.displays().await
+}
+
+#[tauri::command]
+async fn list_windows(session: State<'_, Arc<Session>>) -> Result<Vec<OpenWindow>, AppMessage> {
+    session.windows().await
 }
 
 /// None when the user cancels.
@@ -211,6 +216,7 @@ pub fn run() {
             forget_leftover,
             current_theme,
             list_displays,
+            list_windows,
             choose_file,
             smooth_scrolling,
             set_smooth_scrolling,
