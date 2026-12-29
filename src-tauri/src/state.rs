@@ -1,0 +1,89 @@
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value;
+use ts_rs::TS;
+
+use crate::config_tree::{ConfigTree, load_tree};
+use crate::message::AppMessage;
+use crate::schema::Schema;
+use crate::umbriel::{Diagnostic, UmbrielCli};
+
+/// Everything the interface shows.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct ConfigState {
+    pub schema: Schema,
+    pub config_path: String,
+    /// False when Umbriel falls back to a system-wide config.
+    pub is_user_config: bool,
+    pub diagnostics: Vec<Diagnostic>,
+    /// What Umbriel uses, without temporary overrides.
+    pub values: Value,
+    /// Values changed for this session with `umbriel config set`.
+    pub overridden: Vec<Vec<String>>,
+    /// Missing when a file can't be read; `tree_error` then says why.
+    pub tree: Option<ConfigTree>,
+    pub tree_error: Option<AppMessage>,
+    /// Lists whose entries in the files don't match what Umbriel uses.
+    pub mismatched_lists: Vec<String>,
+}
+
+pub async fn load_state(
+    cli: &UmbrielCli,
+    env: &(dyn Fn(&str) -> Option<String> + Sync),
+) -> Result<ConfigState, AppMessage> {
+    let (schema, validation, dump) = tokio::try_join!(cli.schema(), cli.validate(), cli.dump())?;
+
+    let config_path = PathBuf::from(&validation.path);
+    let (tree, tree_error) = match load_tree(&config_path, env) {
+        Ok(tree) => (Some(tree), None),
+        Err(error) => (None, Some(error)),
+    };
+    let mut overridden = Vec::new();
+    differences(&dump.base, &dump.effective, &mut Vec::new(), &mut overridden);
+
+    Ok(ConfigState {
+        is_user_config: user_config_path(env).as_deref() == Some(&config_path),
+        mismatched_lists: tree.as_ref().map(|tree| mismatches(&schema, tree, &dump.base)).unwrap_or_default(),
+        schema,
+        config_path: validation.path,
+        diagnostics: validation.diagnostics,
+        values: dump.base,
+        overridden,
+        tree,
+        tree_error,
+    })
+}
+
+fn user_config_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let set = |name: &str| env(name).filter(|value| !value.is_empty());
+    let folder = set("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| set("HOME").map(|home| Path::new(&home).join(".config")))?;
+    Some(folder.join("umbriel/config.toml"))
+}
+
+fn differences(base: &Value, effective: &Value, path: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+    if let Some(fields) = effective.as_object() {
+        for (key, value) in fields {
+            path.push(key.clone());
+            differences(&base[key.as_str()], value, path, found);
+            path.pop();
+        }
+    } else if base != effective {
+        found.push(path.clone());
+    }
+}
+
+fn mismatches(schema: &Schema, tree: &ConfigTree, values: &Value) -> Vec<String> {
+    let lists = schema.options.iter().filter(|option| option.kind == "array_of_tables" && !option.path.contains('<'));
+    lists
+        .filter(|option| {
+            let in_files = tree.entries.iter().filter(|entry| entry.list == option.path).count();
+            let used = option.path.split('.').fold(values, |value, key| &value[key]);
+            in_files > 0 && in_files != used.as_array().map_or(0, Vec::len)
+        })
+        .map(|option| option.path.clone())
+        .collect()
+}
