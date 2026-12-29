@@ -27,6 +27,7 @@ pub enum MessageCode {
     NameEmpty,
     NameReadOnly,
     DisplayInUse,
+    RecordingRefused,
     SaveUnknownSetting,
     SaveBadValue,
     SaveRejected,

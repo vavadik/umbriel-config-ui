@@ -3,8 +3,9 @@ import { makeSetting, openControl } from '@/test/control'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 
-enableAutoUnmount(afterEach)
 afterEach(clearMocks)
+// Runs before the mocks go.
+enableAutoUnmount(afterEach)
 
 const actions: ActionInfo[] = [
   { name: 'spawn', group: 'Apps', arguments: '<cmd...>', description: 'Run a command' },

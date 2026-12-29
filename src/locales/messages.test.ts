@@ -22,6 +22,7 @@ const codes: Record<MessageCode, true> = {
   name_empty: true,
   name_read_only: true,
   display_in_use: true,
+  recording_refused: true,
   save_unknown_setting: true,
   save_bad_value: true,
   save_rejected: true,

@@ -3,6 +3,7 @@ import type { ControlKind, Setting } from '@/lib/sections'
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionControl from './ActionControl.vue'
+import ChordControl from './ChordControl.vue'
 import ChecksControl from './ChecksControl.vue'
 import ColorControl from './ColorControl.vue'
 import FormControl from './FormControl.vue'
@@ -40,6 +41,7 @@ const controls: Record<ControlKind, { component: Component; accepts: Test }> = {
   text: { component: TextControl, accepts: isText },
   color: { component: ColorControl, accepts: isText },
   action: { component: ActionControl, accepts: isText },
+  chord: { component: ChordControl, accepts: isText },
   name: { component: NameControl, accepts: isText },
   path: { component: PathControl, accepts: isText },
   mode: { component: ModeControl, accepts: isText },

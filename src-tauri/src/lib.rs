@@ -6,6 +6,7 @@ pub mod editor;
 #[cfg(target_os = "linux")]
 mod files;
 pub mod message;
+pub mod recorder;
 pub mod request;
 pub mod save;
 pub mod schema;
@@ -115,6 +116,17 @@ async fn list_windows(session: State<'_, Arc<Session>>) -> Result<Vec<OpenWindow
     session.windows().await
 }
 
+/// Sends `recording-step` with the held modifiers, and `recording-ended` with the shortcut or null.
+#[tauri::command]
+async fn start_recording(window: tauri::WebviewWindow) -> Result<(), AppMessage> {
+    recorder::start(window).await
+}
+
+#[tauri::command]
+fn stop_recording(app: AppHandle) {
+    recorder::stop(&app);
+}
+
 /// None when the user cancels.
 #[tauri::command]
 async fn choose_file(window: tauri::WebviewWindow, title: String, current: Option<String>) -> Option<String> {
@@ -214,6 +226,8 @@ pub fn run() {
             follow_trials(app.handle().clone());
             Ok(())
         })
+        // A page that loads again has forgotten what it was recording.
+        .on_page_load(|webview, _| recorder::stop(webview.app_handle()))
         .invoke_handler(tauri::generate_handler![
             load_config,
             save_changes,
@@ -231,6 +245,8 @@ pub fn run() {
             list_windows,
             list_actions,
             suggest_arguments,
+            start_recording,
+            stop_recording,
             choose_file,
             smooth_scrolling,
             set_smooth_scrolling,

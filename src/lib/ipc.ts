@@ -39,6 +39,14 @@ export const ipc = {
   listActions: () => invoke<ActionInfo[]>('list_actions'),
   /** The last word may be empty. */
   suggestArguments: (words: string[]) => invoke<string[]>('suggest_arguments', { words }),
+  /** Takes the keyboard until a shortcut is pressed. Rejects with an `AppMessage`. */
+  startRecording: () => invoke<void>('start_recording'),
+  stopRecording: () => invoke<void>('stop_recording'),
+  onRecordingStep: (callback: (held: string[]) => void) =>
+    listen<string[]>('recording-step', (event) => callback(event.payload)),
+  /** Null when it ended without a shortcut. */
+  onRecordingEnded: (callback: (chord: string | null) => void) =>
+    listen<string | null>('recording-ended', (event) => callback(event.payload)),
   listWindows: () => invoke<OpenWindow[]>('list_windows'),
   /** Null when the user cancels. */
   chooseFile: (title: string, current: string | null) => invoke<string | null>('choose_file', { title, current }),

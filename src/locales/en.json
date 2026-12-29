@@ -92,6 +92,30 @@
       "suggestions": "Suggestions"
     }
   },
+  "chord": {
+    "record": "Record",
+    "mouse": "Mouse",
+    "invalid": "Not a shortcut. Write it like Mod+Shift+K.",
+    "pointer": {
+      "MouseLeft": "Left button",
+      "MouseRight": "Right button",
+      "MouseMiddle": "Middle button",
+      "MouseBack": "Back button",
+      "MouseForward": "Forward button",
+      "WheelUp": "Wheel up",
+      "WheelDown": "Wheel down",
+      "WheelLeft": "Wheel left",
+      "WheelRight": "Wheel right"
+    }
+  },
+  "recording": {
+    "title": "Press the shortcut",
+    "help": "Hold the modifiers, then press a key. Escape cancels.",
+    "noKeys": "No key arrived. Umbriel may be keeping them from this window. Type the shortcut instead.",
+    "text": "Shortcut",
+    "example": "Mod+Shift+K",
+    "use": "Use"
+  },
   "list": {
     "names": {
       "window_rule": "window rule",
@@ -390,6 +414,10 @@
     "trial_not_reverted": {
       "title": "The old display setting couldn't be restored",
       "body": "Umbriel isn't answering. {path} may still have the new value until Umbriel restarts."
+    },
+    "recording_refused": {
+      "title": "The keyboard isn't available",
+      "body": "Another program is using it, so the shortcut can't be recorded. Type it instead."
     }
   },
   "appSettings": {

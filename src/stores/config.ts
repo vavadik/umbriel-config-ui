@@ -14,7 +14,7 @@ import { isRisky } from '@/lib/editable'
 import { appliesToAll, changedValue, entryChanges, refOf } from '@/lib/entries'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
 import { allCards, buildSections, type Setting } from '@/lib/sections'
-import { isSame } from '@/lib/json'
+import { isSame, valueIn } from '@/lib/json'
 import type { Use } from '@/lib/uses'
 import { isSamePath } from '@/lib/schema-path'
 import { defineStore } from 'pinia'
@@ -255,6 +255,9 @@ export const useConfigStore = defineStore('config', () => {
   /** The places that use a name, shown because it can't change before they do. */
   const uses = shallowRef<{ name: string; uses: Use[] } | null>(null)
 
+  /** What `Mod` stands for in shortcuts. */
+  const modKey = computed(() => (valueIn(state.value?.values, ['general', 'mod_key']) as string | null) ?? 'Super')
+
   /** When everything the user changed is saved. */
   const idle = () => queue
 
@@ -388,6 +391,7 @@ export const useConfigStore = defineStore('config', () => {
     saveName,
     isNameBusy,
     uses,
+    modKey,
     idle,
     question,
     askAboutAll,

@@ -2,6 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { Ellipsis } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
+import type { Component } from 'vue'
 
 export interface MenuItem {
   label: string
@@ -9,13 +10,13 @@ export interface MenuItem {
   run: () => void
 }
 
-defineProps<{ label: string; items: MenuItem[] }>()
+withDefaults(defineProps<{ label: string; items: MenuItem[]; icon?: Component }>(), { icon: () => Ellipsis })
 </script>
 
 <template>
   <DropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
-      <Button size="icon-sm" variant="ghost" :aria-label="label"><Ellipsis aria-hidden="true" /></Button>
+      <Button size="icon-sm" variant="ghost" :aria-label="label"><component :is="icon" aria-hidden="true" /></Button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
