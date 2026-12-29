@@ -200,7 +200,7 @@ impl Plan<'_> {
         };
         let name = file.display().to_string();
         let text = change(&text).map_err(|error| match error {
-            EditError::NotATable(_) | EditError::LosesComment => needs_manual_edit(path, &name),
+            EditError::NotATable(_) | EditError::LosesComment | EditError::Split | EditError::Inline => needs_manual_edit(path, &name),
             EditError::Invalid(_) | EditError::Unexpected => message(MessageCode::SaveGuardFailed, [("file", &name)]),
         })?;
         self.files.insert(file.to_path_buf(), (before, text));
