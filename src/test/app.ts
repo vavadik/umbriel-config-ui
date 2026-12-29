@@ -132,7 +132,7 @@ export async function openApp(start: ConfigState, { onSave, answer, section }: O
         const { request } = structuredClone(payload) as { request: Request }
         saves.push(request)
         await onSave?.(request)
-        state = { ...apply(state, request), undo: [['window_rule']] }
+        state = { ...apply(state, request), undo: { kind: 'settings', paths: [['window_rule']] } }
         return { state, applied: true }
       }
       if (command === 'undo_save') {

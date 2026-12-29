@@ -12,7 +12,7 @@ use crate::request::{EntryRef, ListChange};
 use crate::state::same_value;
 
 impl Plan<'_> {
-    pub(super) fn list(&mut self, schema: &Schema, change: &ListChange) -> Result<(), AppMessage> {
+    pub(crate) fn list(&mut self, schema: &Schema, change: &ListChange) -> Result<(), AppMessage> {
         match change {
             ListChange::Edit { entry, changes } => {
                 let (file, at, _) = self.editable(entry)?;

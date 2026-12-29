@@ -1,11 +1,13 @@
 import type { AppMessage } from '@/bindings/AppMessage'
 import type { TrialEnd } from '@/bindings/TrialEnd'
+import type { TrialSubject } from '@/bindings/TrialSubject'
 import App from '@/App.vue'
 import { Select } from '@/components/ui/select'
 import { createAppI18n } from '@/i18n'
 import { defaultValues, makeState, setValue } from '@/test/state'
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
+import { useConfigStore } from '@/stores/config'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
@@ -18,7 +20,7 @@ enableAutoUnmount(afterEach)
 const path = ['output', 'DP-1', 'transform']
 const settle = () => vi.advanceTimersByTimeAsync(20)
 
-async function open({ leftover = null as string[] | null, refuse = null as AppMessage | null } = {}) {
+async function open({ leftover = null as TrialSubject | null, refuse = null as AppMessage | null } = {}) {
   const calls: [string, unknown][] = []
   const values = setValue(defaultValues(), ['output', 'DP-1'], { transform: 'normal', vrr: 'on' })
   const state = makeState({ values })
@@ -32,8 +34,9 @@ async function open({ leftover = null as string[] | null, refuse = null as AppMe
       calls.push([command, payload])
       if (command === 'start_trial') {
         if (refuse) throw refuse
-        return { kind: 'trial', value: { id: 7, path, seconds: 15 } }
+        return { kind: 'trial', value: { id: 7, subject: { kind: 'setting', path }, seconds: 15 } }
       }
+      if (command === 'apply_import') return { kind: 'trial', value: { id: 7, subject: { kind: 'import' }, seconds: 15 } }
       if (command === 'keep_trial') return { state, applied: true }
       return state
     },
@@ -135,7 +138,7 @@ test('a refused value is explained in its row', async () => {
 })
 
 test('offers to clear what a killed app left behind', async () => {
-  const { app, calls } = await open({ leftover: path })
+  const { app, calls } = await open({ leftover: { kind: 'setting', path } })
   await vi.advanceTimersByTimeAsync(20_000)
   const notice = app.find('[data-notice]')
   expect(notice.text()).toContain('output.DP-1.transform')
@@ -146,9 +149,38 @@ test('offers to clear what a killed app left behind', async () => {
 })
 
 test('closing the offer leaves the setting as it is', async () => {
-  const { app, calls } = await open({ leftover: path })
+  const { app, calls } = await open({ leftover: { kind: 'setting', path } })
   await app.find('[data-notice] [aria-label=Close]').trigger('click')
   await settle()
   expect(calls).toEqual([['forget_leftover', {}]])
   expect(app.find('[data-notice]').exists()).toBe(false)
+})
+
+test('an import is tried too, and no row waits for it afterwards', async () => {
+  for (const [ending, act, text] of [
+    ['kept', () => press('Keep'), 'Saved: the imported config'],
+    ['reverted', () => press('Go back'), null],
+    ['timed_out', () => {}, 'The old settings are back'],
+  ] as const) {
+    const { app, end, rotation } = await open()
+    void useConfigStore().applyImport(3, 'import')
+    await settle()
+    expect(dialog()!.textContent).toContain('Keep the imported settings?')
+    act()
+    await end({ kind: ending })
+    expect(dialog()).toBeNull()
+    expect(rotation().text()).toContain('normal')
+    const notice = app.find('[data-notice]')
+    if (text) expect(notice.text()).toContain(text)
+    else expect(notice.exists()).toBe(false)
+    app.unmount()
+  }
+})
+
+test.each([
+  ['import', 'the imported config'],
+  ['restore', 'the restored backup'],
+] as const)('offers to go back after an unfinished %s', async (kind, name) => {
+  const { app } = await open({ leftover: { kind } })
+  expect(app.get('[data-notice]').text()).toContain(name)
 })

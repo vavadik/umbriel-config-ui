@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use tempfile::TempDir;
-use umbriel_settings_lib::config_tree::{ConfigTree, FileOwner, load_config};
+use umbriel_settings_lib::config_tree::{ConfigTree, FileOwner, Text, load_config, load_config_with};
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
 
 /// A temporary config folder. `config.toml` is the entry point.
@@ -299,4 +299,19 @@ fn empty_tables_are_listed_because_they_have_no_origin() {
     empty.sort();
     assert_eq!(empty, [("effects/preset/a".into(), 2), ("output/DP-1".into(), 3), ("output/DP-1".to_string(), 3)]);
     assert!(tree.origins.iter().all(|origin| origin.path != ["output", "DP-1"]));
+}
+
+#[test]
+fn a_config_can_exist_only_in_memory() {
+    let folder = Folder::new().file("config.toml", "a = 1\n").file("old.toml", "b = 1\n");
+    let main = "include.files = [\"old.toml\", \"new/x.toml\"]\n";
+    let paths = ["config.toml", "old.toml", "new/x.toml"].map(|name| folder.path(name));
+    let texts = [Text::Is(main), Text::Missing, Text::Is("c = 1\n")];
+    let replaced = paths.iter().map(PathBuf::as_path).zip(texts).collect();
+    let config = load_config_with(&paths[0], &|_| None, &replaced).unwrap();
+    let names: Vec<_> = config.tree.origins.iter().map(|origin| origin.path.join(".")).collect();
+    assert_eq!(names, ["c"]);
+    let files: Vec<_> = config.tree.files.iter().map(|file| (file.exists, file.read_only)).collect();
+    assert_eq!(files, [(false, None), (true, None), (true, None)]);
+    assert!(!config.texts.contains_key(&paths[1]));
 }

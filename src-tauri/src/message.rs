@@ -34,6 +34,18 @@ pub enum MessageCode {
     SaveWriteFailed,
     SaveWriteFailedPartly,
     BackupFailed,
+    BackupUnreadable,
+    ExportCannotLeaveOut,
+    ExportFailed,
+    ImportNotAnExport,
+    ImportNewer,
+    ImportUnsafe,
+    ImportTooBig,
+    ImportFileUnused,
+    ImportChanged,
+    ImportOver,
+    ImportHasErrors,
+    OpenFailed,
     SaveFileChanged,
     SaveOldSettings,
     SaveDisabled,
@@ -56,9 +68,6 @@ pub struct AppMessage {
 
 impl AppMessage {
     pub fn new<const N: usize>(code: MessageCode, params: [(&str, &str); N]) -> Self {
-        Self {
-            code,
-            params: params.map(|(key, value)| (key.into(), value.into())).into(),
-        }
+        Self { code, params: params.map(|(key, value)| (key.into(), value.into())).into() }
     }
 }

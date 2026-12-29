@@ -1,22 +1,10 @@
 import { isLoneModifier, isWheel, parseChord, sameChord, writeChord } from '@/lib/chord'
+// Rust compares shortcuts too, and its test reads the same pairs.
+import chords from '../../src-tauri/tests/fixtures/chords.json'
 
-test.each([
-  ['Ctrl+K', 'control+k'],
-  ['Super+A', 'Logo+A'],
-  ['Super+A', 'Win+A'],
-  ['Mod+A', 'Super+A'],
-  ['Mod', 'Super'],
-  ['Shift+Ctrl+A', 'Ctrl+Shift+a'],
-  ['Mod+Super+A', 'Mod+A'],
-  ['submap[resize],Alt+K', 'submap[resize]Alt+K'],
-])('%s and %s are the same', (a, b) => expect(sameChord(a, b, 'Super')).toBe(true))
+test.each(chords.same)('%s and %s are the same', (a, b) => expect(sameChord(a!, b!, 'Super')).toBe(true))
 
-test.each([
-  ['Alt+K', 'submap[resize],Alt+K'],
-  ['Alt+K', 'Alt+J'],
-  ['Alt+K', 'Alt+Shift+K'],
-  ['submap[a],K', 'submap[A],K'],
-])('%s and %s are different', (a, b) => expect(sameChord(a, b, 'Super')).toBe(false))
+test.each(chords.different)('%s and %s are different', (a, b) => expect(sameChord(a!, b!, 'Super')).toBe(false))
 
 test('Mod is the key from the settings', () => {
   expect(sameChord('Mod+A', 'Alt+A', 'Alt')).toBe(true)

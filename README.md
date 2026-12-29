@@ -10,6 +10,8 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 
 ![The Window Rules section, with one rule open](docs/images/window-rules.png)
 
+![Importing a config, with its commands and every changed setting](docs/images/import.png)
+
 ## What works now
 
 - Change a setting and Umbriel uses it at once. Undo takes back any change made since the app started, and Reset returns a setting to its default.
@@ -17,6 +19,7 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 - Add, copy, reorder and delete window rules, layer rules, scratchpads, workspaces, input devices and more. A window rule can start from an open window, and shows how many open windows it matches.
 - Add, rename and delete displays, curves, springs, effects and environment variables. Names that are still in use can't be removed.
 - Keybinds: record keys that are already in use, find a keybind by pressing it, pick actions from a list. Two spellings of the same keys are marked. Keybinds from Noctalia can be turned off.
+- Export your config to one file, and import it on another computer. Restore any backup.
 - Every setting your installed Umbriel knows, in 18 sections. New settings appear by themselves after an Umbriel update.
 - The value Umbriel is using, and the file that sets it.
 - Search by name, description or TOML path, and "Only my changes".
@@ -55,10 +58,27 @@ pnpm tauri build --no-bundle
 
 A setting is saved in the file that already sets it, and the rest of that file stays as it is, comments included. Settings that no file sets yet go into `~/.config/umbriel/umbriel-settings/`, and one line in your `config.toml` includes that folder. The app never changes `noctalia.toml`, because Noctalia overwrites it.
 
-Before the first change in each run, the app copies your config files to `~/.local/state/umbriel-settings/backups/`. It keeps the first copy and the newest 20. To restore one by hand:
+Before the first change in each run, the app copies your config files to `~/.local/state/umbriel-settings/backups/`. It also does this before every import and restore. It keeps the first copy and the newest 20.
+
+"Files & Backups" lists the copies, and "Restore..." brings one back. This also works when your config has an error. To restore one without the app:
 
 1. Open the folder with the date you want. `manifest.json` says where each copy came from.
 2. Copy the files back to those places. Umbriel notices by itself.
+
+## Move your config to another computer
+
+1. Under "Files & Backups", choose "Export..." and save the file.
+2. On the other computer, choose "Import..." there and pick the file.
+3. Choose "Replace my config", or "Add settings to mine" to take only some sections.
+4. Look through the changes, then confirm. Undo takes the whole import back.
+
+Displays and the graphics card differ between computers, so an import leaves yours alone unless you tick them. If a connected display changes, you have 15 seconds to choose "Keep" before everything goes back.
+
+An export has the files your config is made of, and the shaders and similar files it uses from the config folder. `noctalia.toml` is never in it.
+
+**Before you share an export:** it shows your commands, environment variables, window rules and comments. These can contain passwords, names and paths. The export dialog lists the commands and variables, and you can leave out any of them. Comments are exported as they are.
+
+**Before you import from someone else:** keybinds and some settings run commands. The app shows every new command first and runs none of them itself, but Umbriel will once you import them.
 
 ## Smooth scrolling
 
@@ -72,6 +92,7 @@ If you set that variable yourself, it overrides the switch. `0` keeps WebKit's d
 - [Stage 1 plan](docs/superpowers/plans/2026-12-29-stage-1-foundation.md)
 - [Stage 2 plan](docs/superpowers/plans/2026-12-29-stage-2-saving.md)
 - [Stage 3 plan](docs/superpowers/plans/2026-12-29-stage-3-lists-and-keybinds.md)
+- [Stage 4 plan](docs/superpowers/plans/2026-12-29-stage-4-import-and-export.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Credits

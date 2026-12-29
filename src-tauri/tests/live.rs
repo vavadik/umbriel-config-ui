@@ -13,11 +13,13 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use umbriel_settings_lib::actions::{ActionInfo, parse_completions, parse_help};
 use umbriel_settings_lib::display::{TrialEnd, TrialStart};
+use umbriel_settings_lib::export::ExportChoice;
 use umbriel_settings_lib::message::MessageCode;
 use umbriel_settings_lib::request::{EntryRef, ListChange, NameChange, Request};
 use umbriel_settings_lib::save::{Action, Change, is_risky};
 use umbriel_settings_lib::session::Session;
 use umbriel_settings_lib::state::ConfigState;
+use umbriel_settings_lib::transfer::run::{ImportChoice, Source};
 use umbriel_settings_lib::umbriel::UmbrielCli;
 
 const MAIN: &str = "[include]\nfiles = [\"general.toml\"]\n";
@@ -47,7 +49,9 @@ impl Umbriel {
         let folder = home.path().join(".config/umbriel");
         fs::create_dir_all(&folder).unwrap();
         for (name, text) in files {
-            fs::write(folder.join(name), text).unwrap();
+            let path = folder.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
         }
         let runtime = home.path().join("run");
         fs::create_dir(&runtime).unwrap();
@@ -404,4 +408,130 @@ async fn a_rule_with_a_warning_does_not_block_the_others() {
     let first = Request::List(ListChange::Remove { entry: entry(&state, "window_rule", 0) });
     let state = umbriel.session.save(first).await.unwrap().state.unwrap();
     assert!(state.diagnostics[0].message.contains("window_rule[0]"), "{:?}", state.diagnostics);
+}
+
+/// Opens an export or a backup, and applies it.
+async fn take_over(umbriel: &Umbriel, source: Source, choice: ImportChoice) -> TrialStart {
+    let session = &umbriel.session;
+    let offer = session.open_source(source).await.unwrap();
+    let preview = session.preview(offer.id, choice).await.unwrap();
+    assert!(preview.errors.is_empty() && preview.warnings.is_empty(), "{:?} {:?}", preview.errors, preview.warnings);
+    session.apply(preview.id).await.unwrap()
+}
+
+/// The same for something that is no risk for a display.
+async fn take_over_now(umbriel: &Umbriel, source: Source, choice: ImportChoice) -> ConfigState {
+    let TrialStart::Saved(result) = take_over(umbriel, source, choice).await else { panic!("a trial has started") };
+    assert!(result.applied);
+    let state = result.state.unwrap();
+    assert_eq!(state.diagnostics, []);
+    state
+}
+
+/// Exports the config of a new Umbriel that has these files.
+async fn exported(files: &[(&str, &str)]) -> (Umbriel, Source) {
+    let umbriel = Umbriel::start_with(files).await;
+    umbriel.session.export_offer().await.unwrap();
+    let target = umbriel.home.path().join("export.tar.gz");
+    umbriel.session.export(ExportChoice::default(), target.clone()).await.unwrap();
+    (umbriel, Source::File { path: target.display().to_string() })
+}
+
+const SHADER: &str = include_str!("fixtures/tint.frag");
+const RICH: &str = r##"
+[layout]
+gap = 13
+
+[keybinds]
+"Mod+B" = "spawn foot"
+"Mod+N" = "window-close"
+
+[effects.preset.tint]
+kind = "window"
+shader = "shaders/tint.frag"
+
+[[window_rule]]
+match.app_id = "foot"
+opacity = 0.5
+
+[output."HEADLESS-1"]
+transform = "90"
+"##;
+
+fn without_displays(mut values: Value) -> Value {
+    for key in ["output", "drm"] {
+        values.as_object_mut().unwrap().remove(key);
+    }
+    values
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn an_export_works_on_another_computer() {
+    let files = [("config.toml", MAIN), ("general.toml", RICH), ("shaders/tint.frag", SHADER)];
+    let ((one, source), other) = tokio::join!(exported(&files), Umbriel::start_with(&[]));
+    assert!(!other.path("config.toml").exists());
+    take_over_now(&other, source, ImportChoice::Replace { displays: false }).await;
+    assert_eq!(other.read("shaders/tint.frag"), SHADER);
+    let (one, other) = (one.cli.dump().await.unwrap().base, other.cli.dump().await.unwrap().base);
+    assert_eq!(one["layout"]["gap"], 13);
+    assert_eq!(without_displays(one), without_displays(other));
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn replace_and_undo_are_used_by_umbriel() {
+    let files = [("config.toml", "[layout]\ngap = 13\n[keybinds]\n\"Mod+B\" = \"spawn foot\"\n")];
+    let ((_one, source), other) = tokio::join!(exported(&files), Umbriel::start(GENERAL));
+    let before = other.cli.dump().await.unwrap().base;
+    take_over_now(&other, source, ImportChoice::Replace { displays: false }).await;
+    assert_eq!(other.used("/layout/gap").await, 13);
+    assert_eq!(other.used("/keybinds/Mod+B").await, "spawn foot");
+    assert!(other.session.undo().await.unwrap().applied);
+    assert_eq!(other.cli.dump().await.unwrap().base, before);
+    assert_eq!((other.read("config.toml"), other.read("general.toml")), (MAIN.into(), GENERAL.into()));
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn added_settings_are_used_by_umbriel() {
+    let files = [("config.toml", MAIN), ("general.toml", RICH), ("shaders/tint.frag", SHADER)];
+    let mine = "[layout]\ngap = 7\n[keybinds]\n\"Super+B\" = \"window-close\"\n";
+    let ((_one, source), other) = tokio::join!(exported(&files), Umbriel::start(mine));
+    let sections = ["layout", "keybinds", "effects", "window_rule"].map(String::from).into();
+    take_over_now(&other, source, ImportChoice::Add { sections }).await;
+    assert_eq!(other.used("/layout/gap").await, 13);
+    assert_eq!(other.used("/keybinds").await, json!({"Super+B": "spawn foot", "Mod+N": "window-close"}));
+    assert_eq!(other.used("/window_rule/0/match/app_id").await, "foot");
+    assert_eq!(other.used("/effects/preset/tint/kind").await, "window");
+    assert_eq!(other.rotation().await, "normal");
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn an_import_that_rotates_the_display_goes_back() {
+    let files = [("config.toml", "[output.\"HEADLESS-1\"]\ntransform = \"90\"\n")];
+    let ((_one, source), other) = tokio::join!(exported(&files), Umbriel::start(GENERAL));
+    let mut events = other.session.trial_events();
+    let start = take_over(&other, source, ImportChoice::Replace { displays: true }).await;
+    assert!(matches!(start, TrialStart::Trial(_)));
+    assert_eq!(other.rotation().await, "90");
+    assert!(matches!(events.recv().await.unwrap().end, TrialEnd::TimedOut));
+    assert_eq!(other.rotation().await, "normal");
+    assert_eq!((other.read("config.toml"), other.read("general.toml")), (MAIN.into(), GENERAL.into()));
+    assert_eq!(other.cli.dump().await.unwrap().runtime_overrides, json!({}));
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_broken_config_can_be_restored() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    umbriel.session.save(set("layout/gap", json!(21))).await.unwrap();
+    fs::write(umbriel.path("config.toml"), "[broken").unwrap();
+    assert!(!umbriel.session.load().await.unwrap().can_save);
+    let id = umbriel.session.backups().await[0].id.clone();
+    let state = take_over_now(&umbriel, Source::Backup { id }, ImportChoice::Replace { displays: true }).await;
+    assert!(state.can_save);
+    assert_eq!((umbriel.read("config.toml"), umbriel.read("general.toml")), (MAIN.into(), GENERAL.into()));
+    assert_eq!(umbriel.used("/layout/gap").await, 7);
 }

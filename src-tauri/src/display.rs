@@ -2,7 +2,7 @@
 //!
 //! A new value is only set for the running Umbriel, so the files change when it is kept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,16 +15,17 @@ use tokio::time::sleep;
 use toml_edit::Value;
 use ts_rs::TS;
 
-use crate::config_tree::unreadable;
+use crate::config_tree::{LoadedConfig, unreadable};
 use crate::editor::{self, Edit};
 use crate::message::{AppMessage, MessageCode};
 use crate::request::NameChange;
 use crate::save::{
-    Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, write,
-    write_private,
+    Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, reversed,
+    write, write_private,
 };
 use crate::session::{Inner, SaveResult, Session};
 use crate::state::{ConfigState, Loaded, same_value, value_at};
+use crate::transfer::values_of;
 use crate::umbriel::Output;
 
 const NOTE: &str = "trial.json";
@@ -35,8 +36,18 @@ const PAUSE: Duration = Duration::from_millis(200);
 #[ts(export)]
 pub struct Trial {
     pub id: u32,
-    pub path: Vec<String>,
+    pub subject: TrialSubject,
     pub seconds: u32,
+}
+
+/// What is being tried.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case", tag = "kind", content = "path")]
+#[ts(export)]
+pub enum TrialSubject {
+    Setting(Vec<String>),
+    Import,
+    Restore,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -75,6 +86,8 @@ enum Kind {
     Value { change: Change, note: TriedValue },
     /// The line is already gone from the files.
     Reset(ResetLine),
+    /// The files are already written.
+    Files(TriedFiles),
 }
 
 /// What is needed to go back, kept in a file in case the app is killed.
@@ -83,6 +96,104 @@ enum Kind {
 enum Note {
     Value(TriedValue),
     Reset(ResetLine),
+    Files(TriedFiles),
+}
+
+/// An import or a restore.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct TriedFiles {
+    pub is_restore: bool,
+    /// What was written, in that order.
+    pub files: Vec<FileChange>,
+    /// Rotations and resolutions that no file set before, as TOML.
+    pub live: Vec<(Vec<String>, String)>,
+    /// What Umbriel used before, for every display setting that differs.
+    pub risky: Vec<(Vec<String>, Json)>,
+}
+
+impl TriedFiles {
+    fn subject(&self) -> TrialSubject {
+        if self.is_restore { TrialSubject::Restore } else { TrialSubject::Import }
+    }
+
+    /// The changes that take the files back. Fails when somebody edited one of them since.
+    fn missing(&self) -> Result<Vec<FileChange>, AppMessage> {
+        let mut changes = Vec::new();
+        for change in reversed(self.files.clone()) {
+            let now = fs::read_to_string(&change.path).ok();
+            if now == change.before {
+                changes.push(change);
+            } else if now != change.after {
+                let file = change.path.display().to_string();
+                return Err(AppMessage::new(MessageCode::UndoFileChanged, [("file", &file)]));
+            }
+        }
+        Ok(changes)
+    }
+}
+
+/// How another config changes a connected display.
+pub(crate) struct DisplayChange {
+    output: Output,
+    /// The path of its section, before and after.
+    old: Vec<String>,
+    new: Vec<String>,
+    before: BTreeMap<String, Json>,
+    after: BTreeMap<String, Json>,
+}
+
+impl DisplayChange {
+    /// What to set because no file does: what the display uses now, for going back.
+    fn live(&self) -> impl Iterator<Item = (Vec<String>, String)> {
+        only_in(&self.after, &self.before).filter_map(|key| {
+            let path = [self.old.as_slice(), &[key.clone()]].concat();
+            let live = live_value(&self.output, &path)?;
+            Some((path, live))
+        })
+    }
+
+    /// The same for the new files: the display's own rotation and resolution.
+    fn defaults(&self) -> impl Iterator<Item = (Vec<String>, String)> {
+        only_in(&self.before, &self.after).filter_map(|key| {
+            let path = [self.new.as_slice(), &[key.clone()]].concat();
+            let default = default_of(&self.output, &path)?;
+            Some((path, default))
+        })
+    }
+
+    /// Under both names, so it shows when Umbriel has left the new section.
+    fn paths(&self) -> impl Iterator<Item = Vec<String>> {
+        let keys: BTreeSet<&String> = self.before.keys().chain(self.after.keys()).collect();
+        let differ = keys.into_iter().filter(|key| match (self.before.get(*key), self.after.get(*key)) {
+            (Some(a), Some(b)) => !same_value(a, b) || self.old != self.new,
+            _ => true,
+        });
+        differ.flat_map(|key| {
+            let sections = BTreeSet::from([&self.old, &self.new]);
+            sections.into_iter().map(|section| [section.as_slice(), &[key.clone()]].concat())
+        })
+    }
+}
+
+fn only_in<'a>(
+    these: &'a BTreeMap<String, Json>,
+    others: &'a BTreeMap<String, Json>,
+) -> impl Iterator<Item = &'a String> {
+    these.keys().filter(|key| !others.contains_key(*key))
+}
+
+/// What the note needs about the displays, and what to set once the new files are used.
+pub(crate) fn tried_files(
+    changes: &[DisplayChange],
+    files: Vec<FileChange>,
+    values: &Json,
+    is_restore: bool,
+) -> (TriedFiles, Vec<(Vec<String>, String)>) {
+    let risky: BTreeSet<_> = changes.iter().flat_map(DisplayChange::paths).collect();
+    let risky = risky.into_iter().map(|path| (path.clone(), value_at(values, &path).clone())).collect();
+    let live = changes.iter().flat_map(DisplayChange::live).collect();
+    let defaults = changes.iter().flat_map(DisplayChange::defaults).collect();
+    (TriedFiles { is_restore, files, live, risky }, defaults)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,6 +281,16 @@ impl Session {
             Kind::Value { change: change.clone(), note }
         };
 
+        Ok(TrialStart::Trial(self.begin(inner, kind, TrialSubject::Setting(change.path))))
+    }
+
+    /// Starts the countdown for files that are written, with their note.
+    pub(crate) fn begin_files(self: &Arc<Self>, inner: &mut Inner, tried: TriedFiles) -> TrialStart {
+        let subject = tried.subject();
+        TrialStart::Trial(self.begin(inner, Kind::Files(tried), subject))
+    }
+
+    fn begin(self: &Arc<Self>, inner: &mut Inner, kind: Kind, subject: TrialSubject) -> Trial {
         inner.trials += 1;
         let id = inner.trials;
         inner.trial = Some(RunningTrial { id, kind });
@@ -182,7 +303,7 @@ impl Session {
                 session.announce(id, end);
             }
         });
-        Ok(TrialStart::Trial(Trial { id, path: change.path, seconds: self.trial_length.as_secs() as u32 }))
+        Trial { id, subject, seconds: self.trial_length.as_secs() as u32 }
     }
 
     pub async fn keep_trial(&self, id: u32) -> Result<SaveResult, AppMessage> {
@@ -203,7 +324,8 @@ impl Session {
             }
         };
         if inner.undo.len() > steps {
-            inner.undo.last_mut().expect("just added").live = note.live.clone();
+            let live = note.live.clone().map(|live| (note.path.clone(), live));
+            inner.undo.last_mut().expect("just added").live = live.into_iter().collect();
         }
         // If this fails, the temporary value is the same as the saved one, so nothing looks wrong.
         let _ = self.persist(|| self.cli.clear_override(&change.path)).await;
@@ -232,8 +354,8 @@ impl Session {
         }
     }
 
-    /// The setting that a killed app was trying, if it still has the tried value.
-    pub async fn leftover_trial(&self) -> Option<Vec<String>> {
+    /// What a killed app was trying, if it is still in use.
+    pub async fn leftover_trial(&self) -> Option<TrialSubject> {
         let inner = self.inner.lock().await;
         if inner.trial.is_some() {
             return None;
@@ -244,12 +366,20 @@ impl Session {
                 self.remove_note();
                 return None;
             }
-            Note::Reset(line) => return Some(line.path),
+            Note::Reset(line) => return Some(TrialSubject::Setting(line.path)),
+            Note::Files(tried) => match tried.missing() {
+                Ok(missing) if !missing.is_empty() || !tried.live.is_empty() => return Some(tried.subject()),
+                // Somebody who edits the files can see the display.
+                _ => {
+                    self.remove_note();
+                    return None;
+                }
+            },
         };
         let used = self.cli.dump().await.ok()?.runtime_overrides;
         let tried = parse_value(&note.tried).ok().map(|value| crate::config_tree::value_json(&value));
         if tried.is_some_and(|tried| same_value(&tried, value_at(&used, &note.path))) {
-            return Some(note.path);
+            return Some(TrialSubject::Setting(note.path));
         }
         self.remove_note();
         None
@@ -266,6 +396,12 @@ impl Session {
                     self.back_up(&mut inner.backup, config)?;
                 }
                 self.bring_back(inner, &line).await?;
+            }
+            Some(Note::Files(tried)) => {
+                if let Some(config) = inner.loaded.as_ref().and_then(|loaded| loaded.config.as_ref()) {
+                    self.back_up(&mut inner.backup, config)?;
+                }
+                self.bring_files_back(inner, &tried).await?;
             }
             None => {}
         }
@@ -310,7 +446,38 @@ impl Session {
         match trial.kind {
             Kind::Value { note, .. } => self.restore(inner, &note).await,
             Kind::Reset(line) => self.take_back_reset(inner, &line).await,
+            Kind::Files(tried) => self.take_back_files(inner, &tried).await,
         }
+    }
+
+    pub(crate) async fn take_back_files(&self, inner: &mut Inner, tried: &TriedFiles) -> Result<(), AppMessage> {
+        self.bring_files_back(inner, tried).await?;
+        // Nothing else is saved during a trial, so the last step is the import.
+        inner.undo.pop();
+        Ok(())
+    }
+
+    async fn bring_files_back(&self, inner: &mut Inner, tried: &TriedFiles) -> Result<(), AppMessage> {
+        if let Err(error) = tried.missing().and_then(|files| write(&files, inner.backup.as_deref())) {
+            // The displays matter most, so they get the old values for now. The note stays.
+            for (path, old) in &tried.risky {
+                let live = || tried.live.iter().find(|(other, _)| other == path).map(|(_, live)| live.clone());
+                if let Some(old) = from_json(old).map(|old| text_of(&old)).or_else(live) {
+                    let _ = self.persist(|| self.cli.set_override(path, &old)).await;
+                }
+            }
+            return Err(error);
+        }
+        let is_back = |values: &Json| tried.risky.iter().all(|(path, old)| same_value(old, value_at(values, path)));
+        self.confirm_large(is_back).await;
+        // So the watcher doesn't take this for someone else's edit.
+        let _ = self.read_back(inner).await;
+        for (path, live) in &tried.live {
+            let settled = self.settle(inner, path, Some(live.clone())).await;
+            settled.map_err(|_| AppMessage::new(MessageCode::TrialNotReverted, [("path", &path.join("."))]))?;
+        }
+        self.remove_note();
+        Ok(())
     }
 
     async fn take_back_reset(&self, inner: &mut Inner, line: &ResetLine) -> Result<(), AppMessage> {
@@ -391,15 +558,21 @@ impl Session {
         serde_json::from_str(&fs::read_to_string(self.note_path()).ok()?).ok()
     }
 
-    fn write_note(&self, note: &Note) -> Result<(), AppMessage> {
-        let text = serde_json::to_string(note).expect("a note is plain text");
-        fs::create_dir_all(&self.state_folder).and_then(|()| write_private(&self.note_path(), &text)).map_err(|error| {
-            let file = self.note_path().display().to_string();
-            AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &error.to_string())])
-        })
+    pub(crate) fn note_files(&self, tried: &TriedFiles) -> Result<(), AppMessage> {
+        self.write_note(&Note::Files(tried.clone()))
     }
 
-    fn remove_note(&self) {
+    fn write_note(&self, note: &Note) -> Result<(), AppMessage> {
+        let text = serde_json::to_string(note).expect("a note is plain text");
+        fs::create_dir_all(&self.state_folder).and_then(|()| write_private(&self.note_path(), text.as_bytes())).map_err(
+            |error| {
+                let file = self.note_path().display().to_string();
+                AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &error.to_string())])
+            },
+        )
+    }
+
+    pub(crate) fn remove_note(&self) {
         let _ = fs::remove_file(self.note_path());
     }
 }
@@ -466,15 +639,83 @@ impl Session {
     }
 }
 
+type Sections = BTreeMap<String, BTreeMap<String, Json>>;
+
+impl Session {
+    /// The connected displays for which another config changes something risky.
+    pub(crate) async fn display_changes(
+        &self,
+        now: &Loaded,
+        after: &LoadedConfig,
+    ) -> Result<Vec<DisplayChange>, AppMessage> {
+        let before = match &now.config {
+            Some(config) => risky_sections(values_of(config)),
+            // All that is known is what Umbriel still uses.
+            None => risky_sections(flat_sections(&now.state.values["output"])),
+        };
+        let after = risky_sections(values_of(after));
+        if before == after {
+            return Ok(Vec::new());
+        }
+        let outputs = self.cli.outputs().await?;
+        let changes = |output: &&Output| match (used_by(output, &before), used_by(output, &after)) {
+            (None, None) => false,
+            (Some(a), Some(b)) => {
+                a.len() != b.len() || !a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same_value(a, b)))
+            }
+            _ => true,
+        };
+        let section = |output: &Output, sections: &Sections| {
+            let name = output.config_name.as_ref().unwrap_or(&output.name);
+            vec!["output".into(), section_of(output, sections).map_or(name, |(name, _)| name).clone()]
+        };
+        let change = |output: &Output| DisplayChange {
+            output: output.clone(),
+            old: section(output, &before),
+            new: section(output, &after),
+            before: used_by(output, &before).cloned().unwrap_or_default(),
+            after: used_by(output, &after).cloned().unwrap_or_default(),
+        };
+        let found: Vec<_> = outputs.iter().filter(changes).map(change).collect();
+        if found.is_empty() {
+            return Ok(found);
+        }
+        let stays_on =
+            |output: &Output| used_by(output, &after).is_none_or(|set| set.get("enabled") != Some(&false.into()));
+        if outputs.iter().any(stays_on) { Ok(found) } else { Err(AppMessage::new(MessageCode::LastDisplay, [])) }
+    }
+}
+
+fn risky_sections(values: BTreeMap<Vec<String>, Json>) -> Sections {
+    let mut sections = Sections::new();
+    // Umbriel takes a section even when there is nothing risky in it.
+    for (path, value) in values.into_iter().filter(|(path, _)| path.len() > 2 && path[0] == "output") {
+        let section = sections.entry(path[1].clone()).or_default();
+        if is_risky(&path) && !value.is_null() {
+            section.insert(path[2..].join("."), value);
+        }
+    }
+    sections
+}
+
+fn flat_sections(outputs: &Json) -> BTreeMap<Vec<String>, Json> {
+    let sections = outputs.as_object().into_iter().flatten();
+    let fields = sections.flat_map(|(name, section)| {
+        let fields = section.as_object().into_iter().flatten();
+        fields.map(|(key, value)| (vec!["output".into(), name.clone(), key.clone()], value.clone()))
+    });
+    fields.collect()
+}
+
 /// The settings a display gets. Umbriel takes only one section, and the one with what the display
 /// is wins over the one with its port.
-fn used_by<'a>(
-    output: &Output,
-    sections: &'a BTreeMap<String, BTreeMap<String, Json>>,
-) -> Option<&'a BTreeMap<String, Json>> {
+fn used_by<'a>(output: &Output, sections: &'a Sections) -> Option<&'a BTreeMap<String, Json>> {
+    section_of(output, sections).map(|(_, settings)| settings).filter(|settings| !settings.is_empty())
+}
+
+fn section_of<'a>(output: &Output, sections: &'a Sections) -> Option<(&'a String, &'a BTreeMap<String, Json>)> {
     let named = |name: &String| sections.iter().find(|(section, _)| section.eq_ignore_ascii_case(name));
-    let found = output.config_name.as_ref().and_then(named).or_else(|| named(&output.name));
-    found.map(|(_, settings)| settings).filter(|settings| !settings.is_empty())
+    output.config_name.as_ref().and_then(named).or_else(|| named(&output.name))
 }
 
 fn find_output<'a>(outputs: &'a [Output], path: &[String]) -> Option<&'a Output> {

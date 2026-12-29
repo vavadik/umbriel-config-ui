@@ -1,0 +1,20 @@
+{
+  "same": [
+    ["Ctrl+K", "control+k"],
+    ["Super+A", "Logo+A"],
+    ["Super+A", "Win+A"],
+    ["Mod+A", "Super+A"],
+    ["Mod", "Super"],
+    ["Shift+Ctrl+A", "Ctrl+Shift+a"],
+    ["Mod+Super+A", "Mod+A"],
+    ["Mod+MouseBack", "super+mouseback"],
+    ["submap[resize],Alt+K", "submap[resize]Alt+K"]
+  ],
+  "different": [
+    ["Alt+K", "submap[resize],Alt+K"],
+    ["Alt+K", "Alt+J"],
+    ["Alt+K", "Alt+Shift+K"],
+    ["submap[a],K", "submap[A],K"],
+    ["Foo+K", "foo+k"]
+  ]
+}

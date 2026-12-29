@@ -14,8 +14,8 @@ mod pieces;
 mod values;
 
 pub use entries::{EntryAt, edit_entry, entry_text, insert_entry, new_entry, remove_entry};
-pub use names::{add_table, remove_named, rename};
-pub use values::{add_include, rename_includes};
+pub use names::{add_table, discard, remove_named, rename};
+pub use values::{add_include, remove_include, rename_includes};
 use values::{inline_parent, remove, set};
 
 #[derive(Debug, Clone)]
@@ -62,6 +62,11 @@ pub fn value_in(text: &str, path: &[String]) -> Option<Value> {
         Found::Value(value) => Some(value.clone().decorated("", "")),
         _ => None,
     }
+}
+
+/// Everything the text says. None when it isn't TOML.
+pub fn json_of(text: &str) -> Option<Json> {
+    parse(text).ok().map(|document| table_json(document.as_table()))
 }
 
 fn parse(text: &str) -> Result<Document<&str>, EditError> {

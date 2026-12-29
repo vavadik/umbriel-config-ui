@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::CString;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::ops::Range;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
@@ -109,6 +109,14 @@ impl LoadedConfig {
     }
 }
 
+/// What a file says, instead of what is on the disk.
+#[derive(Debug, Clone, Copy)]
+pub enum Text<'a> {
+    Is(&'a str),
+    /// As if there were no such file.
+    Missing,
+}
+
 pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<LoadedConfig, AppMessage> {
     load_config_with(root, env, &BTreeMap::new())
 }
@@ -117,11 +125,25 @@ pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<
 pub fn load_config_with(
     root: &Path,
     env: &dyn Fn(&str) -> Option<String>,
-    replaced: &BTreeMap<&Path, &str>,
+    replaced: &BTreeMap<&Path, Text>,
+) -> Result<LoadedConfig, AppMessage> {
+    let read = |path: &Path| match replaced.get(path) {
+        Some(Text::Is(text)) => Ok(text.to_string()),
+        Some(Text::Missing) => Err(ErrorKind::NotFound.into()),
+        None => fs::read_to_string(path),
+    };
+    load_config_from(root, env, &read)
+}
+
+/// Every file comes from `read`. A file that is "not found" counts as missing.
+pub fn load_config_from(
+    root: &Path,
+    env: &dyn Fn(&str) -> Option<String>,
+    read: &dyn Fn(&Path) -> io::Result<String>,
 ) -> Result<LoadedConfig, AppMessage> {
     let mut loader = Loader {
         env,
-        replaced,
+        read,
         config_folder: root.parent().unwrap_or(Path::new("")).to_path_buf(),
         visited: HashSet::new(),
         files: Vec::new(),
@@ -158,7 +180,7 @@ struct Place {
 
 struct Loader<'a> {
     env: &'a dyn Fn(&str) -> Option<String>,
-    replaced: &'a BTreeMap<&'a Path, &'a str>,
+    read: &'a dyn Fn(&Path) -> io::Result<String>,
     config_folder: PathBuf,
     visited: HashSet<PathBuf>,
     files: Vec<ConfigFile>,
@@ -173,8 +195,7 @@ impl Loader<'_> {
         if self.visited.contains(&identity) {
             return Ok(Table::new());
         }
-        let replaced = self.replaced.get(path).map(|text| text.to_string());
-        let text = match replaced.map_or_else(|| fs::read_to_string(path), Ok) {
+        let text = match (self.read)(path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.record(path, optional, false);
@@ -212,48 +233,10 @@ impl Loader<'_> {
         let folder = path.parent().unwrap_or(Path::new(""));
         let required = files(include).into_iter().map(|file| (file, false));
         let optional = optional.map(files).unwrap_or_default().into_iter().map(|file| (file, true));
-        required.chain(optional).map(|(file, optional)| (file.clone(), self.resolve(&file, folder), optional)).collect()
-    }
-
-    fn resolve(&self, raw: &str, folder: &Path) -> PathBuf {
-        let expanded = self.expand(raw);
-        let home = (self.env)("HOME").filter(|home| !home.is_empty());
-        let path = match (expanded.strip_prefix('~'), home) {
-            (Some(""), Some(home)) => PathBuf::from(home),
-            (Some(rest), Some(home)) if rest.starts_with('/') => Path::new(&home).join(&rest[1..]),
-            _ => PathBuf::from(&expanded),
-        };
-        normalize(&folder.join(path))
-    }
-
-    /// Replaces `$NAME` and `${NAME}`. Unset variables become empty, as in Umbriel.
-    fn expand(&self, raw: &str) -> String {
-        let mut result = String::new();
-        let mut rest = raw;
-        while let Some(start) = rest.find('$') {
-            result.push_str(&rest[..start]);
-            let after = &rest[start + 1..];
-            let (name, tail) = if let Some(braced) = after.strip_prefix('{') {
-                match braced.split_once('}') {
-                    Some(parts) => parts,
-                    None => ("", after),
-                }
-            } else {
-                let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
-                let end = after.find(|c| !is_name(c)).unwrap_or(after.len());
-                match after.chars().next() {
-                    Some(first) if first.is_ascii_digit() => ("", after),
-                    _ => after.split_at(end),
-                }
-            };
-            if tail.len() == after.len() {
-                result.push('$');
-            } else {
-                result.push_str(&(self.env)(name).unwrap_or_default());
-            }
-            rest = tail;
-        }
-        result + rest
+        required
+            .chain(optional)
+            .map(|(file, optional)| (file.clone(), resolve(&file, folder, self.env), optional))
+            .collect()
     }
 
     fn record(&mut self, path: &Path, optional: bool, exists: bool) {
@@ -266,16 +249,59 @@ impl Loader<'_> {
         };
         let read_only = match owner {
             FileOwner::Noctalia => Some(ReadOnlyReason::Noctalia),
-            _ if exists && !can_replace(path) => Some(ReadOnlyReason::Permission),
+            // It may exist only in memory.
+            _ if exists && path.exists() && !can_replace(path) => Some(ReadOnlyReason::Permission),
             _ => None,
         };
         self.files.push(ConfigFile { path: path.display().to_string(), owner, optional, exists, read_only });
     }
 }
 
+/// The path that a file in `folder` means, with `~` and variables as in Umbriel.
+pub(crate) fn resolve(raw: &str, folder: &Path, env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    let expanded = expand(raw, env);
+    let home = env("HOME").filter(|home| !home.is_empty());
+    let path = match (expanded.strip_prefix('~'), home) {
+        (Some(""), Some(home)) => PathBuf::from(home),
+        (Some(rest), Some(home)) if rest.starts_with('/') => Path::new(&home).join(&rest[1..]),
+        _ => PathBuf::from(&expanded),
+    };
+    normalize(&folder.join(path))
+}
+
+/// Replaces `$NAME` and `${NAME}`. Unset variables become empty, as in Umbriel.
+fn expand(raw: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut result = String::new();
+    let mut rest = raw;
+    while let Some(start) = rest.find('$') {
+        result.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let (name, tail) = if let Some(braced) = after.strip_prefix('{') {
+            match braced.split_once('}') {
+                Some(parts) => parts,
+                None => ("", after),
+            }
+        } else {
+            let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let end = after.find(|c| !is_name(c)).unwrap_or(after.len());
+            match after.chars().next() {
+                Some(first) if first.is_ascii_digit() => ("", after),
+                _ => after.split_at(end),
+            }
+        };
+        if tail.len() == after.len() {
+            result.push('$');
+        } else {
+            result.push_str(&env(name).unwrap_or_default());
+        }
+        rest = tail;
+    }
+    result + rest
+}
+
 /// Replacing a file needs write access to its folder too. This only asks, because opening the
 /// file for writing would make Umbriel reload.
-fn can_replace(path: &Path) -> bool {
+pub(crate) fn can_replace(path: &Path) -> bool {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let writable = |path: &Path| {
         CString::new(path.as_os_str().as_bytes())

@@ -106,6 +106,22 @@ pub fn remove_named(text: &str, path: &[String]) -> Result<String, EditError> {
     Ok(result)
 }
 
+/// Like `remove_named`, but comments inside the value go with it.
+pub fn discard(text: &str, path: &[String]) -> Result<String, EditError> {
+    let result = remove_named(text, path);
+    if result != Err(EditError::LosesComment) {
+        return result;
+    }
+    let document = parse(text)?;
+    let (Found::Value(value), None) = (find(&document, path), inline_parent(&document, path)) else { return result };
+    let span = value.span().ok_or(EditError::Unexpected)?;
+    let result = splice(text, line_start(text, span.start)..line_end(text, span.end), "");
+    let mut expected = table_json(document.as_table());
+    put(&mut expected, path, None);
+    same(expected, &result)?;
+    Ok(result)
+}
+
 fn same(mut expected: Json, result: &str) -> Result<(), EditError> {
     let mut actual = table_json(parse(result).map_err(|_| EditError::Unexpected)?.as_table());
     prune(&mut expected);

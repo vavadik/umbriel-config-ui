@@ -1,7 +1,15 @@
 import type { AppMessage } from '@/bindings/AppMessage'
+import type { BackupInfo } from '@/bindings/BackupInfo'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { Display } from '@/bindings/Display'
+import type { ExportChoice } from '@/bindings/ExportChoice'
+import type { ExportOffer } from '@/bindings/ExportOffer'
+import type { ImportChoice } from '@/bindings/ImportChoice'
+import type { ImportOffer } from '@/bindings/ImportOffer'
+import type { Preview } from '@/bindings/Preview'
+import type { Source } from '@/bindings/Source'
+import type { StillThere } from '@/bindings/StillThere'
 import type { ActionInfo } from '@/bindings/ActionInfo'
 import type { OpenWindow } from '@/bindings/OpenWindow'
 import type { Request } from '@/bindings/Request'
@@ -9,6 +17,7 @@ import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import type { Theme } from '@/bindings/Theme'
 import type { TrialEnded } from '@/bindings/TrialEnded'
+import type { TrialSubject } from '@/bindings/TrialSubject'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -29,8 +38,8 @@ export const ipc = {
   revertTrial: (id: number) => invoke<ConfigState>('revert_trial', { id }),
   onTrialEnded: (callback: (ended: TrialEnded) => void) =>
     listen<TrialEnded>('trial-ended', (event) => callback(event.payload)),
-  /** The display setting that a killed app was still trying. */
-  leftoverTrial: () => invoke<string[] | null>('leftover_trial'),
+  /** What a killed app was still trying. */
+  leftoverTrial: () => invoke<TrialSubject | null>('leftover_trial'),
   clearLeftover: () => invoke<ConfigState>('clear_leftover'),
   /** Leaves the setting as it is, and doesn't ask again. */
   forgetLeftover: () => invoke<void>('forget_leftover'),
@@ -50,6 +59,20 @@ export const ipc = {
   listWindows: () => invoke<OpenWindow[]>('list_windows'),
   /** Null when the user cancels. */
   chooseFile: (title: string, current: string | null) => invoke<string | null>('choose_file', { title, current }),
+  /** Null when the user cancels. The dialog asks before it replaces a file. */
+  chooseExportTarget: (title: string, name: string) =>
+    invoke<string | null>('choose_export_target', { title, name }),
+  /** Only opens files of the config. Rejects with an `AppMessage`. */
+  openFile: (path: string) => invoke<void>('open_file', { path }),
+  exportOffer: () => invoke<ExportOffer>('export_offer'),
+  /** Writes what the last offer showed. */
+  exportConfig: (choice: ExportChoice, target: string) =>
+    invoke<StillThere[]>('export_config', { choice, target }),
+  listBackups: () => invoke<BackupInfo[]>('list_backups'),
+  openSource: (source: Source) => invoke<ImportOffer>('open_source', { source }),
+  /** Changes nothing. */
+  previewImport: (offer: number, choice: ImportChoice) => invoke<Preview>('preview_import', { offer, choice }),
+  applyImport: (preview: number) => invoke<TrialStart>('apply_import', { preview }),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>
     listen<Theme>('theme-changed', (event) => callback(event.payload)),

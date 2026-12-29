@@ -209,7 +209,7 @@ Custom screens:
 - **Window Rules:** one-line summaries that open into "When a window matches" and "Do this"; add from an open window; count of matching windows.
 - **Keybinds:** grouped by the kind of action; record a shortcut; find by pressing keys; warn about duplicates, treating `Ctrl` and `Control` (and `Super`, `Logo`, `Win`) as the same.
 - **Displays:** a visual page built as a separate late feature; see Displays page. Until then, displays use the standard controls.
-- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first. Import and export are here too; see Import and export.
+- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first, includes the displays unless the user says otherwise, and works like Replace below, also when the config has errors. Import and export are here too; see Import and export.
 
 ### Displays page
 
@@ -291,24 +291,26 @@ restart = true
 
 ### Import and export
 
-For moving a setup to another computer, sharing it, or keeping a copy. Part of Files & Backups (stage 4), because importing works like restoring a backup. The details are **my call** until that stage is planned.
+For moving a setup to another computer, sharing it, or keeping a copy. Part of Files & Backups (stage 4), because importing works like restoring a backup. The details below were decided in the plan for that stage.
 
 **Export** saves one `.tar.gz` archive with the user's config files, comments included, and a manifest with their places relative to the config folder and the Umbriel version. Before saving, the app lists what goes in:
 
 - `noctalia.toml` is left out, because Noctalia creates it.
-- Files included from outside the config folder are listed, and left out unless the user adds them.
-- Environment variables can hold secrets and commands can hold private paths, so the app points them out and offers to leave them out.
+- Files included from outside the config folder are listed, and left out unless the user adds them. They are then stored in `imported/`, and the include lines are changed to match.
+- Files that settings name, such as shaders, go in when they are in the config folder and are text of up to 1 MiB. The others are only listed.
+- Environment variables can hold secrets and commands can hold private paths, so the app points them out and offers to leave them out. Comments are exported as they are. If a value that was left out is still written elsewhere, the app says where.
 
 **Import** first shows what would change, then asks. The user chooses between:
 
-- **Replace:** the imported files take the place of the current ones.
-- **Add settings:** only the chosen sections are applied, each saved where it is set now, like any other change.
+- **Replace:** the imported files take the place of the current ones. Of the current files, only those in the app's own folder are removed; the others stay on disk and are listed. This also works without a config, on a new computer.
+- **Add settings:** only the chosen sections are applied, each saved where it is set now, like any other change. The imported value wins. List entries are added after the user's own, except exact copies. What can't be changed is skipped and listed.
 
 Rules for both:
 
 - The current files are backed up first, and one Undo takes the whole import back.
-- The result is validated as a staged copy. Errors block the import. Settings this Umbriel version doesn't know are listed, not dropped silently.
-- Display settings are left out by default, because monitors differ. If chosen, the risky ones go through the countdown.
+- The result is validated as a staged copy. Errors block the import, warnings don't. Settings this Umbriel version doesn't know are listed, not dropped silently.
+- Display and graphics card settings (`output`, `drm`) are left out by default, because computers differ, and the current ones are kept. A wrong graphics card address could leave the screen black at the next start. If the import would change a connected display, the countdown covers all of it, and without Keep every file goes back.
+- Include lines that lead nowhere are removed, because Umbriel then refuses any config with `[drm]`. Noctalia's include line is kept if there is one now. `noctalia.toml` is never written.
 - Commands from the file, such as keybinds and startup programs, are shown before they are applied, because a shared config can run anything.
 - An archive never writes outside the config folder: absolute paths, `..` and links are refused.
 

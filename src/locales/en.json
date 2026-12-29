@@ -280,6 +280,22 @@
   "files": {
     "help": "Umbriel reads these files from top to bottom. When two files set the same thing, the lower one wins.",
     "unknown": "The list of files isn't available until the config error above is fixed.",
+    "title": "Files",
+    "open": "Open",
+    "openFile": "Open {file}",
+    "export": "Export...",
+    "exportHelp": "Save your config in one file, to move it to another computer or to share it.",
+    "import": "Import...",
+    "chooseImport": "Choose an exported config",
+    "importHelp": "Use an exported config. You see every change before anything happens.",
+    "backups": "Backups",
+    "backupsHelp": "Made before the first change each time you use this app, and before every import and restore. The 20 newest and the very first one are kept.",
+    "noBackups": "There are none yet.",
+    "count": "{n} file | {n} files",
+    "first": "First",
+    "firstHelp": "Your config before this app changed anything",
+    "restore": "Restore...",
+    "restoreFrom": "Restore the backup from {time}",
     "missing": "Missing",
     "optional": "Optional",
     "owner": {
@@ -300,7 +316,10 @@
     "saved": "Saved: {settings}",
     "undone": "Undone: {settings}",
     "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
+    "exported": "Exported to {target}",
     "timed_out": "The old setting is back.",
+    "all_timed_out": "The old settings are back.",
+    "leftover_files": "The app was closed while trying {name}, and it is still in use.",
     "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
   },
   "messages": {
@@ -408,6 +427,54 @@
       "title": "The setting wasn't saved",
       "body": "Your files couldn't be backed up first: {detail}"
     },
+    "backup_unreadable": {
+      "title": "This backup can't be read",
+      "body": "Something is missing or damaged in the backup {id}."
+    },
+    "export_cannot_leave_out": {
+      "title": "Nothing was exported",
+      "body": "{path} can't be left out, because of the way it is written in {file}. Keep it in the export, or change that file in a text editor first."
+    },
+    "export_failed": {
+      "title": "The export wasn't saved",
+      "body": "{file} couldn't be written: {detail}"
+    },
+    "import_not_an_export": {
+      "title": "This file can't be imported",
+      "body": "{file} isn't a complete export from Umbriel Settings."
+    },
+    "import_newer": {
+      "title": "This file is too new",
+      "body": "{file} was exported by a newer version of Umbriel Settings. Update the app to import it."
+    },
+    "import_unsafe": {
+      "title": "This file was refused",
+      "body": "It contains {name}, which could lead outside your config folder or replace a file that isn't yours to import. An export from Umbriel Settings never contains that."
+    },
+    "import_too_big": {
+      "title": "This file is too big",
+      "body": "{file} holds more than 200 files, a file over 1 MB, or more than 16 MB in total."
+    },
+    "import_file_unused": {
+      "title": "A file isn't used",
+      "body": "Nothing in the imported config uses {file}."
+    },
+    "import_changed": {
+      "title": "Your config has changed",
+      "body": "{file} was edited since you looked at the changes, so nothing was changed. Look at them again."
+    },
+    "import_over": {
+      "title": "This is out of date",
+      "body": "Close this window and start again."
+    },
+    "import_has_errors": {
+      "title": "This config has errors",
+      "body": "Umbriel wouldn't accept it, so nothing was changed."
+    },
+    "open_failed": {
+      "title": "The file wasn't opened",
+      "body": "No app could open {file}: {detail}"
+    },
     "save_file_changed": {
       "title": "A config file was changed elsewhere",
       "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."
@@ -466,8 +533,78 @@
     "needsRestart": "Restart the app to apply this.",
     "restart": "Restart now"
   },
+  "transfer": {
+    "name": {
+      "import": "the imported config",
+      "restore": "the restored backup"
+    },
+    "exportTitle": "Export your config",
+    "exportHelp": "Look through the list before you share the file with others.",
+    "files": "Files",
+    "outside": "from another folder",
+    "unusable": "These can't go in, because they are in another folder, too big or not text:",
+    "environment": "Environment variables",
+    "command": "Commands",
+    "leaveOutAll": "Leave out all",
+    "takeAll": "Take all",
+    "show": "Show",
+    "showValue": "Show the value of {name}",
+    "comments": "Comments in the files are exported as they are.",
+    "saveAs": "Save as...",
+    "leak": "Saved to {target}, but a value you left out is still in it",
+    "leakPlace": "{file}, line {line}",
+    "title": {
+      "import": "Import a config",
+      "restore": "Restore a backup"
+    },
+    "from": "Exported on {time} from Umbriel {version}",
+    "restoreHelp": "Your config becomes what it was then. A backup of today's is made first.",
+    "leftOut": "Left out when it was exported: {names}",
+    "way": "What to do with it",
+    "ways": {
+      "replace": "Replace my config",
+      "add": "Add settings to mine"
+    },
+    "waysHelp": {
+      "replace": "Everything becomes as in the file. A backup of your config is made first.",
+      "add": "Your config stays. Where both set the same thing, the file wins."
+    },
+    "displays": "Also use its display and graphics card settings",
+    "parts": "What to add",
+    "continue": "Continue",
+    "back": "Back",
+    "verb": {
+      "replace": "Replace",
+      "add": "Add",
+      "restore": "Restore"
+    },
+    "checking": "Comparing it with your config...",
+    "errors": "Umbriel wouldn't accept this config",
+    "same": "Your config already matches this file.",
+    "sameBackup": "Your config already matches this backup.",
+    "noKeybinds": "You would have no keyboard shortcuts.",
+    "countdown": "A display changes. You will be asked whether to keep the new settings. Without an answer, everything will go back by itself.",
+    "newCommands": "These commands can run on your computer",
+    "added": "Added",
+    "removed": "Removed",
+    "reordered": "{label}: in another order",
+    "notSet": "not set",
+    "warnings": "Warnings",
+    "skipped": "Skipped",
+    "fileKind": {
+      "created": "New",
+      "changed": "Changed",
+      "removed": "Removed",
+      "unused": "Not used any more, but stays"
+    }
+  },
   "trial": {
-    "title": "Keep this display setting?",
+    "title": {
+      "setting": "Keep this display setting?",
+      "import": "Keep the imported settings?",
+      "restore": "Keep the restored settings?"
+    },
+    "helpFiles": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
     "help": "If the display looks wrong, do nothing. The old setting comes back by itself.",
     "left": "Going back in {n} second. | Going back in {n} seconds.",
     "keep": "Keep",
