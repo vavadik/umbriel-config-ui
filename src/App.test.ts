@@ -3,6 +3,7 @@ import type { ConfigState } from '@/bindings/ConfigState'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import { createAppI18n } from '@/i18n'
 import { makeState, makeTree } from '@/test/state'
+import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -11,8 +12,9 @@ import App from './App.vue'
 const folder = '/home/me/.config/umbriel'
 const notRunning: AppMessage = { code: 'umbriel_not_running', params: {} }
 
-enableAutoUnmount(afterEach)
+// The last one runs first, and unmounting still needs the mocks.
 afterEach(clearMocks)
+enableAutoUnmount(afterEach)
 
 /** Each reply answers one load; the last one repeats. */
 async function open(...replies: (ConfigState | AppMessage)[]) {
@@ -21,7 +23,7 @@ async function open(...replies: (ConfigState | AppMessage)[]) {
     const reply = replies.length > 1 ? replies.shift()! : replies[0]!
     if ('code' in reply) throw reply
     return reply
-  })
+  }, { shouldMockEvents: true })
   const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), createAppI18n('en')] } })
   await flushPromises()
   return app
@@ -189,6 +191,14 @@ test('Ctrl+F focuses the search', async () => {
   expect(document.activeElement).toBe(app.find('input[type=search]').element)
 })
 
+test('an edit outside the app appears by itself', async () => {
+  const app = await open(makeState(), changedState())
+  expect(app.find('main').text()).not.toContain('general.toml')
+  await emit('config-changed')
+  await flushPromises()
+  expect(app.find('main').text()).toContain('general.toml')
+})
+
 describe('App Settings', () => {
   const off: SmoothScrolling = { saved: false, active: false, fixed: false }
 
@@ -201,7 +211,7 @@ describe('App Settings', () => {
       calls.push([command, payload])
       if (failure) throw failure
       if (command === 'set_smooth_scrolling') return { ...scrolling, saved: (payload as { on: boolean }).on }
-    })
+    }, { shouldMockEvents: true })
     const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), createAppI18n('en')] } })
     await flushPromises()
     await button(app, 'App Settings').trigger('click')

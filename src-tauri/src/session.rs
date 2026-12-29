@@ -1,15 +1,16 @@
 //! What the app has loaded, and everything that changes it. One at a time, so saves never mix.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 use time::OffsetDateTime;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 use tokio::time::{Instant, sleep};
 use ts_rs::TS;
 
@@ -30,6 +31,7 @@ pub struct Session {
     state_folder: PathBuf,
     confirm: Duration,
     inner: Mutex<Inner>,
+    loaded: Notify,
 }
 
 #[derive(Default)]
@@ -63,7 +65,7 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 
 impl Session {
     pub fn new(cli: UmbrielCli, env: Env, state_folder: PathBuf) -> Self {
-        Self { cli, env, state_folder, confirm: Duration::from_secs(2), inner: Mutex::default() }
+        Self { cli, env, state_folder, confirm: Duration::from_secs(2), inner: Mutex::default(), loaded: Notify::new() }
     }
 
     /// How long to wait until Umbriel uses a saved value.
@@ -134,12 +136,47 @@ impl Session {
         }
     }
 
+    /// Returns after the next load, or at once if there was one since the last call.
+    pub async fn loaded(&self) {
+        self.loaded.notified().await;
+    }
+
+    /// Waits for a running save, so the app's own changes don't count.
+    pub async fn changed_on_disk(&self) -> bool {
+        let inner = self.inner.lock().await;
+        let Some(loaded) = &inner.loaded else { return false };
+        let new_config = || user_config_path(&*self.env).is_some_and(|path| path.exists());
+        match &loaded.config {
+            // The unreadable file isn't known, so any event may be the repair.
+            None => true,
+            Some(config) => changed_file(config).is_some() || (!loaded.state.is_user_config && new_config()),
+        }
+    }
+
+    /// Every existing folder where a change could matter.
+    pub async fn folders(&self) -> BTreeSet<PathBuf> {
+        let inner = self.inner.lock().await;
+        let mut files: Vec<PathBuf> = user_config_path(&*self.env).into_iter().collect();
+        if let Some(Loaded { state, config }) = &inner.loaded {
+            files.push(PathBuf::from(&state.config_path));
+            if let Some(config) = config {
+                files.extend(config.tree.files.iter().map(|file| PathBuf::from(&file.path)));
+                // Watched even before anything includes it.
+                files.push(config.app_folder().join("index.toml"));
+            }
+        }
+        let targets: Vec<_> = files.iter().filter_map(|file| fs::canonicalize(file).ok()).collect();
+        let existing = |file: &PathBuf| file.ancestors().skip(1).find(|folder| folder.is_dir()).map(Path::to_path_buf);
+        files.iter().chain(&targets).filter_map(existing).collect()
+    }
+
     async fn reload(&self, inner: &mut Inner) -> Result<ConfigState, AppMessage> {
         inner.loaded = None;
         let env = self.env.clone();
         let mut loaded = load_state(&self.cli, &move |name| env(name)).await?;
         loaded.state.undo =
             inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
+        self.loaded.notify_one();
         Ok(inner.loaded.insert(loaded).state.clone())
     }
 

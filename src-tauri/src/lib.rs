@@ -9,6 +9,7 @@ pub mod settings;
 pub mod state;
 pub mod theme;
 pub mod umbriel;
+pub mod watcher;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -69,6 +70,14 @@ fn current_theme(theme: State<CurrentTheme>) -> Option<Theme> {
     theme.0.lock().unwrap().clone()
 }
 
+fn follow_config(app: AppHandle) {
+    let session = app.state::<Arc<Session>>().inner().clone();
+    tauri::async_runtime::spawn(async move {
+        let _watcher = watcher::watch(session, move || drop(app.emit("config-changed", ())));
+        std::future::pending::<()>().await;
+    });
+}
+
 fn follow_theme(app: AppHandle) {
     let program = PathBuf::from(UMBRIEL);
     tauri::async_runtime::spawn(watch_theme(program, Duration::from_secs(1), move |theme| {
@@ -116,6 +125,7 @@ pub fn run() {
         .manage(CurrentScrolling(Mutex::new(scrolling)))
         .setup(|app| {
             follow_theme(app.handle().clone());
+            follow_config(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -13,8 +13,14 @@ export const useConfigStore = defineStore('config', () => {
   const locale = ref('en')
   const sections = computed(() => (state.value ? buildSections(state.value, locale.value) : []))
 
+  /** Something changed while the settings were being read. */
+  let again = false
+
   async function load() {
-    if (reloading.value) return
+    if (reloading.value) {
+      again = true
+      return
+    }
     reloading.value = true
     if (status.value === 'failed') status.value = 'loading'
     try {
@@ -26,6 +32,10 @@ export const useConfigStore = defineStore('config', () => {
       status.value = 'failed'
     } finally {
       reloading.value = false
+      if (again) {
+        again = false
+        void load()
+      }
     }
   }
 

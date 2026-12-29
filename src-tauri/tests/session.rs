@@ -1,98 +1,13 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::{FakeUmbriel, SCHEMA};
+use common::setup::{GENERAL, MAIN, Setup, VALIDATE, change, gap, problem, radius, validation};
+use common::SCHEMA;
 use serde_json::{Value, json};
-use tempfile::TempDir;
-use umbriel_settings_lib::message::{AppMessage, MessageCode};
-use umbriel_settings_lib::save::{Action, Change};
-use umbriel_settings_lib::session::{SaveResult, Session};
-
-const VALIDATE: &str = "config validate --json";
-const MAIN: &str = "# mine\n[include]\nfiles = [\"general.toml\"]\noptional.files = [\"noctalia.toml\"]\n";
-const GENERAL: &str = "[appearance]\n# Not too round\ncorner_radius = 10 # ten\n";
-
-/// A config folder, a stand-in Umbriel that follows it, and a session.
-struct Setup {
-    home: TempDir,
-    fake: FakeUmbriel,
-    session: Arc<Session>,
-}
-
-impl Setup {
-    fn new() -> Self {
-        Self::with(|fake| fake)
-    }
-
-    fn with(change: impl FnOnce(FakeUmbriel) -> FakeUmbriel) -> Self {
-        let home = tempfile::tempdir().unwrap();
-        let folder = home.path().join(".config/umbriel");
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("config.toml"), MAIN).unwrap();
-        fs::write(folder.join("general.toml"), GENERAL).unwrap();
-        let settings = [("appearance", "corner_radius", 12), ("layout", "gap", 8)];
-        let fake = FakeUmbriel::new()
-            .reply("config schema --json", SCHEMA, "", 0)
-            .reply(VALIDATE, &validation(&folder.join("config.toml"), json!([])), "", 0)
-            .reply_validate_any(json!([]))
-            .follow(&folder, &settings);
-        let fake = change(fake);
-        let env_home = home.path().display().to_string();
-        let env = Arc::new(move |name: &str| (name == "HOME").then(|| env_home.clone()));
-        let session = Session::new(fake.cli(), env, home.path().join("state"));
-        Self { session: Arc::new(session.confirm_within(Duration::from_millis(400))), home, fake }
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.home.path().join(".config/umbriel").join(name)
-    }
-
-    fn read(&self, name: &str) -> String {
-        fs::read_to_string(self.path(name)).unwrap()
-    }
-
-    fn diagnostics(&self, diagnostics: Value) {
-        self.fake.set_reply(VALIDATE, &validation(&self.path("config.toml"), diagnostics), "", 1);
-    }
-
-    fn backups(&self) -> Vec<PathBuf> {
-        let Ok(entries) = fs::read_dir(self.home.path().join("state/backups")) else { return Vec::new() };
-        entries.map(|entry| entry.unwrap().path()).collect()
-    }
-
-    async fn save(&self, changes: Vec<Change>) -> Result<SaveResult, AppMessage> {
-        self.session.save(changes).await
-    }
-
-    fn assert_untouched(&self) {
-        assert_eq!((self.read("config.toml"), self.read("general.toml")), (MAIN.into(), GENERAL.into()));
-        assert!(!self.path("umbriel-settings").exists());
-    }
-}
-
-fn validation(path: &std::path::Path, diagnostics: Value) -> String {
-    json!({"path": path, "valid": diagnostics == json!([]), "diagnostics": diagnostics}).to_string()
-}
-
-fn change(path: &[&str], action: Action) -> Change {
-    Change { path: path.iter().map(|key| key.to_string()).collect(), action }
-}
-
-fn radius(value: i64) -> Vec<Change> {
-    vec![change(&["appearance", "corner_radius"], Action::Set(json!(value)))]
-}
-
-fn gap(value: i64) -> Vec<Change> {
-    vec![change(&["layout", "gap"], Action::Set(json!(value)))]
-}
-
-fn problem(severity: &str) -> Value {
-    json!([{"severity": severity, "message": "m", "file": null, "line": 1, "column": 1}])
-}
+use umbriel_settings_lib::message::MessageCode;
+use umbriel_settings_lib::save::Action;
 
 #[tokio::test]
 async fn a_save_writes_the_file_and_returns_the_new_state() {

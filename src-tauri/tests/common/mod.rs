@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod setup;
+
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};

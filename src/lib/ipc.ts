@@ -19,6 +19,8 @@ export const ipc = {
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>
     listen<Theme>('theme-changed', (event) => callback(event.payload)),
+  /** Someone else changed a config file. */
+  onConfigChanged: (callback: () => void) => listen('config-changed', callback),
   smoothScrolling: () => invoke<SmoothScrolling>('smooth_scrolling'),
   /** Takes effect after a restart. Rejects with an `AppMessage`. */
   setSmoothScrolling: (on: boolean) => invoke<SmoothScrolling>('set_smooth_scrolling', { on }),

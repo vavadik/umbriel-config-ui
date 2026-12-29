@@ -6,10 +6,11 @@ import StatusScreen from '@/components/layout/StatusScreen.vue'
 import AppSettingsPage from '@/components/settings/AppSettingsPage.vue'
 import SearchResults from '@/components/settings/SearchResults.vue'
 import SectionPage from '@/components/settings/SectionPage.vue'
+import { ipc } from '@/lib/ipc'
 import { onlyChanged } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
 import { APP_SETTINGS, useUiStore } from '@/stores/ui'
-import { computed, watchEffect } from 'vue'
+import { computed, onScopeDispose, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const { locale } = useI18n()
@@ -18,6 +19,9 @@ const ui = useUiStore()
 
 watchEffect(() => (config.locale = locale.value))
 void config.load()
+
+const stopFollowing = ipc.onConfigChanged(() => config.load())
+onScopeDispose(async () => (await stopFollowing)())
 
 const isFiltered = computed(() => ui.onlyChanged && !!config.state?.tree)
 const sections = computed(() => (isFiltered.value ? onlyChanged(config.sections) : config.sections))
