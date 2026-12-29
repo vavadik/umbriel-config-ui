@@ -31,7 +31,8 @@ function reset() {
 </script>
 
 <template>
-  <Button size="xs" variant="ghost" @click="files.length > 1 ? (isAsking = true) : reset()">
+  <!-- Taller than the text beside it, and the margin keeps that from making the row taller. -->
+  <Button size="xs" variant="ghost" class="-my-0.5" @click="files.length > 1 ? (isAsking = true) : reset()">
     {{ t('setting.reset') }}
   </Button>
   <AlertDialog v-model:open="isAsking">

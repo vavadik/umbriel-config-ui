@@ -45,7 +45,9 @@ function change(value: unknown) {
           <ResetButton v-if="setting.origin && !blocked" :setting="setting" />
           <template v-if="setting.overridden">
             <Badge variant="outline">{{ t('setting.overridden') }}</Badge>
-            <Button size="xs" variant="ghost" @click="config.clearOverride(setting)">{{ t('setting.clear') }}</Button>
+            <Button size="xs" variant="ghost" class="-my-0.5" @click="config.clearOverride(setting)">
+              {{ t('setting.clear') }}
+            </Button>
           </template>
           <Badge v-if="setting.needsRestart" variant="outline">{{ t('setting.afterRestart') }}</Badge>
           <Badge v-else-if="setting.description.restart" variant="outline">{{ t('setting.restart') }}</Badge>
