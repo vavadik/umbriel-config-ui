@@ -39,6 +39,12 @@
       "permission": "The app can't write to {file}.",
       "parent": "Your config sets the whole group with one value. Change it in a text editor.",
       "later": "This can't be changed here yet."
+    },
+    "color": {
+      "open": "Choose a color for {setting}",
+      "area": "Saturation and brightness",
+      "hue": "Hue",
+      "alpha": "Opacity"
     }
   },
   "sections": {

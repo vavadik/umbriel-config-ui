@@ -3,14 +3,13 @@ import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import { useDraft } from '@/lib/draft'
 import type { Setting } from '@/lib/sections'
-import { useTimeoutFn } from '@vueuse/core'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useSliding } from '@/lib/sliding'
+import { withoutNoise } from '@/lib/toml'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 /** Beyond this, a slider is too coarse to be useful. */
 const WIDEST_SLIDER = 1000
-/** How long to wait for another arrow key before saving. */
-const KEY_PAUSE = 400
 
 const props = defineProps<{ setting: Setting; value: unknown; disabled: boolean }>()
 const emit = defineEmits<{ change: [value: unknown] }>()
@@ -18,48 +17,26 @@ const { t } = useI18n()
 
 const isWhole = computed(() => props.setting.option.type === 'int')
 const step = computed(() => (isWhole.value ? 1 : 0.01))
-// Umbriel stores fractions in 32 bits, so 0.9 arrives as 0.8999999761581421.
-const value = computed(() => {
-  const number = props.value as number | null
-  return number === null || Number.isInteger(number) ? number : Number(number.toPrecision(6))
-})
+const value = computed(() => (props.value === null ? null : withoutNoise(props.value as number)))
 const range = computed(() => {
   const { min, max } = props.setting.option
   return min !== null && max !== null && max - min <= WIDEST_SLIDER ? { min, max } : null
 })
 
-/** Where the slider is while it moves. */
-const moving = ref<number | null>(null)
+const { moving, move, release, startDragging, startKeys, cancel, follow } = useSliding(change)
 const shown = computed(() => moving.value ?? value.value)
 const { text, typed, discard } = useDraft(() => shown.value?.toString() ?? '')
 const error = ref<string | null>(null)
+watch(value, follow)
 
-let isDragging = false
-const { start: saveSoon, stop: dontSave, isPending } = useTimeoutFn(saveSlider, KEY_PAUSE, { immediate: false })
-watch(value, () => {
-  if (!isPending.value) moving.value = null
-})
-onBeforeUnmount(() => {
-  if (isPending.value) saveSlider()
-})
-
-function move(position: number | undefined) {
-  moving.value = position ?? null
+function slide(positions: number[] | undefined) {
+  if (!positions) return
+  move(positions[0]!)
   cancelTyping()
 }
 
-function release(position: number | undefined) {
-  moving.value = position ?? null
-  if (isDragging) saveSlider()
-  else saveSoon()
-  isDragging = false
-}
-
-function saveSlider() {
-  dontSave()
-  const number = moving.value
-  moving.value = null
-  if (number !== null && number !== value.value) emit('change', number)
+function change(number: number) {
+  if (number !== value.value) emit('change', number)
 }
 
 function commit() {
@@ -73,10 +50,9 @@ function commit() {
   const number = input.trim() === '' ? NaN : Number(input.replace(',', '.'))
   error.value = problem(number)
   if (error.value) return
-  dontSave()
-  moving.value = null
+  cancel()
   cancelTyping()
-  if (number !== value.value) emit('change', number)
+  change(number)
 }
 
 function problem(number: number): string | null {
@@ -106,10 +82,10 @@ function cancelTyping() {
         :disabled="disabled"
         :aria-label="setting.description.label"
         class="w-44 data-disabled:opacity-100"
-        @pointerdown="isDragging = true"
-        @keydown="isDragging = false"
-        @update:model-value="(positions) => move(positions?.[0])"
-        @value-commit="(positions) => release(positions[0])"
+        @pointerdown="startDragging"
+        @keydown="startKeys"
+        @update:model-value="slide"
+        @value-commit="release"
       />
       <Input
         v-model="text"

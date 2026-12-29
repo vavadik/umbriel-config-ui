@@ -26,6 +26,7 @@ const schema = {
     makeOption({ path: 'appearance.count', type: 'int', min: 1 }),
     makeOption({ path: 'appearance.font', type: 'string', default: 'Sans' }),
     makeOption({ path: 'appearance.note', type: 'string' }),
+    makeOption({ path: 'appearance.list', type: 'string_array', default: ['a', 'b'] }),
   ],
 } as unknown as ConfigState['schema']
 
@@ -377,4 +378,30 @@ test('says why a value can not be changed', async () => {
 
   const broken = await open({ can_save: false, diagnostics: [{ severity: 'error', message: 'm', file: null, line: null, column: null }] })
   expect(broken.app.text()).toContain("can't change anything until this is fixed")
+})
+
+test('a list is edited as TOML', async () => {
+  let fail = true
+  const next = makeState({ schema, values: setValue(defaultValues(schema.options), ['appearance', 'list'], ['c']) })
+  const { app, saves } = await open({}, () => {
+    if (fail) throw failure
+    return { state: next, applied: true }
+  })
+  const field = input(app, 'List')
+  expect(field.element.value).toBe('["a", "b"]')
+  await field.setValue("['c']")
+  await field.trigger('keydown', { key: 'Enter' })
+  await field.trigger('blur')
+  await flushPromises()
+  const change = [{ path: ['appearance', 'list'], action: { kind: 'set_toml', value: "['c']" } }]
+  expect(saves).toEqual([change])
+  // Nobody wants to type a long list twice.
+  expect(field.element.value).toBe("['c']")
+  expect(app.find('main [role=alert]').text()).toContain('too odd')
+
+  fail = false
+  await field.trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+  expect(saves).toEqual([change, change])
+  expect(field.element.value).toBe('["c"]')
 })

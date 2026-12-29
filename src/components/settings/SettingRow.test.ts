@@ -48,7 +48,7 @@ test('shows what limits a setting', () => {
 })
 
 test('a value that is not set says so, for every kind of control', () => {
-  for (const control of ['switch', 'number', 'menu', 'text', 'color', 'raw'] satisfies ControlKind[]) {
+  for (const control of ['switch', 'number', 'menu', 'text', 'color', 'toml'] satisfies ControlKind[]) {
     expect(row('appearance.border_width', { control, value: null }).text()).toContain('Not set')
   }
 })
@@ -90,20 +90,20 @@ test('every control is named after its setting', () => {
     ['menu', 'smooth'],
     ['text', 'x'],
     ['color', '#112233FF'],
-    ['raw', ['x']],
-    ['raw', null],
+    ['toml', ['x']],
+    ['toml', null],
   ]
   const option = makeOption({ path: 'a', type: 'int', min: 0, max: 9 })
   for (const [control, value] of examples) {
     const wrapper = row('appearance.corner_shape', { control, value, option })
     const controls = wrapper.findAll('input:not([aria-hidden]), button, [role=slider], [role=group]')
     expect(controls.length, control).toBeGreaterThan(0)
-    for (const element of controls) expect(element.attributes('aria-label'), control).toBe('Corner shape')
+    for (const element of controls) expect(element.attributes('aria-label'), control).toContain('Corner shape')
   }
 })
 
 test('rows the user named, such as keybinds, do not ask for a description', () => {
   const description = { label: 'Mod+T', description: null, unit: null, restart: false }
-  const setting = { schemaPath: 'keybinds.<name>', description, control: 'raw' as const, value: 'spawn x' }
+  const setting = { schemaPath: 'keybinds.<name>', description, control: 'toml' as const, value: 'spawn x' }
   expect(row('appearance.border_width', setting).text()).not.toContain('No description yet')
 })

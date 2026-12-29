@@ -60,6 +60,7 @@ function change(value: unknown) {
         :disabled="!!blocked"
         class="shrink-0"
         @change="change"
+        @toml="(text) => config.save(setting, { kind: 'set_toml', value: text })"
       />
     </div>
     <div v-if="error" role="alert" class="border-destructive mt-2 rounded-md border px-2.5 py-1.5 wrap-anywhere">

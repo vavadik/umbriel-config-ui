@@ -5,7 +5,7 @@ import type { SchemaOption } from '@/bindings/SchemaOption'
 import { describe, humanize, type Description } from './descriptions'
 import { ENTRY, isContainer, NAME, splitSchemaPath } from './schema-path'
 
-export type ControlKind = 'switch' | 'number' | 'menu' | 'text' | 'color' | 'raw'
+export type ControlKind = 'switch' | 'number' | 'menu' | 'text' | 'color' | 'toml'
 
 export interface Setting {
   /** Real key names. In a list entry, the entry's position follows the list's name. */
@@ -263,7 +263,7 @@ function controlFor({ type, values, format }: SchemaOption): ControlKind {
     case 'color':
       return 'color'
     default:
-      return 'raw'
+      return 'toml'
   }
 }
 

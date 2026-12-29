@@ -60,7 +60,7 @@ test('an unknown top-level key gets its own section', () => {
 test('an unknown type is shown as raw', () => {
   const setting = section(withOption({ path: 'general.spin', type: 'quaternion' }, [1, 2]), 'general')
     .cards[0]!.settings.find((s) => s.schemaPath === 'general.spin')!
-  expect(setting).toMatchObject({ control: 'raw', value: [1, 2], needsRestart: false })
+  expect(setting).toMatchObject({ control: 'toml', value: [1, 2], needsRestart: false })
 })
 
 test('controls follow the schema type', () => {
@@ -72,7 +72,7 @@ test('controls follow the schema type', () => {
   expect(control('input.mouse.accel_profile')).toBe('menu')
   expect(control('appearance.title_bar.font')).toBe('text')
   expect(control('colors.background')).toBe('color')
-  expect(control('appearance.title_bar.buttons')).toBe('raw')
+  expect(control('appearance.title_bar.buttons')).toBe('toml')
 })
 
 test('second-level tables become cards', () => {
@@ -103,7 +103,7 @@ test('keybinds are rows named by their keys', () => {
   expect(cards).toHaveLength(1)
   expect(cards[0]!.settings).toHaveLength(1)
   expect(cards[0]!.settings[0]).toMatchObject({
-    control: 'raw',
+    control: 'toml',
     description: { label: 'Mod+T' },
     origin: { line: 3 },
   })

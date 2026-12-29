@@ -3,6 +3,7 @@ import { createAppI18n } from '@/i18n'
 import type { ControlKind, Setting } from '@/lib/sections'
 import { makeOption } from '@/test/state'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 
 const values: Record<ControlKind, unknown> = {
   switch: true,
@@ -10,7 +11,7 @@ const values: Record<ControlKind, unknown> = {
   menu: 'a',
   text: 'x',
   color: '#112233FF',
-  raw: ['x'],
+  toml: ['x'],
 }
 
 // People scroll the page with the pointer over the controls. That must never change a setting.
@@ -29,14 +30,19 @@ test.each(Object.entries(values))('the scroll wheel scrolls the page and leaves 
   const wrapper = mount(ValueControl, {
     props: { setting, value, disabled: false },
     attachTo: document.body,
-    global: { plugins: [createAppI18n('en')] },
+    global: { plugins: [createPinia(), createAppI18n('en')] },
   })
-  const state = () => [wrapper.html(), ...wrapper.findAll('input').map((input) => input.element.value)]
+  const state = () => [document.body.innerHTML, ...wrapper.findAll('input').map((input) => input.element.value)]
 
   // The slider and the menu finish drawing just after they appear.
   await flushPromises()
   const root = wrapper.element as HTMLElement
-  for (const element of [root, ...root.querySelectorAll<HTMLElement>('*')]) {
+  const swatch = control === 'color' && root.querySelector('button')
+  if (swatch) swatch.click()
+  await flushPromises()
+  const picker = [...document.querySelectorAll<HTMLElement>('[data-slot=popover-content], [data-slot=popover-content] *')]
+  expect(picker.length > 0).toBe(control === 'color')
+  for (const element of [root, ...root.querySelectorAll<HTMLElement>('*'), ...picker]) {
     element.focus()
     await flushPromises()
     const before = state()

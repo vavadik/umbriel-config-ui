@@ -169,3 +169,8 @@
     @apply bg-background text-foreground font-sans;
   }
 }
+
+/* Shows how transparent a color is. */
+@utility checkerboard {
+  background: repeating-conic-gradient(#999 0 25%, #fff 0 50%) 0 0 / 12px 12px;
+}
