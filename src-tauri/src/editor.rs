@@ -280,7 +280,8 @@ fn bare(mut value: Value) -> String {
     value.to_string()
 }
 
-fn dotted(path: &[String]) -> String {
+/// Key names as TOML writes them, quoted where needed.
+pub fn dotted(path: &[String]) -> String {
     path.iter().map(|key| Key::new(key).display_repr().into_owned()).collect::<Vec<_>>().join(".")
 }
 

@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::process::Command;
 use ts_rs::TS;
 
+use crate::editor::dotted;
 use crate::message::{AppMessage, MessageCode};
 use crate::schema::Schema;
 
@@ -79,6 +80,14 @@ impl UmbrielCli {
             return Err(failure(&args, &output));
         }
         parse(&args, &output)
+    }
+
+    /// Drops a value set with `config set`. It is fine if there is none.
+    pub async fn clear_override(&self, path: &[String]) -> Result<(), AppMessage> {
+        let args = ["config", "unset", &dotted(path)];
+        let output = self.run(&args).await?;
+        let missing = String::from_utf8_lossy(&output.stderr).contains("no runtime override");
+        if output.status.success() || missing { Ok(()) } else { Err(failure(&args, &output)) }
     }
 
     async fn run(&self, args: &[&str]) -> Result<Output, AppMessage> {

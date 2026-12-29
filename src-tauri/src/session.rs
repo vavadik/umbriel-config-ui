@@ -1,0 +1,223 @@
+//! What the app has loaded, and everything that changes it. One at a time, so saves never mix.
+
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::Value;
+use time::OffsetDateTime;
+use tokio::sync::Mutex;
+use tokio::time::{Instant, sleep};
+use ts_rs::TS;
+
+use crate::backup;
+use crate::config_tree::LoadedConfig;
+use crate::message::{AppMessage, MessageCode};
+use crate::save::{Change, FileChange, check, is_risky, plan_changes, requested_value, reversed, write};
+use crate::state::{ConfigState, Loaded, load_state, same_value, user_config_path};
+use crate::umbriel::UmbrielCli;
+
+pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+const POLL: Duration = Duration::from_millis(50);
+
+pub struct Session {
+    cli: UmbrielCli,
+    env: Env,
+    state_folder: PathBuf,
+    confirm: Duration,
+    inner: Mutex<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    loaded: Option<Loaded>,
+    undo: Vec<UndoStep>,
+    /// Made before the first save of this run.
+    backup: Option<PathBuf>,
+}
+
+struct UndoStep {
+    changes: Vec<FileChange>,
+    /// What Umbriel used before, for each changed setting.
+    values: Vec<(Vec<String>, Value)>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SaveResult {
+    pub state: ConfigState,
+    /// False when Umbriel still uses the old value.
+    pub applied: bool,
+}
+
+/// Where backups go: `~/.local/state/umbriel-settings`.
+pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let set = |name: &str| env(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    let folder = set("XDG_STATE_HOME").or_else(|| set("HOME").map(|home| home.join(".local/state")))?;
+    Some(folder.join("umbriel-settings"))
+}
+
+impl Session {
+    pub fn new(cli: UmbrielCli, env: Env, state_folder: PathBuf) -> Self {
+        Self { cli, env, state_folder, confirm: Duration::from_secs(2), inner: Mutex::default() }
+    }
+
+    /// How long to wait until Umbriel uses a saved value.
+    pub fn confirm_within(self, confirm: Duration) -> Self {
+        Self { confirm, ..self }
+    }
+
+    pub async fn load(&self) -> Result<ConfigState, AppMessage> {
+        self.reload(&mut *self.inner.lock().await).await
+    }
+
+    pub async fn save(&self, changes: Vec<Change>) -> Result<SaveResult, AppMessage> {
+        if let Some(change) = changes.iter().find(|change| is_risky(&change.path)) {
+            return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &change.path.join("."))]));
+        }
+        self.save_locked(&mut *self.inner.lock().await, &changes).await
+    }
+
+    /// Takes back the last save, if nobody changed its files since.
+    pub async fn undo(&self) -> Result<SaveResult, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        let step = inner.undo.last().ok_or_else(|| AppMessage::new(MessageCode::NothingToUndo, []))?;
+        let changed = step.changes.iter().find(|change| fs::read_to_string(&change.path).ok() != change.before);
+        if let Some(change) = changed {
+            let file = change.path.display().to_string();
+            return Err(AppMessage::new(MessageCode::UndoFileChanged, [("file", &file)]));
+        }
+        write(&step.changes, inner.backup.as_deref())?;
+        let step = inner.undo.pop().expect("checked above");
+        let applied = self
+            .confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path))))
+            .await;
+        Ok(SaveResult { state: self.reload(inner).await?, applied })
+    }
+
+    /// Drops a value set with `umbriel config set`.
+    pub async fn clear_override(&self, path: &[String]) -> Result<ConfigState, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        self.cli.clear_override(path).await?;
+        self.reload(inner).await
+    }
+
+    /// Copies the config that Umbriel uses now to the user's folder.
+    pub async fn create_config(&self) -> Result<ConfigState, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        let state = self.reload(inner).await?;
+        let failed = |file: String, detail: String| {
+            AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &detail)])
+        };
+        let target = user_config_path(&*self.env)
+            .ok_or_else(|| failed("config.toml".into(), "HOME is not set".into()))?;
+        let name = target.display().to_string();
+        let exists = || AppMessage::new(MessageCode::ConfigExists, [("file", &name)]);
+        if state.is_user_config {
+            return Err(exists());
+        }
+        let text = fs::read(&state.config_path)
+            .map_err(|error| failed(state.config_path.clone(), error.to_string()))?;
+        let created = target.parent().map_or(Ok(()), fs::create_dir_all);
+        // Fails when there is a file, even one that Umbriel doesn't use yet.
+        let result = created
+            .and_then(|()| fs::OpenOptions::new().write(true).create_new(true).open(&target))
+            .and_then(|mut file| file.write_all(&text));
+        match result {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(exists()),
+            Err(error) => Err(failed(name, error.to_string())),
+            Ok(()) => self.reload(inner).await,
+        }
+    }
+
+    async fn reload(&self, inner: &mut Inner) -> Result<ConfigState, AppMessage> {
+        inner.loaded = None;
+        let env = self.env.clone();
+        let mut loaded = load_state(&self.cli, &move |name| env(name)).await?;
+        loaded.state.undo =
+            inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
+        Ok(inner.loaded.insert(loaded).state.clone())
+    }
+
+    async fn save_locked(&self, inner: &mut Inner, changes: &[Change]) -> Result<SaveResult, AppMessage> {
+        if inner.loaded.is_none() {
+            self.reload(inner).await?;
+        }
+        let Some(Loaded { state, config: Some(config) }) = inner.loaded.as_ref().filter(|loaded| loaded.state.can_save)
+        else {
+            return Err(AppMessage::new(MessageCode::SaveDisabled, []));
+        };
+        if let Some(file) = changed_file(config) {
+            // The interface reloads too. This only makes the next save work.
+            let _ = self.reload(inner).await;
+            return Err(AppMessage::new(MessageCode::SaveFileChanged, [("file", &file)]));
+        }
+        let plan = plan_changes(config, &state.schema, changes)?;
+        if plan.is_empty() {
+            return Ok(SaveResult { state: state.clone(), applied: true });
+        }
+        if let Some(problem) = check(&self.cli, config, &state.diagnostics, &plan).await?.into_iter().next() {
+            let line = problem.line.map(|line| line.to_string()).unwrap_or_default();
+            let file = problem.file.unwrap_or_default();
+            let params = [("file", file.as_str()), ("line", &line), ("detail", &problem.message)];
+            return Err(AppMessage::new(MessageCode::SaveRejected, params));
+        }
+        if inner.backup.is_none() {
+            let folder = self.state_folder.join("backups");
+            inner.backup = Some(backup::create(&folder, &config.texts, OffsetDateTime::now_utc())?);
+        }
+        // Checking takes a moment, in which someone else may have saved.
+        if let Some(file) = changed_file(config) {
+            let _ = self.reload(inner).await;
+            return Err(AppMessage::new(MessageCode::SaveFileChanged, [("file", &file)]));
+        }
+        write(&plan, inner.backup.as_deref())?;
+
+        let expected: Vec<_> = changes.iter().map(|change| requested_value(&state.schema, change)).collect();
+        let values: Vec<_> =
+            changes.iter().map(|change| (change.path.clone(), value_at(&state.values, &change.path).clone())).collect();
+        inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone() });
+        let applied = self
+            .confirm(|now| {
+                values.iter().zip(&expected).all(|((path, old), expected)| {
+                    let now = value_at(now, path);
+                    // Umbriel may write the new value in another form.
+                    now != old || same_value(expected, now)
+                })
+            })
+            .await;
+        Ok(SaveResult { state: self.reload(inner).await?, applied })
+    }
+
+    async fn confirm(&self, is_used: impl Fn(&Value) -> bool) -> bool {
+        let end = Instant::now() + self.confirm;
+        loop {
+            if self.cli.dump().await.is_ok_and(|dump| is_used(&dump.base)) {
+                return true;
+            }
+            if Instant::now() >= end {
+                return false;
+            }
+            sleep(POLL).await;
+        }
+    }
+}
+
+/// The first file that differs from what was loaded.
+fn changed_file(config: &LoadedConfig) -> Option<String> {
+    let edited = config.texts.iter().find(|(path, text)| fs::read_to_string(path).ok().as_ref() != Some(text));
+    let edited = edited.map(|(path, _)| path.display().to_string());
+    let appeared = || {
+        let missing = config.tree.files.iter().filter(|file| !file.exists);
+        missing.map(|file| file.path.clone()).find(|path| fs::exists(path).unwrap_or(false))
+    };
+    edited.or_else(appeared)
+}
+
+fn value_at<'a>(values: &'a Value, path: &[String]) -> &'a Value {
+    path.iter().fold(values, |value, key| &value[key.as_str()])
+}

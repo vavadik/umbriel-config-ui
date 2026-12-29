@@ -27,6 +27,10 @@ pub struct ConfigState {
     pub tree_error: Option<AppMessage>,
     /// Lists whose entries in the files differ from what Umbriel uses.
     pub mismatched_lists: Vec<String>,
+    /// False while the config has errors, can't be read, or isn't the user's own.
+    pub can_save: bool,
+    /// The settings that undo would take back.
+    pub undo: Option<Vec<Vec<String>>>,
 }
 
 pub struct Loaded {
@@ -50,8 +54,12 @@ pub async fn load_state(
     let mut overridden = Vec::new();
     differences(&dump.base, &dump.effective, &mut Vec::new(), &mut overridden);
 
+    let is_user_config = user_config_path(env).as_deref() == Some(&config_path);
+    let has_errors = validation.diagnostics.iter().any(|problem| problem.severity == "error");
     let state = ConfigState {
-        is_user_config: user_config_path(env).as_deref() == Some(&config_path),
+        is_user_config,
+        can_save: is_user_config && tree.is_some() && !has_errors,
+        undo: None,
         mismatched_lists: tree.as_ref().map(|tree| mismatches(&schema, tree, &dump.base)).unwrap_or_default(),
         schema,
         config_path: validation.path,
@@ -64,7 +72,7 @@ pub async fn load_state(
     Ok(Loaded { state, config })
 }
 
-fn user_config_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub fn user_config_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let set = |name: &str| env(name).filter(|value| !value.is_empty());
     let folder = set("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -102,7 +110,7 @@ fn mismatches(schema: &Schema, tree: &ConfigTree, values: &Value) -> Vec<String>
 }
 
 /// Umbriel may write 1.0 as 1, and stores some fractions in 32 bits.
-fn same_value(file: &Value, used: &Value) -> bool {
+pub fn same_value(file: &Value, used: &Value) -> bool {
     match (file, used) {
         (Value::Number(a), Value::Number(b)) => a.as_f64().map(|n| n as f32) == b.as_f64().map(|n| n as f32),
         (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b)),

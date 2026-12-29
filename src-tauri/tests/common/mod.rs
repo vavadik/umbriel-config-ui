@@ -31,9 +31,7 @@ impl FakeUmbriel {
     }
 
     pub fn reply(self, args: &str, stdout: &str, stderr: &str, exit: i32) -> Self {
-        fs::write(self.file(args, "out"), stdout).unwrap();
-        fs::write(self.file(args, "err"), stderr).unwrap();
-        fs::write(self.file(args, "exit"), exit.to_string()).unwrap();
+        self.set_reply(args, stdout, stderr, exit);
         self
     }
 
@@ -52,6 +50,28 @@ impl FakeUmbriel {
     pub fn staged(&self, name: Option<&str>) -> String {
         let main = fs::read_to_string(self.dir.path().join("staged_main")).unwrap();
         fs::read_to_string(self.dir.path().join("staged").join(name.unwrap_or(main.trim()))).unwrap()
+    }
+
+    /// Answers `config dump` from the files in a config folder, for numbers written as
+    /// `key = 1`. Each setting is a section, a key and its default.
+    pub fn follow(self, folder: &Path, settings: &[(&str, &str, i64)]) -> Self {
+        let mut script = format!("cd '{}'\nprintf '{{\"base\":{{'\n", folder.display());
+        for (index, (section, key, default)) in settings.iter().enumerate() {
+            let comma = if index > 0 { "," } else { "" };
+            script += &format!(
+                "value=$(cat umbriel-settings/*.toml general.toml config.toml 2>/dev/null | sed -n 's/^{key} = \\([0-9]*\\).*/\\1/p' | tail -1)\n\
+                 printf '{comma}\"{section}\":{{\"{key}\":%s}}' \"${{value:-{default}}}\"\n"
+            );
+        }
+        script += "printf '},\"effective\":{}}'\n";
+        fs::write(self.file("config dump", "run"), script).unwrap();
+        self
+    }
+
+    pub fn set_reply(&self, args: &str, stdout: &str, stderr: &str, exit: i32) {
+        fs::write(self.file(args, "out"), stdout).unwrap();
+        fs::write(self.file(args, "err"), stderr).unwrap();
+        fs::write(self.file(args, "exit"), exit.to_string()).unwrap();
     }
 
     pub fn hang(self, args: &str) -> Self {

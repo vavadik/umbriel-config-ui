@@ -10,7 +10,7 @@ use serde_json::Value as Json;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Value};
 use ts_rs::TS;
 
-use crate::config_tree::{LoadedConfig, Origin};
+use crate::config_tree::{LoadedConfig, Origin, value_json};
 use crate::editor::{self, Edit, EditError};
 use crate::message::{AppMessage, MessageCode};
 use crate::schema::{NAME, Schema, SchemaOption};
@@ -44,6 +44,28 @@ pub struct FileChange {
     /// None when there is no file.
     pub before: Option<String>,
     pub after: Option<String>,
+}
+
+/// Settings that can leave a display unusable.
+pub fn is_risky(path: &[String]) -> bool {
+    const KEYS: [&str; 7] = ["enabled", "mode", "scale", "transform", "position", "hdr", "bit_depth"];
+    matches!(path, [output, _, key, ..] if output == "output" && KEYS.contains(&key.as_str()))
+}
+
+/// The value Umbriel should use after the change. Null when nothing sets it.
+pub fn requested_value(schema: &Schema, change: &Change) -> Json {
+    let Some(option) = schema.find(&change.path) else { return Json::Null };
+    match new_value(option, &change.path, &change.action) {
+        Ok(Some(value)) => value_json(&value),
+        _ => option.default.clone().unwrap_or(Json::Null),
+    }
+}
+
+/// The changes that take these back. Files that include others come first here, so no file ever
+/// names a missing one.
+pub fn reversed(changes: Vec<FileChange>) -> Vec<FileChange> {
+    let swap = |change: FileChange| FileChange { path: change.path, before: change.after, after: change.before };
+    changes.into_iter().rev().map(swap).collect()
 }
 
 /// The new file texts, in write order: a file comes before the files that include it.

@@ -28,4 +28,12 @@ tree: ConfigTree | null, tree_error: AppMessage | null,
 /**
  * Lists whose entries in the files differ from what Umbriel uses.
  */
-mismatched_lists: Array<string>, };
+mismatched_lists: Array<string>, 
+/**
+ * False while the config has errors, can't be read, or isn't the user's own.
+ */
+can_save: boolean, 
+/**
+ * The settings that undo would take back.
+ */
+undo: Array<Array<string>> | null, };

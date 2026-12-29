@@ -4,20 +4,23 @@ pub mod editor;
 pub mod message;
 pub mod save;
 pub mod schema;
+pub mod session;
 pub mod settings;
 pub mod state;
 pub mod theme;
 pub mod umbriel;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use message::{AppMessage, MessageCode};
+use save::Change;
+use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
-use state::{ConfigState, load_state};
+use state::ConfigState;
 use theme::{Theme, watch_theme};
 use umbriel::UmbrielCli;
 
@@ -25,9 +28,36 @@ const UMBRIEL: &str = "umbriel";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[tauri::command]
-async fn load_config() -> Result<ConfigState, AppMessage> {
+async fn load_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
+    session.load().await
+}
+
+#[tauri::command]
+async fn save_changes(changes: Vec<Change>, session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+    session.save(changes).await
+}
+
+#[tauri::command]
+async fn undo_save(session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+    session.undo().await
+}
+
+#[tauri::command]
+async fn create_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
+    session.create_config().await
+}
+
+#[tauri::command]
+async fn clear_override(path: Vec<String>, session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
+    session.clear_override(&path).await
+}
+
+fn new_session() -> Session {
+    let env: Env = Arc::new(|name| std::env::var(name).ok());
     let cli = UmbrielCli::new(UMBRIEL, COMMAND_TIMEOUT);
-    Ok(load_state(&cli, &|name| std::env::var(name).ok()).await?.state)
+    // Without a home folder there is no user config either, so nothing is ever saved.
+    let folder = state_folder(&*env).unwrap_or_default();
+    Session::new(cli, env, folder)
 }
 
 /// The latest colours, for a window that loads after they arrived.
@@ -82,6 +112,7 @@ pub fn run() {
             }
         }))
         .manage(CurrentTheme::default())
+        .manage(Arc::new(new_session()))
         .manage(CurrentScrolling(Mutex::new(scrolling)))
         .setup(|app| {
             follow_theme(app.handle().clone());
@@ -89,6 +120,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_config,
+            save_changes,
+            undo_save,
+            create_config,
+            clear_override,
             current_theme,
             smooth_scrolling,
             set_smooth_scrolling,

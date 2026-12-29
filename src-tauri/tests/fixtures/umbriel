@@ -18,6 +18,10 @@ case "$*" in
   fi
   ;;
 esac
+if [ -e "$dir/$name.run" ]; then
+  . "$dir/$name.run"
+  exit 0
+fi
 if [ -e "$dir/$name.hang" ]; then
   echo $$ >"$dir/pid"
   exec sleep 30

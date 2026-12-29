@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use umbriel_settings_lib::config_tree::{LoadedConfig, ReadOnlyReason, load_config};
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
-use umbriel_settings_lib::save::{Action, Change, plan_changes};
+use umbriel_settings_lib::save::{Action, Change, plan_changes, reversed};
 
 struct Folder(TempDir);
 
@@ -221,4 +221,14 @@ fn a_change_without_effect_plans_nothing() {
     let folder = Folder::new(&[("general.toml", RADIUS_TEN)]);
     assert_eq!(folder.plan(vec![set(&RADIUS, json!(10))]).unwrap(), []);
     assert_eq!(folder.plan(vec![change(&GAP, Action::Reset)]).unwrap(), []);
+}
+
+#[test]
+fn undo_takes_references_away_first() {
+    let schema = serde_json::from_str(SCHEMA).unwrap();
+    let plan = plan_changes(&Folder::new(&[]).config(), &schema, &[set(&GAP, json!(5))]).unwrap();
+    let undo = reversed(plan);
+    let names: Vec<_> = undo.iter().map(|change| change.path.file_name().unwrap().to_str().unwrap()).collect();
+    assert_eq!(names, ["config.toml", "index.toml", "layout.toml"]);
+    assert_eq!((undo[0].after.as_deref(), &undo[2].after), (Some(MAIN), &None));
 }

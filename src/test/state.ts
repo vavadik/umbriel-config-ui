@@ -51,6 +51,8 @@ export function makeState(state: Partial<ConfigState> = {}): ConfigState {
     tree: makeTree(),
     tree_error: null,
     mismatched_lists: [],
+    can_save: true,
+    undo: null,
     ...state,
   }
 }
