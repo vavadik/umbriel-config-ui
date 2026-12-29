@@ -7,8 +7,11 @@ use common::setup::{MAIN, Setup, VALIDATE, change, gap, problem, validation};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use umbriel_settings_lib::display::{Trial, TrialEnd, TrialEnded, TrialStart};
+use umbriel_settings_lib::export::ExportChoice;
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
 use umbriel_settings_lib::save::{Action, Change};
+use umbriel_settings_lib::session::UndoLabel;
+use umbriel_settings_lib::transfer::run::ImportChoice;
 
 const NAME: &str = "Dell U27.5 X";
 const SHORT: Duration = Duration::from_millis(200);
@@ -136,7 +139,8 @@ async fn keeping_saves_first_and_then_clears() {
     assert!(display.saved().contains("scale = 1.5"));
     assert_eq!(display.calls(), ["set scale 1.5", "unset scale"]);
     assert!(display.0.fake.copied().contains("scale = 1.5"));
-    assert_eq!(result.state.unwrap().undo.unwrap(), [["output", NAME, "scale"]]);
+    let path = ["output", NAME, "scale"].map(String::from).to_vec();
+    assert_eq!(result.state.unwrap().undo, Some(UndoLabel::Settings(vec![path])));
     assert!(matches!(end(events).await, TrialEnd::Kept));
     assert!(!display.note());
 }
@@ -174,7 +178,10 @@ async fn nothing_else_changes_during_a_trial() {
     let save = session.save(gap(1)).await.unwrap_err();
     let undo = session.undo().await.unwrap_err();
     let clear = session.clear_override(&setting("scale", Action::Reset).path).await.unwrap_err();
-    for error in [second, save, undo, clear] {
+    let preview = session.preview(1, ImportChoice::Replace { displays: true }).await.unwrap_err();
+    let apply = session.apply(1).await.unwrap_err();
+    let export = session.export(ExportChoice::default(), "/nowhere/x".into()).await.unwrap_err();
+    for error in [second, save, undo, clear, preview, apply, export] {
         assert_eq!(error.code, MessageCode::TrialRunning);
     }
     assert_eq!(display.calls(), ["set scale 1.5"]);

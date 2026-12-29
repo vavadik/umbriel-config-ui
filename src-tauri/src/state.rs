@@ -8,6 +8,7 @@ use ts_rs::TS;
 use crate::config_tree::{ConfigTree, LoadedConfig, load_config};
 use crate::message::AppMessage;
 use crate::schema::Schema;
+use crate::session::UndoLabel;
 use crate::umbriel::{Diagnostic, UmbrielCli};
 
 /// Everything the interface shows.
@@ -30,8 +31,7 @@ pub struct ConfigState {
     pub mismatched_lists: Vec<Vec<String>>,
     /// False while the config has errors, can't be read, or isn't the user's own.
     pub can_save: bool,
-    /// The settings that undo would take back.
-    pub undo: Option<Vec<Vec<String>>>,
+    pub undo: Option<UndoLabel>,
 }
 
 pub struct Loaded {
@@ -40,10 +40,7 @@ pub struct Loaded {
     pub config: Option<LoadedConfig>,
 }
 
-pub async fn load_state(
-    cli: &UmbrielCli,
-    env: &(dyn Fn(&str) -> Option<String> + Sync),
-) -> Result<Loaded, AppMessage> {
+pub async fn load_state(cli: &UmbrielCli, env: &(dyn Fn(&str) -> Option<String> + Sync)) -> Result<Loaded, AppMessage> {
     let (schema, validation, dump) = tokio::try_join!(cli.schema(), cli.validate(), cli.dump())?;
 
     let config_path = PathBuf::from(&validation.path);

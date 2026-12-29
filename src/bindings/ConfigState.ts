@@ -3,6 +3,7 @@ import type { AppMessage } from "./AppMessage";
 import type { ConfigTree } from "./ConfigTree";
 import type { Diagnostic } from "./Diagnostic";
 import type { Schema } from "./Schema";
+import type { UndoLabel } from "./UndoLabel";
 import type { JsonValue } from "./serde_json/JsonValue";
 
 /**
@@ -32,8 +33,4 @@ mismatched_lists: Array<Array<string>>,
 /**
  * False while the config has errors, can't be read, or isn't the user's own.
  */
-can_save: boolean, 
-/**
- * The settings that undo would take back.
- */
-undo: Array<Array<string>> | null, };
+can_save: boolean, undo: UndoLabel | null, };

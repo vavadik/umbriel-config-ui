@@ -184,8 +184,19 @@ impl Staged {
             needed.insert(&include.from);
         }
 
+        // Umbriel looks for a shader under its own name, so a copy with another name is no use. One
+        // that is there already is good enough for the check.
+        let is_config = |path: &Path| {
+            path == config.root
+                || path.extension().is_some_and(|end| end == "toml")
+                || config.includes.iter().any(|include| include.to == path)
+        };
         let mut staged = Self { files: Vec::new(), folders: Vec::new() };
         for &file in &needed {
+            if !is_config(file) {
+                staged.create_new(file, new[file]).map_err(|error| write_failed(file, &error))?;
+                continue;
+            }
             let text = new.get(file).copied().or_else(|| config.texts.get(file).map(String::as_str)).unwrap_or("");
             let folder = file.parent().unwrap_or(Path::new(""));
             let text = editor::rename_includes(text, &|raw| {
@@ -203,12 +214,27 @@ impl Staged {
     }
 
     fn write(&mut self, folder: &Path, copy: &Path, text: &str) -> io::Result<()> {
-        if !folder.exists() {
-            fs::create_dir_all(folder)?;
-            self.folders.push(folder.to_path_buf());
-        }
+        self.create_folder(folder)?;
         self.files.push(copy.to_path_buf());
         write_private(copy, text)
+    }
+
+    fn create_new(&mut self, path: &Path, text: &str) -> io::Result<()> {
+        if fs::symlink_metadata(path).is_ok() {
+            return Ok(());
+        }
+        self.create_folder(path.parent().unwrap_or(Path::new("")))?;
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+        // Only now it is certain that the file is the app's own.
+        self.files.push(path.to_path_buf());
+        file.write_all(text.as_bytes())
+    }
+
+    fn create_folder(&mut self, folder: &Path) -> io::Result<()> {
+        let missing: Vec<_> = folder.ancestors().take_while(|folder| !folder.exists()).map(PathBuf::from).collect();
+        // The innermost one is removed first.
+        self.folders.splice(0..0, missing);
+        fs::create_dir_all(folder)
     }
 }
 

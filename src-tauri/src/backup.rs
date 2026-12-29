@@ -86,15 +86,19 @@ fn manifest(backup: &Path) -> Option<Manifest> {
 /// Returns the folder of the new backup.
 pub fn create(folder: &Path, texts: &BTreeMap<PathBuf, String>, now: OffsetDateTime) -> Result<PathBuf, AppMessage> {
     let failed = |error: io::Error| AppMessage::new(MessageCode::BackupFailed, [("detail", &error.to_string())]);
-    let created = now
-        .format(format_description!("[year]-[month]-[day]T[hour]-[minute]-[second]Z"))
-        .expect("the format only uses parts every date has");
+    let created = time_text(now);
     fs::create_dir_all(folder).map_err(failed)?;
     let backup = new_folder(folder, &created).map_err(failed)?;
     copy(&backup, texts, created).map_err(failed)?;
     // An old backup that can't be removed is no reason to stop a save.
     let _ = prune(folder);
     Ok(backup)
+}
+
+/// In UTC, as `2026-12-29T18-00-00Z`.
+pub(crate) fn time_text(time: OffsetDateTime) -> String {
+    let format = format_description!("[year]-[month]-[day]T[hour]-[minute]-[second]Z");
+    time.format(format).expect("the format only uses parts every date has")
 }
 
 fn new_folder(folder: &Path, name: &str) -> io::Result<PathBuf> {

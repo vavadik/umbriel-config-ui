@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useConfigStore } from '@/stores/config'
 import { X } from '@lucide/vue'
 import { useTimeoutFn } from '@vueuse/core'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const DURATION = 8000
@@ -19,6 +19,12 @@ watch([() => config.notice, isHovered, isFocused], ([notice]) => {
   stop()
   const isUrgent = notice?.kind === 'failed' || notice?.kind === 'leftover'
   if (notice && !isUrgent && !isHovered.value && !isFocused.value) start()
+})
+
+const labels = computed(() => {
+  if (!config.notice || !('labels' in config.notice)) return ''
+  const { labels } = config.notice
+  return typeof labels === 'string' ? t(`transfer.name.${labels}`) : labels.join(', ')
 })
 
 function close() {
@@ -50,7 +56,7 @@ function close() {
         <Button size="sm" variant="outline" @click="config.clearLeftover()">{{ t('trial.back') }}</Button>
       </template>
       <span v-else class="wrap-anywhere">
-        {{ t(`notices.${config.notice.kind}`, { settings: config.notice.labels.join(', ') }) }}
+        {{ t(`notices.${config.notice.kind}`, { settings: labels }) }}
       </span>
       <Button
         v-if="config.notice.kind === 'saved' || config.notice.kind === 'not_applied'"

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use umbriel_settings_lib::message::MessageCode;
 use umbriel_settings_lib::request::{EntryRef, ListChange, Request};
 use umbriel_settings_lib::save::{Action, Change};
-use umbriel_settings_lib::session::SaveResult;
+use umbriel_settings_lib::session::{SaveResult, UndoLabel};
 
 const RULES: &str = "# First\n[[window_rule]]\nmatch.title = \"a\"\nopacity = 0.5\n\n\
                      [[window_rule]]\nmatch.title = \"b\"\n\n# Last\n[[window_rule]]\nmatch.title = \"c\"\n";
@@ -91,7 +91,7 @@ async fn editing_an_entry_changes_only_its_file() {
     let result = lists.edit("a", "opacity", Action::Set(json!(1))).await.unwrap();
     assert!(result.applied);
     assert_eq!(lists.0.read("general.toml"), RULES.replace("0.5", "1.0"));
-    assert_eq!(result.state.unwrap().undo, Some(vec![vec!["window_rule".into()]]));
+    assert_eq!(result.state.unwrap().undo, Some(UndoLabel::Settings(vec![vec!["window_rule".into()]])));
     lists.edit("a", "opacity", Action::Reset).await.unwrap();
     assert_eq!(lists.0.read("general.toml"), RULES.replace("opacity = 0.5\n", ""));
 }

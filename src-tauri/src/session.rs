@@ -20,7 +20,9 @@ use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
 use crate::message::{AppMessage, MessageCode};
 use crate::request::{NameChange, Request};
 use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
+use crate::schema::Schema;
 use crate::state::{ConfigState, Loaded, list_in, load_state, same_value, user_config_path, value_at};
+use crate::transfer::run::{Opened, Ready};
 use crate::umbriel::{Display, OpenWindow, UmbrielCli};
 
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -30,7 +32,7 @@ const RETRY: Duration = Duration::from_millis(200);
 
 pub struct Session {
     pub(crate) cli: UmbrielCli,
-    env: Env,
+    pub(crate) env: Env,
     pub(crate) state_folder: PathBuf,
     confirm: Duration,
     pub(crate) trial_length: Duration,
@@ -48,14 +50,33 @@ pub(crate) struct Inner {
     pub trials: u32,
     /// Made before the first save of this run.
     pub backup: Option<PathBuf>,
+    /// The config was loaded without the interface asking for it.
+    pub is_unseen: bool,
+    /// What the last export offer was about.
+    pub exported: Option<(LoadedConfig, Schema)>,
+    /// How many imports were opened or shown.
+    pub offers: u32,
+    pub opened: Option<Opened>,
+    pub ready: Option<Ready>,
+}
+
+/// What undo would take back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case", tag = "kind", content = "paths")]
+#[ts(export)]
+pub enum UndoLabel {
+    Settings(Vec<Vec<String>>),
+    Import,
+    Restore,
 }
 
 pub(crate) struct UndoStep {
-    changes: Vec<FileChange>,
+    pub changes: Vec<FileChange>,
     /// What Umbriel used before, for each changed setting.
-    values: Vec<(Vec<String>, Value)>,
-    /// The rotation or resolution the display used before, as TOML.
-    pub live: Option<String>,
+    pub values: Vec<(Vec<String>, Value)>,
+    /// The rotations and resolutions that displays used before, as TOML.
+    pub live: Vec<(Vec<String>, String)>,
+    pub label: UndoLabel,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -115,7 +136,9 @@ impl Session {
     }
 
     pub async fn load(&self) -> Result<ConfigState, AppMessage> {
-        self.reload(&mut *self.inner.lock().await).await
+        let inner = &mut *self.inner.lock().await;
+        inner.is_unseen = false;
+        self.reload(inner).await
     }
 
     pub async fn save(&self, request: impl Into<Request>) -> Result<SaveResult, AppMessage> {
@@ -146,11 +169,14 @@ impl Session {
         }
         write(&step.changes, inner.backup.as_deref())?;
         let step = inner.undo.pop().expect("checked above");
-        let mut applied =
-            self.confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path)))).await;
+        let is_back = |values: &Value| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path)));
+        let mut applied = match step.label {
+            UndoLabel::Settings(_) => self.confirm(is_back).await,
+            _ => self.confirm_large(is_back).await,
+        };
         let state = self.read_back(inner).await.ok();
-        if let (Some(live), [(path, _)]) = (step.live, step.values.as_slice()) {
-            applied &= self.settle(inner, path, Some(live)).await.is_ok();
+        for (path, live) in step.live {
+            applied &= self.settle(inner, &path, Some(live)).await.is_ok();
         }
         Ok(SaveResult { state, applied })
     }
@@ -202,7 +228,7 @@ impl Session {
     /// Waits for a running save, so the app's own changes don't count.
     pub async fn changed_on_disk(&self) -> bool {
         let inner = self.inner.lock().await;
-        let Some(loaded) = &inner.loaded else { return true };
+        let Some(loaded) = inner.loaded.as_ref().filter(|_| !inner.is_unseen) else { return true };
         let new_config = || user_config_path(&*self.env).is_some_and(|path| path.exists());
         match &loaded.config {
             // The unreadable file isn't known, so any event may be the repair.
@@ -232,7 +258,7 @@ impl Session {
         inner.loaded = None;
         let env = self.env.clone();
         let mut loaded = load_state(&self.cli, &move |name| env(name)).await?;
-        loaded.state.undo = inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
+        loaded.state.undo = inner.undo.last().map(|step| step.label.clone());
         self.loaded.notify_one();
         Ok(inner.loaded.insert(loaded).state.clone())
     }
@@ -300,7 +326,8 @@ impl Session {
         };
         let values: Vec<_> =
             paths.into_iter().map(|path| (path.clone(), value_at(&state.values, &path).clone())).collect();
-        inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone(), live: None });
+        let label = UndoLabel::Settings(values.iter().map(|(path, _)| path.clone()).collect());
+        inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone(), live: Vec::new(), label });
         let applied = self
             .confirm(|now| {
                 values.iter().zip(&expected).all(|((path, old), expected)| {
@@ -315,14 +342,26 @@ impl Session {
 
     pub(crate) fn back_up(&self, backup: &mut Option<PathBuf>, config: &LoadedConfig) -> Result<(), AppMessage> {
         if backup.is_none() {
-            let folder = self.state_folder.join("backups");
-            *backup = Some(backup::create(&folder, &config.texts, OffsetDateTime::now_utc())?);
+            *backup = Some(backup::create(&self.backup_folder(), &config.texts, OffsetDateTime::now_utc())?);
         }
         Ok(())
     }
 
+    pub(crate) fn backup_folder(&self) -> PathBuf {
+        self.state_folder.join("backups")
+    }
+
     pub(crate) async fn confirm(&self, is_used: impl Fn(&Value) -> bool) -> bool {
-        let end = Instant::now() + self.confirm;
+        self.confirm_for(self.confirm, is_used).await
+    }
+
+    /// For many files at once, which take Umbriel longer.
+    pub(crate) async fn confirm_large(&self, is_used: impl Fn(&Value) -> bool) -> bool {
+        self.confirm_for(self.confirm * 5 / 2, is_used).await
+    }
+
+    async fn confirm_for(&self, limit: Duration, is_used: impl Fn(&Value) -> bool) -> bool {
+        let end = Instant::now() + limit;
         loop {
             if self.cli.dump().await.is_ok_and(|dump| is_used(&dump.base)) {
                 return true;
@@ -354,7 +393,7 @@ fn renamed(values: &Value, after: &ConfigTree, change: &NameChange) -> Vec<(Vec<
 }
 
 /// The first file that differs from what was loaded.
-fn changed_file(config: &LoadedConfig) -> Option<String> {
+pub(crate) fn changed_file(config: &LoadedConfig) -> Option<String> {
     let edited = config.texts.iter().find(|(path, text)| fs::read_to_string(path).ok().as_ref() != Some(text));
     let edited = edited.map(|(path, _)| path.display().to_string());
     let appeared = || {

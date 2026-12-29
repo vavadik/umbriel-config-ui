@@ -15,7 +15,7 @@ use tokio::time::sleep;
 use toml_edit::Value;
 use ts_rs::TS;
 
-use crate::config_tree::unreadable;
+use crate::config_tree::{LoadedConfig, unreadable};
 use crate::editor::{self, Edit};
 use crate::message::{AppMessage, MessageCode};
 use crate::request::NameChange;
@@ -25,6 +25,7 @@ use crate::save::{
 };
 use crate::session::{Inner, SaveResult, Session};
 use crate::state::{ConfigState, Loaded, same_value, value_at};
+use crate::transfer::values_of;
 use crate::umbriel::Output;
 
 const NOTE: &str = "trial.json";
@@ -203,7 +204,8 @@ impl Session {
             }
         };
         if inner.undo.len() > steps {
-            inner.undo.last_mut().expect("just added").live = note.live.clone();
+            let live = note.live.clone().map(|live| (note.path.clone(), live));
+            inner.undo.last_mut().expect("just added").live = live.into_iter().collect();
         }
         // If this fails, the temporary value is the same as the saved one, so nothing looks wrong.
         let _ = self.persist(|| self.cli.clear_override(&change.path)).await;
@@ -466,12 +468,61 @@ impl Session {
     }
 }
 
+type Sections = BTreeMap<String, BTreeMap<String, Json>>;
+
+impl Session {
+    /// Whether another config changes something risky about a connected display.
+    pub(crate) async fn changes_display(&self, now: &Loaded, after: &LoadedConfig) -> Result<bool, AppMessage> {
+        let before = match &now.config {
+            Some(config) => risky_sections(values_of(config)),
+            // All that is known is what Umbriel still uses.
+            None => risky_sections(flat_sections(&now.state.values["output"])),
+        };
+        let after = risky_sections(values_of(after));
+        if before == after {
+            return Ok(false);
+        }
+        let outputs = self.cli.outputs().await?;
+        let changes = |output: &Output| match (used_by(output, &before), used_by(output, &after)) {
+            (None, None) => false,
+            (Some(a), Some(b)) => {
+                a.len() != b.len() || !a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same_value(a, b)))
+            }
+            _ => true,
+        };
+        if !outputs.iter().any(changes) {
+            return Ok(false);
+        }
+        let stays_on =
+            |output: &Output| used_by(output, &after).is_none_or(|set| set.get("enabled") != Some(&false.into()));
+        if outputs.iter().any(stays_on) { Ok(true) } else { Err(AppMessage::new(MessageCode::LastDisplay, [])) }
+    }
+}
+
+fn risky_sections(values: BTreeMap<Vec<String>, Json>) -> Sections {
+    let mut sections = Sections::new();
+    // Umbriel takes a section even when there is nothing risky in it.
+    for (path, value) in values.into_iter().filter(|(path, _)| path.len() > 2 && path[0] == "output") {
+        let section = sections.entry(path[1].clone()).or_default();
+        if is_risky(&path) && !value.is_null() {
+            section.insert(path[2..].join("."), value);
+        }
+    }
+    sections
+}
+
+fn flat_sections(outputs: &Json) -> BTreeMap<Vec<String>, Json> {
+    let sections = outputs.as_object().into_iter().flatten();
+    let fields = sections.flat_map(|(name, section)| {
+        let fields = section.as_object().into_iter().flatten();
+        fields.map(|(key, value)| (vec!["output".into(), name.clone(), key.clone()], value.clone()))
+    });
+    fields.collect()
+}
+
 /// The settings a display gets. Umbriel takes only one section, and the one with what the display
 /// is wins over the one with its port.
-fn used_by<'a>(
-    output: &Output,
-    sections: &'a BTreeMap<String, BTreeMap<String, Json>>,
-) -> Option<&'a BTreeMap<String, Json>> {
+fn used_by<'a>(output: &Output, sections: &'a Sections) -> Option<&'a BTreeMap<String, Json>> {
     let named = |name: &String| sections.iter().find(|(section, _)| section.eq_ignore_ascii_case(name));
     let found = output.config_name.as_ref().and_then(named).or_else(|| named(&output.name));
     found.map(|(_, settings)| settings).filter(|settings| !settings.is_empty())

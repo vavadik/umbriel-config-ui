@@ -16,7 +16,7 @@ use crate::schema::Schema;
 
 const NOCTALIA: &str = "noctalia.toml";
 /// What belongs to a computer, not to a setup.
-const HARDWARE: [&str; 2] = ["output", "drm"];
+pub(super) const HARDWARE: [&str; 2] = ["output", "drm"];
 
 pub struct NewConfig {
     pub root: PathBuf,

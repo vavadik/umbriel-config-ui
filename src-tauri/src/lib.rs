@@ -29,7 +29,9 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+use backup::BackupInfo;
 use display::TrialStart;
+use export::{ExportChoice, ExportOffer, StillThere};
 use message::{AppMessage, MessageCode};
 use request::Request;
 use save::Change;
@@ -37,6 +39,7 @@ use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
 use state::ConfigState;
 use theme::{Theme, watch_theme};
+use transfer::run::{ImportChoice, ImportOffer, Preview, Source};
 use umbriel::{Display, OpenWindow, UmbrielCli};
 
 const UMBRIEL: &str = "umbriel";
@@ -136,6 +139,65 @@ fn stop_recording(app: AppHandle) {
 #[tauri::command]
 async fn choose_file(window: tauri::WebviewWindow, title: String, current: Option<String>) -> Option<String> {
     files::choose(window, title, current).await
+}
+
+/// None when the user cancels.
+#[tauri::command]
+async fn choose_export_target(window: tauri::WebviewWindow, title: String, name: String) -> Option<String> {
+    files::choose_target(window, title, name).await
+}
+
+/// Only files of the config, whatever the page asks for.
+#[tauri::command]
+async fn open_file(
+    window: tauri::WebviewWindow,
+    path: String,
+    session: State<'_, Arc<Session>>,
+) -> Result<(), AppMessage> {
+    let failed = |detail: &str| AppMessage::new(MessageCode::OpenFailed, [("file", &*path), ("detail", detail)]);
+    if !session.is_config_file(&path).await {
+        return Err(failed("it isn't part of the config"));
+    }
+    files::open(window, path.clone()).await.map_err(|detail| failed(&detail))
+}
+
+#[tauri::command]
+async fn export_offer(session: State<'_, Arc<Session>>) -> Result<ExportOffer, AppMessage> {
+    session.export_offer().await
+}
+
+/// Gives back where values that were left out are still written.
+#[tauri::command]
+async fn export_config(
+    choice: ExportChoice,
+    target: PathBuf,
+    session: State<'_, Arc<Session>>,
+) -> Result<Vec<StillThere>, AppMessage> {
+    session.export(choice, target).await
+}
+
+#[tauri::command]
+async fn list_backups(session: State<'_, Arc<Session>>) -> Result<Vec<BackupInfo>, ()> {
+    Ok(session.backups().await)
+}
+
+#[tauri::command]
+async fn open_source(source: Source, session: State<'_, Arc<Session>>) -> Result<ImportOffer, AppMessage> {
+    session.open_source(source).await
+}
+
+#[tauri::command]
+async fn preview_import(
+    offer: u32,
+    choice: ImportChoice,
+    session: State<'_, Arc<Session>>,
+) -> Result<Preview, AppMessage> {
+    session.preview(offer, choice).await
+}
+
+#[tauri::command]
+async fn apply_import(preview: u32, session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
+    session.apply(preview).await
 }
 
 fn new_session() -> Session {
@@ -253,6 +315,14 @@ pub fn run() {
             start_recording,
             stop_recording,
             choose_file,
+            choose_export_target,
+            open_file,
+            export_offer,
+            export_config,
+            list_backups,
+            open_source,
+            preview_import,
+            apply_import,
             smooth_scrolling,
             set_smooth_scrolling,
             restart

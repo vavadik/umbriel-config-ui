@@ -23,7 +23,8 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 
 export type Notice =
-  | { kind: 'saved' | 'undone' | 'not_applied'; labels: string[] }
+  /** The labels of the settings, or a key of `transfer.name`. */
+  | { kind: 'saved' | 'undone' | 'not_applied'; labels: string[] | 'import' | 'restore' }
   | { kind: 'timed_out' }
   /** A killed app left a display setting behind. */
   | { kind: 'leftover'; path: string[] }
@@ -332,8 +333,9 @@ export const useConfigStore = defineStore('config', () => {
 
   function undo(): Promise<void> {
     return enqueue(async () => {
-      const paths = state.value?.undo ?? []
-      await attempt(async () => show(await ipc.undoSave(), 'undone', paths.map(labelOf)))
+      const undo = state.value?.undo
+      const labels = undo?.kind === 'settings' ? undo.paths.map(labelOf) : (undo?.kind ?? [])
+      await attempt(async () => show(await ipc.undoSave(), 'undone', labels))
     })
   }
 
@@ -362,7 +364,7 @@ export const useConfigStore = defineStore('config', () => {
     }
   }
 
-  async function show(result: SaveResult, kind: 'saved' | 'undone', labels: string[]) {
+  async function show(result: SaveResult, kind: 'saved' | 'undone', labels: string[] | 'import' | 'restore') {
     notice.value = { kind: result.applied ? kind : 'not_applied', labels }
     if (result.state) state.value = result.state
     // It is saved, but reading the settings failed.

@@ -440,6 +440,22 @@
       "title": "A file isn't used",
       "body": "Nothing in the imported config uses {file}."
     },
+    "import_changed": {
+      "title": "Your config has changed",
+      "body": "{file} was edited since you looked at the changes, so nothing was changed. Look at them again."
+    },
+    "import_over": {
+      "title": "This is out of date",
+      "body": "Close this window and start again."
+    },
+    "import_has_errors": {
+      "title": "This config has errors",
+      "body": "Umbriel wouldn't accept it, so nothing was changed."
+    },
+    "open_failed": {
+      "title": "The file wasn't opened",
+      "body": "No app could open {file}: {detail}"
+    },
     "save_file_changed": {
       "title": "A config file was changed elsewhere",
       "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."
@@ -497,6 +513,12 @@
     "fixed": "Set by the {variable} environment variable. Start the app without it to use this switch.",
     "needsRestart": "Restart the app to apply this.",
     "restart": "Restart now"
+  },
+  "transfer": {
+    "name": {
+      "import": "the imported config",
+      "restore": "the restored backup"
+    }
   },
   "trial": {
     "title": "Keep this display setting?",

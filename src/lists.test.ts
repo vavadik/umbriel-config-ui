@@ -335,7 +335,7 @@ test('passes are a list inside their preset', async () => {
 })
 
 test('undo names the list', async () => {
-  const { app } = await openApp({ ...three(), undo: [LIST] }, { section })
+  const { app } = await openApp({ ...three(), undo: { kind: 'settings', paths: [LIST] } }, { section })
   await useConfigStore().undo()
   await flushPromises()
   expect(app.get('[data-notice]').text()).toContain('Window rule')

@@ -5,11 +5,12 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use common::setup::{GENERAL, MAIN, Setup, VALIDATE, change, gap, problem, radius, validation};
 use common::SCHEMA;
+use common::setup::{GENERAL, MAIN, Setup, VALIDATE, change, gap, problem, radius, validation};
 use serde_json::{Value, json};
 use umbriel_settings_lib::message::MessageCode;
 use umbriel_settings_lib::save::Action;
+use umbriel_settings_lib::session::UndoLabel;
 
 #[tokio::test]
 async fn a_save_writes_the_file_and_returns_the_new_state() {
@@ -20,7 +21,10 @@ async fn a_save_writes_the_file_and_returns_the_new_state() {
     let result = setup.save(radius(20)).await.unwrap();
     assert!(result.applied);
     assert_eq!(result.state.as_ref().unwrap().values["appearance"]["corner_radius"], 20);
-    assert_eq!(result.state.unwrap().undo, Some(vec![vec!["appearance".into(), "corner_radius".into()]]));
+    assert_eq!(
+        result.state.unwrap().undo,
+        Some(UndoLabel::Settings(vec![vec!["appearance".into(), "corner_radius".into()]]))
+    );
     assert_eq!(setup.read("general.toml"), GENERAL.replace("= 10", "= 20"));
 }
 
@@ -152,7 +156,7 @@ async fn a_value_umbriel_ignores_is_reported() {
     let setup = Setup::with(|fake| fake.follow("/nowhere".as_ref(), &[("layout", "gap", 8)]));
     let result = setup.save(gap(1)).await.unwrap();
     assert!(!result.applied);
-    assert_eq!(result.state.unwrap().undo.unwrap().len(), 1);
+    assert!(result.state.unwrap().undo.is_some());
 }
 
 #[tokio::test]

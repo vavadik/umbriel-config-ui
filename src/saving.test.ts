@@ -48,7 +48,7 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
       const option = schema.options.find((option) => option.path === path.join('.'))!
       setValue(values, path, action.kind === 'set' ? action.value : (option.default as JsonValue))
     }
-    state = { ...state, values, undo: changes.map(({ path }) => path) }
+    state = { ...state, values, undo: { kind: 'settings', paths: changes.map(({ path }) => path) } }
     return { state, applied: true }
   }
   mockWindows('main')
@@ -293,6 +293,16 @@ test('says what was saved, with Undo, for eight seconds', async () => {
   await vi.advanceTimersByTimeAsync(10)
   expect(calls.at(-1)![0]).toBe('undo_save')
   expect(notice(app).text()).toContain('Undone')
+})
+
+test.each([
+  ['import', 'the imported config'],
+  ['restore', 'the restored backup'],
+] as const)('an undone %s has a name', async (kind, name) => {
+  const { app } = await open({ undo: { kind } })
+  await app.get('header [data-undo]').trigger('click')
+  await flushPromises()
+  expect(notice(app).text()).toContain(`Undone: ${name}`)
 })
 
 test('says when Umbriel still uses the old value', async () => {
