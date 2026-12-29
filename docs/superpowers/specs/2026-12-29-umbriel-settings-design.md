@@ -250,6 +250,12 @@ A wrong display setting can leave the screen black, so this is needed from the m
 - If the app itself closes unexpectedly, it offers to clear leftovers at next start.
 - The last enabled display can't be turned off.
 
+### App settings
+
+The app's own settings are on a separate page below the sections, and are saved in `~/.config/umbriel-settings/settings.json`, outside the Umbriel config. A missing or damaged file means defaults.
+
+- **Smooth scrolling**, off by default: sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when the app starts. Measured on a 240 Hz display: 63 frames per second without it, 241 with it, for much more CPU while scrolling. WebKit reads the variable only at start, so the page offers a restart. A variable set by the user wins and locks the switch.
+
 ### Descriptions
 
 Labels and help text are written by hand in one file, `descriptions/en.toml`, keyed by schema path:

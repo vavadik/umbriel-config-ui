@@ -13,6 +13,7 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 - Search by name, description or TOML path, and "Only my changes".
 - Config errors with file and line.
 - The app uses Umbriel's colors and follows them live.
+- "Smooth scrolling" under App Settings, off by default.
 
 Appearance and General have descriptions. The other sections still use names made from the setting's key.
 
@@ -28,6 +29,19 @@ Appearance and General have descriptions. The other sections still use names mad
 pnpm install
 pnpm tauri dev
 ```
+
+To build and start the release version:
+
+```sh
+pnpm tauri build --no-bundle
+./src-tauri/target/release/umbriel-settings
+```
+
+## Smooth scrolling
+
+WebKitGTK, which draws the window, can be limited to about 60 frames per second even on faster displays. "Smooth scrolling" removes the limit by starting the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. It uses more CPU while something moves, and needs an app restart.
+
+If you set that variable yourself, it overrides the switch. `0` keeps WebKit's default.
 
 ## Documentation
 

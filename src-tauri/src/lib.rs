@@ -1,6 +1,7 @@
 pub mod config_tree;
 pub mod message;
 pub mod schema;
+pub mod settings;
 pub mod state;
 pub mod theme;
 pub mod umbriel;
@@ -11,7 +12,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use message::AppMessage;
+use message::{AppMessage, MessageCode};
+use settings::{AppSettings, SmoothScrolling};
 use state::{ConfigState, load_state};
 use theme::{Theme, watch_theme};
 use umbriel::UmbrielCli;
@@ -42,7 +44,32 @@ fn follow_theme(app: AppHandle) {
     }));
 }
 
+struct CurrentScrolling(Mutex<SmoothScrolling>);
+
+#[tauri::command]
+fn smooth_scrolling(current: State<CurrentScrolling>) -> SmoothScrolling {
+    *current.0.lock().unwrap()
+}
+
+/// Takes effect after a restart.
+#[tauri::command]
+fn set_smooth_scrolling(on: bool, current: State<CurrentScrolling>) -> Result<SmoothScrolling, AppMessage> {
+    let path = settings::settings_path(&|name| std::env::var(name).ok()).ok_or_else(|| {
+        AppMessage::new(MessageCode::SettingsNotSaved, [("file", "settings.json"), ("detail", "HOME is not set")])
+    })?;
+    settings::save(&path, &AppSettings { smooth_scrolling: on })?;
+    let mut scrolling = current.0.lock().unwrap();
+    scrolling.saved = on;
+    Ok(*scrolling)
+}
+
+#[tauri::command]
+fn restart(app: AppHandle) {
+    app.request_restart();
+}
+
 pub fn run() {
+    let scrolling = settings::apply_at_start();
     tauri::Builder::default()
         // Must be the first plugin, so a second launch stops before doing anything else.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -52,11 +79,18 @@ pub fn run() {
             }
         }))
         .manage(CurrentTheme::default())
+        .manage(CurrentScrolling(Mutex::new(scrolling)))
         .setup(|app| {
             follow_theme(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_config, current_theme])
+        .invoke_handler(tauri::generate_handler![
+            load_config,
+            current_theme,
+            smooth_scrolling,
+            set_smooth_scrolling,
+            restart
+        ])
         .run(tauri::generate_context!())
         .expect("failed to start Umbriel Settings");
 }

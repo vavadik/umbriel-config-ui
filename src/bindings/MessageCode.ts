@@ -3,4 +3,4 @@
 /**
  * What went wrong. The interface turns each code into a sentence.
  */
-export type MessageCode = "umbriel_not_installed" | "umbriel_not_running" | "umbriel_timed_out" | "umbriel_failed" | "umbriel_bad_output" | "config_unreadable";
+export type MessageCode = "umbriel_not_installed" | "umbriel_not_running" | "umbriel_timed_out" | "umbriel_failed" | "umbriel_bad_output" | "config_unreadable" | "settings_not_saved";

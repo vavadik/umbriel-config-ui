@@ -14,6 +14,7 @@ pub enum MessageCode {
     UmbrielFailed,
     UmbrielBadOutput,
     ConfigUnreadable,
+    SettingsNotSaved,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

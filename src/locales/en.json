@@ -95,6 +95,19 @@
     "unexpected": {
       "title": "Something went wrong",
       "body": "{detail}"
+    },
+    "settings_not_saved": {
+      "title": "The setting wasn't saved",
+      "body": "{file}: {detail}"
     }
+  },
+  "appSettings": {
+    "title": "App Settings",
+    "help": "These settings are for this app only. They don't change your Umbriel config.",
+    "smoothScrolling": "Smooth scrolling",
+    "smoothScrollingHelp": "Scroll at the full refresh rate of your display instead of about 60 frames per second. Uses more CPU while something moves.",
+    "fixed": "Set by the {variable} environment variable. Start the app without it to use this switch.",
+    "needsRestart": "Restart the app to apply this.",
+    "restart": "Restart now"
   }
 }

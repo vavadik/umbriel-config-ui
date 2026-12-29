@@ -1,5 +1,6 @@
 import type { AppMessage } from '@/bindings/AppMessage'
 import type { ConfigState } from '@/bindings/ConfigState'
+import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import { createAppI18n } from '@/i18n'
 import { makeState, makeTree } from '@/test/state'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
@@ -40,7 +41,9 @@ const changedState = () =>
 
 test('lists all 18 sections and opens Appearance first', async () => {
   const app = await open(makeState())
-  expect(nav(app)).toHaveLength(18)
+  // And the app's own settings, below them.
+  expect(nav(app)).toHaveLength(18 + 1)
+  expect(nav(app).at(-1)!.text()).toBe('App Settings')
   expect(heading(app)).toBe('Appearance')
   expect(app.find('[aria-current=page]').text()).toBe('Appearance')
 })
@@ -183,4 +186,61 @@ test('Ctrl+F focuses the search', async () => {
   const app = await open(makeState())
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }))
   expect(document.activeElement).toBe(app.find('input[type=search]').element)
+})
+
+describe('App Settings', () => {
+  const off: SmoothScrolling = { saved: false, active: false, fixed: false }
+
+  /** Opens the page and records the commands that change something. */
+  async function openAppSettings(scrolling: SmoothScrolling, failure?: AppMessage) {
+    const calls: unknown[] = []
+    mockIPC((command, payload) => {
+      if (command === 'load_config') return makeState()
+      if (command === 'smooth_scrolling') return scrolling
+      calls.push([command, payload])
+      if (failure) throw failure
+      if (command === 'set_smooth_scrolling') return { ...scrolling, saved: (payload as { on: boolean }).on }
+    })
+    const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), createAppI18n('en')] } })
+    await flushPromises()
+    await button(app, 'App Settings').trigger('click')
+    await flushPromises()
+    const toggle = app.find('main [role=switch][aria-label="Smooth scrolling"]')
+    return { app, calls, toggle }
+  }
+
+  test('smooth scrolling is off, and needs no restart until it changes', async () => {
+    const { app, toggle } = await openAppSettings(off)
+    expect(heading(app)).toBe('App Settings')
+    expect(app.find('[aria-current=page]').text()).toBe('App Settings')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(button(app, 'Restart now')).toBeUndefined()
+  })
+
+  test('turning it on saves the choice and offers a restart', async () => {
+    const { app, calls, toggle } = await openAppSettings(off)
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(calls).toEqual([['set_smooth_scrolling', { on: true }]])
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    await button(app, 'Restart now').trigger('click')
+    expect(calls.at(-1)).toEqual(['restart', {}])
+  })
+
+  test('a failed save keeps the old choice and says why', async () => {
+    const failure: AppMessage = { code: 'settings_not_saved', params: { file: '/x', detail: 'disk full' } }
+    const { app, toggle } = await openAppSettings(off, failure)
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(app.find('main').text()).toContain('disk full')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+  })
+
+  test('an environment variable shows what is used and locks the switch', async () => {
+    const { app, toggle } = await openAppSettings({ saved: false, active: true, fixed: true })
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(app.find('main').text()).toContain('WEBKIT_DISABLE_DMABUF_RENDERER')
+    expect(button(app, 'Restart now')).toBeUndefined()
+  })
 })

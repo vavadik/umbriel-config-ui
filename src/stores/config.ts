@@ -1,19 +1,15 @@
-import type { AppMessage } from '@/bindings/AppMessage'
 import type { ConfigState } from '@/bindings/ConfigState'
-import { ipc } from '@/lib/ipc'
+import { ipc, toFailure, type Failure } from '@/lib/ipc'
 import { buildSections } from '@/lib/sections'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-
-/** An `AppMessage`, or a failure that didn't come from the app's own code. */
-type LoadError = AppMessage | { code: 'unexpected'; params: { detail: string } }
 
 export const useConfigStore = defineStore('config', () => {
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
   /** True while newer settings are being read; the current ones stay visible. */
   const reloading = ref(false)
   const state = shallowRef<ConfigState | null>(null)
-  const error = shallowRef<LoadError | null>(null)
+  const error = shallowRef<Failure | null>(null)
   const locale = ref('en')
   const sections = computed(() => (state.value ? buildSections(state.value, locale.value) : []))
 
@@ -26,7 +22,7 @@ export const useConfigStore = defineStore('config', () => {
       error.value = null
       status.value = 'ready'
     } catch (reason) {
-      error.value = isAppMessage(reason) ? reason : { code: 'unexpected', params: { detail: String(reason) } }
+      error.value = toFailure(reason)
       status.value = 'failed'
     } finally {
       reloading.value = false
@@ -35,7 +31,3 @@ export const useConfigStore = defineStore('config', () => {
 
   return { status, reloading, state, error, locale, sections, load }
 })
-
-function isAppMessage(reason: unknown): reason is AppMessage {
-  return typeof reason === 'object' && reason !== null && 'code' in reason
-}

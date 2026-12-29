@@ -3,11 +3,12 @@ import AppHeader from '@/components/layout/AppHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import DiagnosticsBanner from '@/components/layout/DiagnosticsBanner.vue'
 import StatusScreen from '@/components/layout/StatusScreen.vue'
+import AppSettingsPage from '@/components/settings/AppSettingsPage.vue'
 import SearchResults from '@/components/settings/SearchResults.vue'
 import SectionPage from '@/components/settings/SectionPage.vue'
 import { onlyChanged } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
-import { useUiStore } from '@/stores/ui'
+import { APP_SETTINGS, useUiStore } from '@/stores/ui'
 import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -34,10 +35,11 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
         <AppSidebar :sections="sections" />
         <!-- The key starts every section at the top. -->
         <main
-          :key="ui.query.trim() ? 'search' : active?.id"
+          :key="ui.query.trim() ? 'search' : ui.activeSection"
           class="min-h-0 min-w-0 flex-1 overflow-y-auto pr-4 pb-16 pl-1"
         >
           <SearchResults v-if="ui.query.trim()" :sections="sections" :query="ui.query" />
+          <AppSettingsPage v-else-if="ui.activeSection === APP_SETTINGS" />
           <SectionPage
             v-else-if="active"
             :section="active"

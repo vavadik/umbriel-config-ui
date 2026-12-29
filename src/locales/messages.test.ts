@@ -9,6 +9,7 @@ const codes: Record<MessageCode, true> = {
   umbriel_failed: true,
   umbriel_bad_output: true,
   config_unreadable: true,
+  settings_not_saved: true,
 }
 
 test('every message from Rust has a text', () => {
