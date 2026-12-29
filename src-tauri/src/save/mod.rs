@@ -22,7 +22,7 @@ mod lists;
 mod names;
 mod values;
 
-use values::Plan;
+pub(crate) use values::Plan;
 pub use values::{from_json, plan_changes};
 pub(crate) use values::{new_value, parse_value};
 
@@ -97,7 +97,8 @@ pub fn read_planned(
     plan: &[FileChange],
     request: &Request,
 ) -> Result<ConfigTree, AppMessage> {
-    let texts = plan.iter().filter_map(|change| Some((change.path.as_path(), Text::Is(change.after.as_deref()?)))).collect();
+    let texts =
+        plan.iter().filter_map(|change| Some((change.path.as_path(), Text::Is(change.after.as_deref()?)))).collect();
     let after = load_config_with(&config.root, env, &texts)?.tree;
     let is_new = |file: &&String| !config.texts.contains_key(Path::new(file));
     let values = after.origins.iter().filter(|origin| !request.sets(&origin.path));

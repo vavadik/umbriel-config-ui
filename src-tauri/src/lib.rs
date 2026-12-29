@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod archive;
 pub mod backup;
+pub mod chord;
 pub mod config_tree;
 pub mod display;
 pub mod editor;

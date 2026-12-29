@@ -436,6 +436,10 @@
       "title": "This file is too big",
       "body": "{file} holds more than 200 files, a file over 1 MB, or more than 16 MB in total."
     },
+    "import_file_unused": {
+      "title": "A file isn't used",
+      "body": "Nothing in the imported config uses {file}."
+    },
     "save_file_changed": {
       "title": "A config file was changed elsewhere",
       "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."

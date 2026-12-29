@@ -180,7 +180,8 @@ fn with_new_includes(config: &LoadedConfig, path: &Path, text: &str, names: &BTr
     renamed.unwrap_or_else(|_| text.to_string())
 }
 
-fn relative(from: &str, to: &str) -> String {
+/// `to` as seen from the folder of `from`. Both are relative to the same folder.
+pub(crate) fn relative(from: &str, to: &str) -> String {
     let from: Vec<&str> = from.split('/').collect();
     let to: Vec<&str> = to.split('/').collect();
     let folders = from.len() - 1;

@@ -36,6 +36,7 @@ const codes: Record<MessageCode, true> = {
   import_newer: true,
   import_unsafe: true,
   import_too_big: true,
+  import_file_unused: true,
   save_file_changed: true,
   save_old_settings: true,
   save_disabled: true,

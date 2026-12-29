@@ -41,6 +41,7 @@ pub enum MessageCode {
     ImportNewer,
     ImportUnsafe,
     ImportTooBig,
+    ImportFileUnused,
     SaveFileChanged,
     SaveOldSettings,
     SaveDisabled,

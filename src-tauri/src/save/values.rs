@@ -23,17 +23,40 @@ fn only_action(edit: &Edit) -> Option<Edit> {
         .then(|| Edit::Set { path: path.clone(), value: InlineTable::from_iter([("action", value.clone())]).into() })
 }
 
-pub(super) struct Plan<'a> {
+#[derive(Clone)]
+pub(crate) struct Plan<'a> {
     pub(super) config: &'a LoadedConfig,
+    /// Files that nothing included until now start empty.
+    is_fresh: bool,
     pub(super) files: BTreeMap<PathBuf, (Option<String>, String)>,
 }
 
 impl<'a> Plan<'a> {
     pub(super) fn new(config: &'a LoadedConfig) -> Self {
-        Self { config, files: BTreeMap::new() }
+        Self { config, is_fresh: false, files: BTreeMap::new() }
     }
 
-    pub(super) fn values(&mut self, schema: &Schema, changes: &[Change]) -> Result<(), AppMessage> {
+    /// For many changes at once. Old files of the app must not bring their settings back.
+    pub(crate) fn fresh(config: &'a LoadedConfig) -> Self {
+        Self { is_fresh: true, ..Self::new(config) }
+    }
+
+    /// The app's file for settings of this kind.
+    pub(crate) fn own_file(&self, path: &[String]) -> PathBuf {
+        self.config.app_folder().join(format!("{}.toml", path[0]))
+    }
+
+    /// Where `values` puts this setting.
+    pub(crate) fn file_for(&self, path: &[String]) -> PathBuf {
+        let set_by = self.config.tree.origins.iter().find(|origin| origin.path.starts_with(path));
+        match set_by {
+            Some(origin) => PathBuf::from(&origin.file),
+            None if path[0] == "drm" => self.config.root.clone(),
+            None => self.own_file(path),
+        }
+    }
+
+    pub(crate) fn values(&mut self, schema: &Schema, changes: &[Change]) -> Result<(), AppMessage> {
         for change in changes {
             let path = &change.path;
             let option = schema.find(path).filter(|option| is_changeable(option));
@@ -136,7 +159,8 @@ impl<'a> Plan<'a> {
                         Err(error) => return Err(unreadable(file, &error.to_string())),
                     },
                 };
-                (before.clone(), before.unwrap_or_default())
+                let is_old = self.is_fresh && !self.config.texts.contains_key(file);
+                (before.clone(), before.filter(|_| !is_old).unwrap_or_default())
             }
         };
         let name = file.display().to_string();
@@ -154,7 +178,7 @@ impl<'a> Plan<'a> {
         self.config.tree.files.iter().any(|other| other.path == file && other.read_only.is_some())
     }
 
-    pub(super) fn finish(self) -> Vec<FileChange> {
+    pub(crate) fn finish(self) -> Vec<FileChange> {
         let index = self.config.app_folder().join(INDEX);
         let order = &self.config.tree.files;
         let rank = |path: &Path| {

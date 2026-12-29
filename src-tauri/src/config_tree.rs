@@ -224,7 +224,10 @@ impl Loader<'_> {
         let folder = path.parent().unwrap_or(Path::new(""));
         let required = files(include).into_iter().map(|file| (file, false));
         let optional = optional.map(files).unwrap_or_default().into_iter().map(|file| (file, true));
-        required.chain(optional).map(|(file, optional)| (file.clone(), resolve(&file, folder, self.env), optional)).collect()
+        required
+            .chain(optional)
+            .map(|(file, optional)| (file.clone(), resolve(&file, folder, self.env), optional))
+            .collect()
     }
 
     fn record(&mut self, path: &Path, optional: bool, exists: bool) {
@@ -289,7 +292,7 @@ fn expand(raw: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
 
 /// Replacing a file needs write access to its folder too. This only asks, because opening the
 /// file for writing would make Umbriel reload.
-fn can_replace(path: &Path) -> bool {
+pub(crate) fn can_replace(path: &Path) -> bool {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let writable = |path: &Path| {
         CString::new(path.as_os_str().as_bytes())

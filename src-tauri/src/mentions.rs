@@ -108,9 +108,7 @@ pub fn named_files(config: &LoadedConfig, schema: &Schema, env: &dyn Fn(&str) ->
     for (file, json) in jsons(config) {
         let folder = file.parent().unwrap_or(Path::new(""));
         let mut visit = |path: &[String], text: &str| {
-            let is_path = schema.find(path).is_some_and(|option| option.format.as_deref() == Some("path"));
-            // The others are words such as "edid".
-            if is_path && !matches!(path[0].as_str(), "drm" | "include") && text.contains(['/', '.']) {
+            if names_file(schema, path, text) {
                 found.push(resolve(text, folder, env));
             }
         };
@@ -119,6 +117,13 @@ pub fn named_files(config: &LoadedConfig, schema: &Schema, env: &dyn Fn(&str) ->
     found.sort();
     found.dedup();
     found
+}
+
+/// Whether this is the path of a file. The path of the setting is as in the schema.
+pub(crate) fn names_file(schema: &Schema, path: &[String], text: &str) -> bool {
+    let is_path = || schema.find(path).is_some_and(|option| option.format.as_deref() == Some("path"));
+    // The others are words such as "edid".
+    text.contains(['/', '.']) && !matches!(path[0].as_str(), "drm" | "include") && is_path()
 }
 
 /// Paths are as in the schema, so a list is written `passes[]`.

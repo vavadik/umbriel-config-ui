@@ -42,6 +42,17 @@ impl Plan<'_> {
         }
     }
 
+    /// Where `replace_name` puts it.
+    pub(crate) fn file_for_name(&self, path: &[String]) -> PathBuf {
+        self.file_of_siblings(path).unwrap_or_else(|| self.own_file(path))
+    }
+
+    /// Nothing of the old one stays.
+    pub(crate) fn replace_name(&mut self, schema: &Schema, path: &[String], value: &Json) -> Result<(), AppMessage> {
+        self.remove_name(path)?;
+        self.add_name(schema, path, value)
+    }
+
     fn add_name(&mut self, schema: &Schema, path: &[String], value: &Json) -> Result<(), AppMessage> {
         let find = |field: &[String]| schema.find(&[path, field].concat());
         let is_table = find(&[]).is_none_or(is_group);
