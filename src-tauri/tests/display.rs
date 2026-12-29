@@ -6,12 +6,13 @@ use std::time::Duration;
 use common::setup::{MAIN, Setup, VALIDATE, change, gap, problem, validation};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
-use umbriel_settings_lib::display::{Trial, TrialEnd, TrialEnded, TrialStart};
+use umbriel_settings_lib::archive::{self, Archive, FORMAT, Manifest};
+use umbriel_settings_lib::display::{Trial, TrialEnd, TrialEnded, TrialStart, TrialSubject};
 use umbriel_settings_lib::export::ExportChoice;
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
 use umbriel_settings_lib::save::{Action, Change};
 use umbriel_settings_lib::session::UndoLabel;
-use umbriel_settings_lib::transfer::run::ImportChoice;
+use umbriel_settings_lib::transfer::run::{ImportChoice, Source};
 
 const NAME: &str = "Dell U27.5 X";
 const SHORT: Duration = Duration::from_millis(200);
@@ -83,7 +84,8 @@ async fn trying_a_value_does_not_touch_the_files() {
     let display = Display::plain(LONG);
     let before = display.text();
     let trial = display.try_value("scale", json!(1.5)).await;
-    assert_eq!((trial.seconds, trial.path), (60, vec!["output".into(), NAME.into(), "scale".into()]));
+    let path = vec!["output".into(), NAME.into(), "scale".into()];
+    assert_eq!((trial.seconds, trial.subject), (60, TrialSubject::Setting(path)));
     assert_eq!(display.calls(), ["set scale 1.5"]);
     assert_eq!(display.0.read("config.toml"), MAIN);
     assert_eq!(display.text(), before);
@@ -242,7 +244,7 @@ async fn a_killed_app_leaves_a_note() {
     let used = json!({"base": {}, "effective": {}, "runtime_overrides": {"output": {NAME: {"transform": "90"}}}});
     display.0.fake.script("config dump", &format!("cat <<'END'\n{used}\nEND\n"));
     let restarted = display.0.another_session();
-    assert_eq!(restarted.leftover_trial().await, Some(trial.path));
+    assert_eq!(restarted.leftover_trial().await, Some(trial.subject));
     restarted.clear_leftover().await.unwrap();
     assert_eq!(display.calls()[1..], ["set transform \"normal\"", "unset transform"]);
     assert!(!display.note());
@@ -374,7 +376,7 @@ async fn a_killed_app_can_take_back_a_reset() {
     display.start("transform", Action::Reset).await.unwrap();
     assert!(display.note());
     let restarted = display.0.another_session();
-    assert_eq!(restarted.leftover_trial().await, Some(setting("transform", Action::Reset).path));
+    assert_eq!(restarted.leftover_trial().await, Some(TrialSubject::Setting(setting("transform", Action::Reset).path)));
     restarted.clear_leftover().await.unwrap();
     assert_eq!(display.text(), before);
     assert!(!display.note());
@@ -417,4 +419,146 @@ async fn displays_are_listed_with_their_modes() {
     let expected =
         json!([{ "name": "DP-1", "config_name": null, "description": "Acme Wide 27 Unknown", "modes": modes }]);
     assert_eq!(displays, expected);
+}
+
+/// Imports a config that says this about the display.
+async fn import(display: &Display, config: &str) -> Result<TrialStart, AppMessage> {
+    display.0.follow_everything();
+    let manifest = Manifest {
+        format: FORMAT,
+        app_version: String::new(),
+        umbriel_version: String::new(),
+        created: String::new(),
+        left_out: Vec::new(),
+    };
+    let text = format!("[output.\"{NAME}\"]\nvrr = \"on\"\n{config}");
+    let path = display.0.home.path().join("export.tar.gz");
+    archive::write(&path, &Archive { manifest, files: [("config.toml".to_string(), text)].into() }).unwrap();
+    let session = &display.0.session;
+    let offer = session.open_source(Source::File { path: path.display().to_string() }).await?;
+    let preview = session.preview(offer.id, ImportChoice::Replace { displays: true }).await?;
+    session.apply(preview.id).await
+}
+
+async fn try_import(display: &Display, config: &str) -> Trial {
+    match import(display, config).await.unwrap() {
+        TrialStart::Trial(trial) => trial,
+        TrialStart::Saved(_) => panic!("saved without a trial"),
+    }
+}
+
+#[tokio::test]
+async fn an_import_goes_back_when_nobody_answers() {
+    let display = Display::plain(SHORT);
+    let before = display.text();
+    let events = display.0.session.trial_events();
+    let trial = try_import(&display, "transform = \"90\"\nscale = 1.5\n").await;
+    assert_eq!(trial.subject, TrialSubject::Import);
+    assert!(display.note() && display.0.read("config.toml").contains("scale"));
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!((display.0.read("config.toml"), display.text()), (MAIN.into(), before));
+    // Umbriel would leave the display rotated.
+    assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
+    assert!(!display.note());
+    assert_eq!(display.0.session.undo().await.unwrap_err().code, MessageCode::NothingToUndo);
+}
+
+#[tokio::test]
+async fn a_kept_import_can_be_undone() {
+    let display = Display::plain(LONG);
+    let events = display.0.session.trial_events();
+    let trial = try_import(&display, ROTATED).await;
+    let state = display.0.session.keep_trial(trial.id).await.unwrap().state.unwrap();
+    assert_eq!(state.undo, Some(UndoLabel::Import));
+    assert!(matches!(end(events).await, TrialEnd::Kept));
+    assert!(!display.note() && display.calls().is_empty());
+    let state = display.0.session.undo().await.unwrap().state.unwrap();
+    assert_eq!((state.undo, display.0.read("config.toml")), (None, MAIN.into()));
+    assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
+}
+
+#[tokio::test]
+async fn rotation_returns_to_normal_when_the_import_has_none() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    let trial = try_import(&display, "").await;
+    let calls = ["set transform \"normal\"", "unset transform"];
+    assert_eq!(display.calls(), calls);
+    display.0.session.revert_trial(trial.id).await.unwrap();
+    // The file sets it again.
+    assert_eq!(display.calls(), calls);
+    assert!(display.text().contains("transform"));
+}
+
+#[tokio::test]
+async fn a_killed_app_offers_to_go_back() {
+    let display = Display::plain(LONG);
+    let before = display.text();
+    try_import(&display, ROTATED).await;
+    let restarted = display.0.another_session();
+    assert_eq!(restarted.leftover_trial().await, Some(TrialSubject::Import));
+    restarted.clear_leftover().await.unwrap();
+    assert_eq!((display.0.read("config.toml"), display.text()), (MAIN.into(), before));
+    assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
+    assert!(!display.note());
+    assert_eq!(restarted.leftover_trial().await, None);
+}
+
+#[tokio::test]
+async fn a_killed_app_does_not_offer_to_overwrite_an_edit() {
+    let display = Display::plain(LONG);
+    try_import(&display, ROTATED).await;
+    fs::write(display.0.path("config.toml"), "# mine\n").unwrap();
+    assert_eq!(display.0.another_session().leftover_trial().await, None);
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_file_edited_during_the_countdown_is_not_overwritten() {
+    let display = Display::new(SHORT, "scale = 2.0\n", json!({}));
+    let events = display.0.session.trial_events();
+    try_import(&display, "transform = \"90\"\nscale = 1.5\n").await;
+    let edited = display.0.read("config.toml") + "# mine\n";
+    fs::write(display.0.path("config.toml"), &edited).unwrap();
+    let TrialEnd::Failed(error) = end(events).await else { panic!() };
+    assert_eq!(error.code, MessageCode::UndoFileChanged);
+    assert_eq!(display.0.read("config.toml"), edited);
+    // At least the display is as it was, for now.
+    assert_eq!(display.calls(), ["set scale 2.0", "set transform \"normal\""]);
+    assert!(display.note());
+}
+
+#[tokio::test]
+async fn an_import_without_display_changes_has_no_countdown() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    assert!(matches!(import(&display, ROTATED).await.unwrap(), TrialStart::Saved(_)));
+    assert!(display.calls().is_empty() && !display.note());
+}
+
+#[tokio::test]
+async fn an_import_goes_back_when_the_display_can_not_be_set() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    let before = display.text();
+    // All attempts for the display, and then it works again.
+    display.0.fake.accept_overrides(5);
+    assert!(import(&display, "").await.is_err());
+    assert_eq!((display.0.read("config.toml"), display.text()), (MAIN.into(), before));
+    assert!(!display.note());
+    assert_eq!(display.0.session.undo().await.unwrap_err().code, MessageCode::NothingToUndo);
+}
+
+#[tokio::test]
+async fn old_notes_still_work() {
+    let display = Display::new(LONG, "", json!({"output": {NAME: {"scale": 1.5}}}));
+    let path = json!(["output", NAME, "scale"]);
+    let value = json!({"kind": "value", "path": path, "tried": "1.5", "earlier": null, "live": null});
+    let file = json!({"path": display.0.path("general.toml"), "before": display.text() + "scale = 2.0\n", "after": display.text()});
+    let reset = json!({"kind": "reset", "path": path, "old": 2.0, "files": [file]});
+    for note in [value, reset] {
+        fs::create_dir_all(display.0.home.path().join("state")).unwrap();
+        fs::write(display.0.home.path().join("state/trial.json"), note.to_string()).unwrap();
+        let session = display.0.another_session();
+        assert_eq!(session.leftover_trial().await, Some(TrialSubject::Setting(setting("scale", Action::Reset).path)));
+        session.clear_leftover().await.unwrap();
+    }
+    assert!(display.text().contains("scale = 2.0"));
 }

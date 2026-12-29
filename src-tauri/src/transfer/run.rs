@@ -16,7 +16,7 @@ use super::{Difference, Env, ListDifference, Planned, Skipped, differences};
 use crate::archive::{self, Archive, FORMAT, Manifest};
 use crate::backup::{self, BackupInfo};
 use crate::config_tree::LoadedConfig;
-use crate::display::{TrialStart, refuse_during_trial};
+use crate::display::{TrialStart, refuse_during_trial, tried_files};
 use crate::export::{ExportChoice, ExportOffer, StillThere, collect, offer};
 use crate::mentions::{Mention, MentionKind, mentions};
 use crate::message::{AppMessage, MessageCode};
@@ -109,7 +109,6 @@ pub(crate) struct Ready {
     planned: Planned,
     has_errors: bool,
     has_warnings: bool,
-    needs_trial: bool,
     label: UndoLabel,
     /// For each changed setting: what Umbriel should use then.
     expected: Vec<(Vec<String>, Json)>,
@@ -194,7 +193,7 @@ impl Session {
         let Loaded { state, config } = loaded;
 
         let (values, lists) = differences(config.as_ref(), &planned.after);
-        let needs_trial = self.changes_display(loaded, &planned.after).await?;
+        let needs_trial = !self.display_changes(loaded, &planned.after).await?.is_empty();
         // An error that is there today would stop the new config as well.
         let known: Vec<_> = state.diagnostics.iter().filter(|old| old.severity != "error").cloned().collect();
         let problems = check(&self.cli, &planned.after, &known, &planned.changes).await?;
@@ -208,7 +207,6 @@ impl Session {
             id,
             has_errors: !errors.is_empty(),
             has_warnings: !warnings.is_empty(),
-            needs_trial,
             label: if opened.is_backup { UndoLabel::Restore } else { UndoLabel::Import },
             expected: expected(&state.schema, &planned, &values, &lists),
             planned: planned.clone(),
@@ -238,7 +236,8 @@ impl Session {
         if inner.loaded.is_none() {
             self.reload(inner).await?;
         }
-        let Loaded { state, config } = inner.loaded.as_ref().expect("just loaded");
+        let loaded = inner.loaded.as_ref().expect("just loaded");
+        let Loaded { state, config } = loaded;
         // The packaged config isn't the user's, so it isn't in the backup either.
         let config = config.as_ref().filter(|_| state.is_user_config);
         if let Some(file) = config.and_then(changed_file).or_else(|| changed_since(&ready.planned)) {
@@ -248,9 +247,11 @@ impl Session {
         if ready.planned.changes.is_empty() {
             return Ok(TrialStart::Saved(SaveResult { state: Some(state.clone()), applied: true }));
         }
-        if ready.needs_trial {
-            return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", "output")]));
-        }
+        // Again, because a display may have been connected since the preview.
+        let displays = self.display_changes(loaded, &ready.planned.after).await?;
+        let is_restore = ready.label == UndoLabel::Restore;
+        let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, is_restore);
+        let tried = (!displays.is_empty()).then_some(tried);
         let mut texts = config.map(|config| config.texts.clone()).unwrap_or_default();
         let overwritten = ready.planned.changes.iter();
         texts.extend(overwritten.filter_map(|change| Some((change.path.clone(), change.before.clone()?))));
@@ -260,11 +261,19 @@ impl Session {
             // Always a new one, so each import and restore can be taken back later too.
             inner.backup = Some(backup::create(&self.backup_folder(), &texts, OffsetDateTime::now_utc())?);
         }
-        write(&ready.planned.changes, inner.backup.as_deref())?;
+        if let Some((tried, _)) = &tried {
+            self.note_files(tried)?;
+        }
+        if let Err(error) = write(&ready.planned.changes, inner.backup.as_deref()) {
+            if error.code != MessageCode::SaveWriteFailedPartly {
+                self.remove_note();
+            }
+            return Err(error);
+        }
         inner.undo.push(UndoStep {
             changes: reversed(ready.planned.changes),
             values: values.clone(),
-            live: Vec::new(),
+            live: tried.as_ref().map(|(tried, _)| tried.live.clone()).unwrap_or_default(),
             label: ready.label,
         });
         let applied = self
@@ -278,7 +287,15 @@ impl Session {
                 if ready.has_warnings { values.is_empty() || settings.any(is_used) } else { settings.all(is_used) }
             })
             .await;
-        Ok(TrialStart::Saved(SaveResult { state: self.read_back(inner).await.ok(), applied }))
+        let state = self.read_back(inner).await.ok();
+        let Some((tried, defaults)) = tried else { return Ok(TrialStart::Saved(SaveResult { state, applied })) };
+        for (path, default) in defaults {
+            if let Err(error) = self.settle(inner, &path, Some(default)).await {
+                self.take_back_files(inner, &tried).await?;
+                return Err(error);
+            }
+        }
+        Ok(self.begin_files(inner, tried))
     }
 
     /// Whether the app may open this file: it does so only for files of the config.

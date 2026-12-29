@@ -21,6 +21,13 @@ watch([() => config.notice, isHovered, isFocused], ([notice]) => {
   if (notice && !isUrgent && !isHovered.value && !isFocused.value) start()
 })
 
+const leftover = computed(() => {
+  if (config.notice?.kind !== 'leftover') return ''
+  const { subject } = config.notice
+  if (subject.kind === 'setting') return t('notices.leftover', { path: subject.path.join('.') })
+  return t('notices.leftover_files', { name: t(`transfer.name.${subject.kind}`) })
+})
+
 const labels = computed(() => {
   if (!config.notice || !('labels' in config.notice)) return ''
   const { labels } = config.notice
@@ -50,9 +57,11 @@ function close() {
         <p class="font-semibold">{{ t(`messages.${config.notice.failure.code}.title`) }}</p>
         <p>{{ t(`messages.${config.notice.failure.code}.body`, config.notice.failure.params) }}</p>
       </div>
-      <span v-else-if="config.notice.kind === 'timed_out'">{{ t('notices.timed_out') }}</span>
+      <span v-else-if="config.notice.kind === 'timed_out'">
+        {{ t(config.notice.subject === 'setting' ? 'notices.timed_out' : 'notices.all_timed_out') }}
+      </span>
       <template v-else-if="config.notice.kind === 'leftover'">
-        <span class="wrap-anywhere">{{ t('notices.leftover', { path: config.notice.path.join('.') }) }}</span>
+        <span class="wrap-anywhere">{{ leftover }}</span>
         <Button size="sm" variant="outline" @click="config.clearLeftover()">{{ t('trial.back') }}</Button>
       </template>
       <span v-else class="wrap-anywhere">

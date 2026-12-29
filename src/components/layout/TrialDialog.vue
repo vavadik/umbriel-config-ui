@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TrialSubject } from '@/bindings/TrialSubject'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,6 +25,8 @@ const config = useConfigStore()
 const left = ref(0)
 const announced = ref(0)
 const isDeciding = ref(false)
+/** Stays while the dialog closes. */
+const subject = ref<TrialSubject['kind']>('setting')
 const { pause, resume } = useIntervalFn(
   () => {
     left.value = Math.max(0, left.value - 1)
@@ -39,6 +42,7 @@ watch(
     pause()
     isDeciding.value = false
     if (!trial) return
+    subject.value = trial.subject.kind
     left.value = announced.value = trial.seconds
     resume()
   },
@@ -56,8 +60,8 @@ function decide(action: () => Promise<void>) {
   <AlertDialog :open="!!config.trial" @update:open="(open) => open || decide(config.revertTrial)">
     <AlertDialogContent @pointer-down-outside="decide(config.revertTrial)">
       <AlertDialogHeader>
-        <AlertDialogTitle>{{ t('trial.title') }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t('trial.help') }}</AlertDialogDescription>
+        <AlertDialogTitle>{{ t(`trial.title.${subject}`) }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ t(subject === 'setting' ? 'trial.help' : 'trial.helpFiles') }}</AlertDialogDescription>
       </AlertDialogHeader>
       <p aria-hidden="true" class="tabular-nums">{{ t('trial.left', left) }}</p>
       <p role="status" class="sr-only">{{ t('trial.left', announced) }}</p>

@@ -17,6 +17,7 @@ import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import type { Theme } from '@/bindings/Theme'
 import type { TrialEnded } from '@/bindings/TrialEnded'
+import type { TrialSubject } from '@/bindings/TrialSubject'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -37,8 +38,8 @@ export const ipc = {
   revertTrial: (id: number) => invoke<ConfigState>('revert_trial', { id }),
   onTrialEnded: (callback: (ended: TrialEnded) => void) =>
     listen<TrialEnded>('trial-ended', (event) => callback(event.payload)),
-  /** The display setting that a killed app was still trying. */
-  leftoverTrial: () => invoke<string[] | null>('leftover_trial'),
+  /** What a killed app was still trying. */
+  leftoverTrial: () => invoke<TrialSubject | null>('leftover_trial'),
   clearLeftover: () => invoke<ConfigState>('clear_leftover'),
   /** Leaves the setting as it is, and doesn't ask again. */
   forgetLeftover: () => invoke<void>('forget_leftover'),

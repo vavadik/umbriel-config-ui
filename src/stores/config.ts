@@ -10,6 +10,7 @@ import type { Display } from '@/bindings/Display'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { Trial } from '@/bindings/Trial'
 import type { TrialEnded } from '@/bindings/TrialEnded'
+import type { TrialSubject } from '@/bindings/TrialSubject'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { isRisky } from '@/lib/editable'
 import { appliesToAll, changedValue, entryChanges, refOf } from '@/lib/entries'
@@ -25,9 +26,9 @@ import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 export type Notice =
   /** The labels of the settings, or a key of `transfer.name`. */
   | { kind: 'saved' | 'undone' | 'not_applied'; labels: string[] | 'import' | 'restore' }
-  | { kind: 'timed_out' }
-  /** A killed app left a display setting behind. */
-  | { kind: 'leftover'; path: string[] }
+  | { kind: 'timed_out'; subject: TrialSubject['kind'] }
+  /** A killed app left something behind that it was trying. */
+  | { kind: 'leftover'; subject: TrialSubject }
   /** For something that has no row of its own to show it. */
   | { kind: 'failed'; failure: Failure }
 
@@ -38,8 +39,8 @@ export const useConfigStore = defineStore('config', () => {
   const state = shallowRef<ConfigState | null>(null)
   const error = shallowRef<Failure | null>(null)
   const notice = shallowRef<Notice | null>(null)
-  /** The display setting being tried right now. */
-  const trial = shallowRef<(Trial & { setting: Setting }) | null>(null)
+  /** What is being tried right now. An import has no setting. */
+  const trial = shallowRef<(Trial & { setting?: Setting }) | null>(null)
   const locale = ref('en')
   const sections = computed(() => (state.value ? buildSections(state.value, locale.value) : []))
 
@@ -277,16 +278,37 @@ export const useConfigStore = defineStore('config', () => {
   /** When everything the user changed is saved. */
   const idle = () => queue
 
+  /** Writes what a preview showed. Gives back what went wrong, if anything. */
+  async function applyImport(preview: number, kind: 'import' | 'restore'): Promise<Failure | null> {
+    let failure: Failure | null = null
+    await enqueue(async () => {
+      try {
+        const start = await ipc.applyImport(preview)
+        // Everything may be somewhere else now, so these would show up at the wrong place.
+        errors.clear()
+        if (start.kind === 'trial') trial.value = start.value
+        else await show(start.value, 'saved', kind)
+      } catch (reason) {
+        failure = toFailure(reason)
+        if (failure.code === 'import_changed') await load()
+      }
+    })
+    return failure
+  }
+
   async function keepTrial() {
     const current = trial.value
     if (!current) return
     try {
       const result = await ipc.keepTrial(current.id)
       endTrial(current.id)
-      await show(result, 'saved', [current.setting.description.label])
+      const { subject, setting } = current
+      await show(result, 'saved', subject.kind === 'setting' ? [setting!.description.label] : subject.kind)
     } catch (reason) {
       endTrial(current.id)
-      errors.set(keyOf(current.path), toFailure(reason))
+      const failure = toFailure(reason)
+      if (current.subject.kind === 'setting') errors.set(keyOf(current.subject.path), failure)
+      else notice.value = { kind: 'failed', failure }
     }
   }
 
@@ -299,7 +321,7 @@ export const useConfigStore = defineStore('config', () => {
 
   function onTrialEnded({ id, end }: TrialEnded) {
     if (trial.value?.id !== id) return
-    if (end.kind === 'timed_out') notice.value = { kind: 'timed_out' }
+    if (end.kind === 'timed_out') notice.value = { kind: 'timed_out', subject: trial.value.subject.kind }
     if (end.kind === 'failed') notice.value = { kind: 'failed', failure: end.message }
     // The answer to Keep or Go back brings the new state itself.
     if (end.kind === 'timed_out' || end.kind === 'failed') {
@@ -310,14 +332,15 @@ export const useConfigStore = defineStore('config', () => {
 
   function endTrial(id: number) {
     if (trial.value?.id !== id) return
-    pending.delete(keyOf(trial.value.path))
+    const { subject } = trial.value
+    if (subject.kind === 'setting') pending.delete(keyOf(subject.path))
     trial.value = null
   }
 
   async function findLeftover() {
     // When this fails, loading the settings fails too and says why.
-    const path = await ipc.leftoverTrial().catch(() => null)
-    if (path) notice.value = { kind: 'leftover', path }
+    const subject = await ipc.leftoverTrial().catch(() => null)
+    if (subject) notice.value = { kind: 'leftover', subject }
   }
 
   function closeNotice() {
@@ -394,6 +417,8 @@ export const useConfigStore = defineStore('config', () => {
     valueOf,
     errorOf,
     save,
+    enqueue,
+    applyImport,
     keepTrial,
     revertTrial,
     onTrialEnded,

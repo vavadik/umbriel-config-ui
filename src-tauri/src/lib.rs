@@ -30,7 +30,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use backup::BackupInfo;
-use display::TrialStart;
+use display::{TrialStart, TrialSubject};
 use export::{ExportChoice, ExportOffer, StillThere};
 use message::{AppMessage, MessageCode};
 use request::Request;
@@ -44,7 +44,8 @@ use umbriel::{Display, OpenWindow, UmbrielCli};
 
 const UMBRIEL: &str = "umbriel";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
-const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
+/// Taking back an import has to wait until Umbriel has read the old files.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(6);
 
 #[tauri::command]
 async fn load_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
@@ -86,9 +87,9 @@ async fn revert_trial(id: u32, session: State<'_, Arc<Session>>) -> Result<Confi
     session.revert_trial(id).await
 }
 
-/// The display setting that a killed app was still trying.
+/// What a killed app was still trying.
 #[tauri::command]
-async fn leftover_trial(session: State<'_, Arc<Session>>) -> Result<Option<Vec<String>>, ()> {
+async fn leftover_trial(session: State<'_, Arc<Session>>) -> Result<Option<TrialSubject>, ()> {
     Ok(session.leftover_trial().await)
 }
 

@@ -301,6 +301,8 @@
     "undone": "Undone: {settings}",
     "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
     "timed_out": "The old setting is back.",
+    "all_timed_out": "The old settings are back.",
+    "leftover_files": "The app was closed while trying {name}, and it is still in use.",
     "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
   },
   "messages": {
@@ -521,7 +523,12 @@
     }
   },
   "trial": {
-    "title": "Keep this display setting?",
+    "title": {
+      "setting": "Keep this display setting?",
+      "import": "Keep the imported settings?",
+      "restore": "Keep the restored settings?"
+    },
+    "helpFiles": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
     "help": "If the display looks wrong, do nothing. The old setting comes back by itself.",
     "left": "Going back in {n} second. | Going back in {n} seconds.",
     "keep": "Keep",
