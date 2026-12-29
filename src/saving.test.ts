@@ -9,7 +9,7 @@ import { createAppI18n } from '@/i18n'
 import { UNSET } from '@/lib/editable'
 import { defaultValues, makeOption, makeState, makeTree, setValue } from '@/test/state'
 import { emit } from '@tauri-apps/api/event'
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import App from './App.vue'
@@ -26,7 +26,7 @@ const schema = {
     makeOption({ path: 'appearance.count', type: 'int', min: 1 }),
     makeOption({ path: 'appearance.font', type: 'string', default: 'Sans' }),
     makeOption({ path: 'appearance.note', type: 'string' }),
-    makeOption({ path: 'appearance.list', type: 'string_array', default: ['a', 'b'] }),
+    makeOption({ path: 'appearance.list', type: 'string_array', format: 'bezier', default: ['a', 'b'] }),
   ],
 } as unknown as ConfigState['schema']
 
@@ -51,13 +51,14 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
     state = { ...state, values, undo: changes.map(({ path }) => path) }
     return { state, applied: true }
   }
+  mockWindows('main')
   mockIPC(
     (command, payload) => {
       if (command === 'load_config') return state
       if (command === 'current_theme' || command === 'leftover_trial') return null
       calls.push([command, payload])
       if (command === 'save_changes') {
-        const { changes } = payload as { changes: Change[] }
+        const changes = (payload as { request: { value: Change[] } }).request.value
         saves.push(changes)
         return (replace ?? answer)(changes)
       }
@@ -380,7 +381,7 @@ test('says why a value can not be changed', async () => {
   expect(broken.app.text()).toContain("can't change anything until this is fixed")
 })
 
-test('a list is edited as TOML', async () => {
+test('a curve is edited as TOML', async () => {
   let fail = true
   const next = makeState({ schema, values: setValue(defaultValues(schema.options), ['appearance', 'list'], ['c']) })
   const { app, saves } = await open({}, () => {

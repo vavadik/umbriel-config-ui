@@ -22,6 +22,16 @@ Don't write text directly in components; the linter rejects it. Rust sends messa
 
 The app shows settings without a description too, so this never blocks an Umbriel update.
 
+## When Umbriel's help changes
+
+The list of actions comes from `umbriel msg --help`, because Umbriel has no JSON for it. After an Umbriel update, refresh the copy the tests use and check that it can still be read:
+
+```sh
+umbriel msg --help > src-tauri/tests/fixtures/msg-help.txt
+```
+
+If `pnpm test:umbriel` says that the help and the completions name different actions, adapt `parse_help` in `src-tauri/src/actions.rs`.
+
 ## Add a control
 
 The scroll wheel must never change a setting. Add new controls to `src/components/controls/wheel.test.ts`.

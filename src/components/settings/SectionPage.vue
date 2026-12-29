@@ -1,39 +1,44 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
-import { blockedReason } from '@/lib/editable'
-import type { Card, Section } from '@/lib/sections'
-import { useConfigStore } from '@/stores/config'
+import { isNamed } from '@/lib/names'
+import { NAME } from '@/lib/schema-path'
+import type { Card, EntryList, Section } from '@/lib/sections'
 import { usePreferredReducedMotion } from '@vueuse/core'
 import { computed, nextTick, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FilesPage from './FilesPage.vue'
+import KeybindsPage from '@/components/keybinds/KeybindsPage.vue'
+import ListPage from '@/components/lists/ListPage.vue'
+import NamedEntries from '@/components/lists/NamedEntries.vue'
 import SettingsCard from './SettingsCard.vue'
 
-const props = defineProps<{ section: Section; mismatchedLists: string[]; onlyChanged: boolean }>()
+const props = defineProps<{ section: Section; onlyChanged: boolean }>()
 const { t } = useI18n()
-const config = useConfigStore()
 const motion = usePreferredReducedMotion()
 
+/** A list inside something with a name, like the passes of a preset, belongs to that card. */
+const isShown = (card: Card) =>
+  card.schemaPath !== 'keybinds' &&
+  (card.settings.length > 0 ||
+    isNamed(card.schemaPath) ||
+    card.lists.some((list) => list.schemaPath.includes(NAME)))
+
+const hasKeybinds = computed(() => props.section.topLevel.includes('keybinds'))
+
+/** The section's own name is enough for its only list. */
+function titleOf(card: Card, list: EntryList): string | null {
+  return props.section.cards.length > 1 || card.title ? (card.title ?? list.title) : null
+}
+
 const groups = computed(() => {
-  const cards = props.section.cards.filter((card) => card.title && !card.entry)
+  const cards = props.section.cards.filter((card) => card.title && isShown(card))
   return cards.length > 1 ? cards : []
 })
-const isMismatched = computed(() =>
-  props.mismatchedLists.some((list) => props.section.topLevel.includes(list.split('.')[0]!)),
-)
-
-const hasLater = computed(() => {
-  const state = config.state
-  const settings = props.section.cards.flatMap((card) => card.settings)
-  return !!state && settings.some((setting) => blockedReason(setting, state) === 'later')
-})
-
 /** Cards the user opened or closed. */
 const toggled = reactive(new Map<string, boolean>())
 
-/** List entries start closed, because there can be dozens. */
 function isOpen(card: Card): boolean {
-  return toggled.get(card.id) ?? !card.entry
+  return toggled.get(card.id) ?? true
 }
 
 async function toggle(card: Card) {
@@ -68,22 +73,25 @@ async function toggle(card: Card) {
         {{ card.title }}
       </Button>
     </div>
-    <p v-if="isMismatched" role="note" class="border-warning mb-3 rounded-lg border px-3.5 py-3">
-      {{ t('page.mismatch') }}
-    </p>
-    <p v-if="section.cards.length === 0" class="text-muted-foreground">
+    <p v-if="!hasKeybinds && !section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
       {{ onlyChanged ? t('page.noChanges') : t('page.empty') }}
     </p>
-    <p v-if="hasLater" role="note" class="text-muted-foreground mb-3">{{ t('page.later') }}</p>
+    <KeybindsPage v-if="hasKeybinds" :section="section" class="mb-6" />
     <div class="flex flex-col gap-2.5">
       <SettingsCard
-        v-for="card in section.cards"
+        v-for="card in section.cards.filter(isShown)"
         :id="`card-${card.id}`"
         :key="card.id"
         :card="card"
         :open="isOpen(card)"
         @update:open="toggled.set(card.id, $event)"
       />
+      <template v-for="card in section.cards" :key="card.id">
+        <template v-if="!isShown(card)">
+          <ListPage v-for="list in card.lists" :key="list.list.join('.')" :list="list" :title="titleOf(card, list)" />
+          <NamedEntries v-for="names in card.names" :key="names.schemaPath" :names="names" />
+        </template>
+      </template>
     </div>
   </template>
 </template>

@@ -280,3 +280,137 @@ description = "Some X11 games take their resolution from this display. Enter a c
 ["general.nvidia_sync_workaround"]
 label = "NVIDIA synchronization workaround"
 description = "Wait for the GPU to finish on NVIDIA displays without explicit synchronization"
+
+# Window rules
+
+["window_rule[].match.app_id"]
+label = "App ID"
+description = "A pattern for the application ID, which stays the same as long as the window lives"
+
+["window_rule[].match.title"]
+label = "Title"
+description = "A pattern for the window title. ^$ matches an empty one"
+
+["window_rule[].match.xdg_tag"]
+label = "Tag"
+description = "A pattern for the tag that the application gives its window"
+
+["window_rule[].match.content_type"]
+label = "Content type"
+description = "What the application says it shows"
+
+["window_rule[].match.output"]
+label = "Display"
+description = "A pattern for the connector, such as DP-1, or for the make, model and serial number"
+
+["window_rule[].match.workspace"]
+label = "Workspace"
+description = "The exact name of the workspace, or its position on its display"
+
+["window_rule[].match.layout"]
+label = "Layout"
+description = "The layout of the window's workspace"
+
+["window_rule[].match.at_startup"]
+label = "At startup"
+description = "Whether the session started less than 60 seconds ago"
+
+["window_rule[].match.is_dialog"]
+label = "Dialog"
+description = "Whether the application named a parent window for it"
+
+["window_rule[].match.is_focused"]
+label = "Focused"
+
+["window_rule[].match.is_floating"]
+label = "Floating"
+
+["window_rule[].match.is_fullscreen"]
+label = "Fullscreen"
+
+["window_rule[].match.is_maximized"]
+label = "Maximized"
+description = "Includes windows maximized to the edges"
+
+["window_rule[].match.is_maximized_to_edges"]
+label = "Maximized to the edges"
+
+["window_rule[].match.is_pinned"]
+label = "Pinned"
+
+["window_rule[].match.is_scratchpad"]
+label = "In a scratchpad"
+
+["window_rule[].match.is_alone"]
+label = "Only tiled window"
+description = "Whether it is alone in the tiled layout of its workspace"
+
+["window_rule[].match.is_only_window"]
+label = "Only window"
+description = "Whether it is alone on its workspace, floating windows included"
+
+["window_rule[].match.is_cast_target"]
+label = "Being shared"
+description = "Whether a window share or window screenshot captures it"
+
+["window_rule[].default_workspace"]
+label = "Workspace"
+description = "Where the window opens: a position or a name"
+
+["window_rule[].default_output"]
+label = "Display"
+description = "The display on which the window opens"
+
+["window_rule[].default_floating"]
+label = "Floating"
+description = "Whether the window opens floating"
+
+["window_rule[].default_scratchpad"]
+label = "Scratchpad"
+description = "The scratchpad in which the window opens"
+
+# Layer rules
+
+["layer_rule[].match.namespace"]
+label = "Namespace"
+description = "A pattern for the name that a bar, launcher or other panel gives itself"
+
+["layer_rule[].match.layer"]
+label = "Layer"
+
+["layer_rule[].match.at_startup"]
+label = "At startup"
+description = "Whether the session started less than 60 seconds ago"
+
+["keybinds.<name>"]
+label = "Keybind"
+description = "What happens when you press these keys"
+
+["keybinds.<name>.action"]
+label = "Action"
+description = "What happens when you press the keys"
+
+["keybinds.<name>.release"]
+label = "When released"
+description = "What happens when you let go of the keys"
+
+["keybinds.<name>.repeat"]
+label = "Repeat while held"
+description = "Runs the action again and again until you let go"
+
+["keybinds.<name>.allow_when_locked"]
+label = "Work when locked"
+description = "Also runs while the screen is locked"
+
+["keybinds.<name>.allow_when_inhibited"]
+label = "Work in every app"
+description = "Also runs in apps that take all shortcuts for themselves, such as virtual machines and remote desktops"
+
+["keybinds.<name>.cooldown_ms"]
+label = "Pause between runs"
+description = "Ignores the keys for this long after the action ran"
+unit = "ms"
+
+["keybinds.<name>.submap"]
+label = "Then switch to submap"
+description = "The submap to switch to after the action. Write reset to leave the current one"

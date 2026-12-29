@@ -152,8 +152,11 @@ This covers window rules, layer rules, security context rules, scratchpads, work
 - New entries go in the app's folder. They load after other included files, but before anything in `config.toml` itself.
 - Dragging within a file reorders it. Dragging next to an entry from another file moves the entry into that file. **(my call)**
 - `noctalia.toml` entries are shown as read-only, labelled "Set by Noctalia".
+- Lists written on one line, `window_rule = [{ ... }]`, are read-only, with a note to edit them by hand.
 
-Keybinds are named keys, not a list, so they follow the normal saving rules, except that a new one starts as a draft. Deleting one removes it from every editable file. If it still comes from a file the app can't edit, the app writes `"unbind"` instead.
+Keybinds are named keys, not a list, so they follow the normal saving rules, except that a new one starts as a draft. Deleting one removes it from every editable file. If it still comes from a file the app can't edit, the app writes `"unbind"` into `config.toml` instead: Noctalia's file loads after the app's folder and would win there. A keybind can't be added on keys that are taken; the app shows the other one.
+
+Other named entries (monitors, environment variables, curves, presets, pools) can be added, renamed and deleted. Renaming or deleting one that other settings use asks first and lists those places, without changing them. The section of a connected monitor can't be renamed or deleted while it holds settings that need the countdown; they are reset first.
 
 ### Controls
 
@@ -179,8 +182,8 @@ The scroll wheel always scrolls the page and never changes a setting, even when 
 
 | Format | Extra help |
 |---|---|
-| `action` | Action picker from `umbriel complete`, with descriptions and arguments |
-| `chord` | Press-to-record, with a text field for keys the app can't capture |
+| `action` | Action picker from `umbriel msg --help`, which has the groups and argument forms; `umbriel complete` if that can't be read |
+| `chord` | Press-to-record for the keyboard, a menu for mouse buttons and the wheel, and a text field for keys the app can't capture |
 | `curve`, `effect` | Menu of built-in and configured names |
 | `bezier` | Curve editor |
 | `output_mode` | Menu of modes the display reports |

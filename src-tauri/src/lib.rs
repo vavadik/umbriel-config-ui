@@ -1,8 +1,13 @@
+pub mod actions;
 pub mod backup;
 pub mod config_tree;
 pub mod display;
 pub mod editor;
+#[cfg(target_os = "linux")]
+mod files;
 pub mod message;
+pub mod recorder;
+pub mod request;
 pub mod save;
 pub mod schema;
 pub mod session;
@@ -12,6 +17,7 @@ pub mod theme;
 pub mod umbriel;
 pub mod watcher;
 
+use crate::actions::ActionInfo;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,12 +26,13 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use display::TrialStart;
 use message::{AppMessage, MessageCode};
+use request::Request;
 use save::Change;
 use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
 use state::ConfigState;
 use theme::{Theme, watch_theme};
-use umbriel::UmbrielCli;
+use umbriel::{Display, OpenWindow, UmbrielCli};
 
 const UMBRIEL: &str = "umbriel";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -37,8 +44,8 @@ async fn load_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, Ap
 }
 
 #[tauri::command]
-async fn save_changes(changes: Vec<Change>, session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
-    session.save(changes).await
+async fn save_changes(request: Request, session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+    session.save(request).await
 }
 
 #[tauri::command]
@@ -86,6 +93,44 @@ async fn clear_leftover(session: State<'_, Arc<Session>>) -> Result<ConfigState,
 async fn forget_leftover(session: State<'_, Arc<Session>>) -> Result<(), ()> {
     session.forget_leftover().await;
     Ok(())
+}
+
+/// The connected displays, also those that are turned off.
+#[tauri::command]
+async fn list_displays(session: State<'_, Arc<Session>>) -> Result<Vec<Display>, AppMessage> {
+    session.displays().await
+}
+
+#[tauri::command]
+async fn list_actions(session: State<'_, Arc<Session>>) -> Result<Vec<ActionInfo>, AppMessage> {
+    session.actions().await
+}
+
+#[tauri::command]
+async fn suggest_arguments(session: State<'_, Arc<Session>>, words: Vec<String>) -> Result<Vec<String>, AppMessage> {
+    session.suggest_arguments(&words).await
+}
+
+#[tauri::command]
+async fn list_windows(session: State<'_, Arc<Session>>) -> Result<Vec<OpenWindow>, AppMessage> {
+    session.windows().await
+}
+
+/// Sends `recording-step` with the held modifiers, and `recording-ended` with the shortcut or null.
+#[tauri::command]
+async fn start_recording(window: tauri::WebviewWindow) -> Result<(), AppMessage> {
+    recorder::start(window).await
+}
+
+#[tauri::command]
+fn stop_recording(app: AppHandle) {
+    recorder::stop(&app);
+}
+
+/// None when the user cancels.
+#[tauri::command]
+async fn choose_file(window: tauri::WebviewWindow, title: String, current: Option<String>) -> Option<String> {
+    files::choose(window, title, current).await
 }
 
 fn new_session() -> Session {
@@ -181,6 +226,8 @@ pub fn run() {
             follow_trials(app.handle().clone());
             Ok(())
         })
+        // A page that loads again has forgotten what it was recording.
+        .on_page_load(|webview, _| recorder::stop(webview.app_handle()))
         .invoke_handler(tauri::generate_handler![
             load_config,
             save_changes,
@@ -194,6 +241,13 @@ pub fn run() {
             clear_leftover,
             forget_leftover,
             current_theme,
+            list_displays,
+            list_windows,
+            list_actions,
+            suggest_arguments,
+            start_recording,
+            stop_recording,
+            choose_file,
             smooth_scrolling,
             set_smooth_scrolling,
             restart

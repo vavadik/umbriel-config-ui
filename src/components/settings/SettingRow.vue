@@ -1,48 +1,84 @@
 <script setup lang="ts">
+import type { Action } from '@/bindings/Action'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import ValueControl from '@/components/controls/ValueControl.vue'
+import NamedLabel from '@/components/lists/NamedLabel.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { blockedReason } from '@/lib/editable'
+import { isNamed } from '@/lib/names'
 import { NAME } from '@/lib/schema-path'
 import type { Setting } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
+import { useDraftsStore } from '@/stores/drafts'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FileLabel from './FileLabel.vue'
+import MessageBox from './MessageBox.vue'
 import ResetButton from './ResetButton.vue'
 
-const props = defineProps<{ setting: Setting; showPath?: boolean }>()
+const props = defineProps<{ setting: Setting; showPath?: boolean; /** For a field of a list entry. */ removable?: boolean }>()
+const emit = defineEmits<{ remove: [] }>()
 const { t } = useI18n()
 const config = useConfigStore()
+const drafts = useDraftsStore()
 
 const help = computed(() => {
   const { schemaPath, description } = props.setting
   // The user chose the name of a keybind, so there is nothing to describe.
   return description.description ?? (schemaPath.endsWith(NAME) ? null : t('setting.noDescription'))
 })
-const blocked = computed(() => (config.state ? blockedReason(props.setting, config.state) : 'saving_off'))
+const isDraft = computed(() => props.setting.draft !== null)
+const blocked = computed(() => {
+  if (isDraft.value) return null
+  return config.state ? blockedReason(props.setting, config.state) : 'saving_off'
+})
+/** While entries move or change their names, a change could hit another one. */
+const isBusy = computed(() => {
+  const { entry, path } = props.setting
+  return entry ? config.isListBusy(entry.list) : config.isNameBusy(path)
+})
 /** The page already explains the other reasons once, except in the search results. */
 const reason = computed(() => {
-  const shown = ['noctalia', 'permission', 'parent', ...(props.showPath ? ['later'] : [])]
+  // A list entry says it once for all its rows.
+  if (props.setting.entry && !props.showPath) return null
+  const shown = ['noctalia', 'permission', 'parent', 'inline', ...(props.showPath ? ['later'] : [])]
   const file = props.setting.origin?.file.split('/').at(-1)
   return blocked.value && shown.includes(blocked.value) ? t(`setting.blocked.${blocked.value}`, { file }) : null
 })
 const error = computed(() => config.errorOf(props.setting))
 
+const value = computed(() => (isDraft.value ? (props.setting.value ?? props.setting.option.default) : config.valueOf(props.setting)))
+
+function save(action: Action) {
+  if (isDraft.value) drafts.change(props.setting, action)
+  else void config.save(props.setting, action)
+}
+
 function change(value: unknown) {
-  void config.save(props.setting, value === null ? { kind: 'reset' } : { kind: 'set', value: value as JsonValue })
+  save(value === null ? { kind: 'reset' } : { kind: 'set', value: value as JsonValue })
+}
+
+function remove() {
+  if (props.setting.value !== null) save({ kind: 'reset' })
+  emit('remove')
 }
 </script>
 
 <template>
-  <div class="py-2">
+  <div data-setting class="py-2">
     <div class="flex items-center gap-5 max-[760px]:flex-wrap">
       <div class="min-w-0 flex-1 max-[760px]:basis-full">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
+          <NamedLabel v-if="isNamed(setting.schemaPath)" :path="setting.path" :schema-path="setting.schemaPath">
+            <span class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
+          </NamedLabel>
+          <span v-else class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
           <FileLabel v-if="setting.origin" :file="setting.origin.file" :line="setting.origin.line" />
           <ResetButton v-if="setting.origin && !blocked" :setting="setting" />
+          <Button v-if="removable" size="xs" variant="ghost" class="-my-0.5" @click="remove">
+            {{ t('list.removeSetting') }}
+          </Button>
           <template v-if="setting.overridden">
             <Badge variant="outline">{{ t('setting.overridden') }}</Badge>
             <Button size="xs" variant="ghost" class="-my-0.5" @click="config.clearOverride(setting)">
@@ -58,16 +94,13 @@ function change(value: unknown) {
       </div>
       <ValueControl
         :setting="setting"
-        :value="config.valueOf(setting)"
-        :disabled="!!blocked"
+        :value="value"
+        :disabled="!!blocked || isBusy"
         class="shrink-0"
         @change="change"
-        @toml="(text) => config.save(setting, { kind: 'set_toml', value: text })"
+        @toml="(text) => save({ kind: 'set_toml', value: text })"
       />
     </div>
-    <div v-if="error" role="alert" class="border-destructive mt-2 rounded-md border px-2.5 py-1.5 wrap-anywhere">
-      <p class="font-semibold">{{ t(`messages.${error.code}.title`) }}</p>
-      <p>{{ t(`messages.${error.code}.body`, error.params) }}</p>
-    </div>
+    <MessageBox v-if="error" :message="error" class="mt-2" />
   </div>
 </template>

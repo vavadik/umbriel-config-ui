@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::process::Command;
 use ts_rs::TS;
 
+use crate::actions::{ActionInfo, parse_completions, parse_help};
 use crate::editor::dotted;
 use crate::message::{AppMessage, MessageCode};
 use crate::schema::Schema;
@@ -43,12 +44,89 @@ pub struct Dump {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Output {
     pub name: String,
-    /// The name of its config section, if it has one.
+    /// "make model serial", which a config section can have as its name. None when the display says nothing.
     pub config_name: Option<String>,
     pub enabled: bool,
     pub transform: String,
     #[serde(default)]
     pub modes: Vec<Mode>,
+    #[serde(default)]
+    pub make: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub serial: Option<String>,
+}
+
+/// A connected display, for choosing one of its modes or its name.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct Display {
+    pub name: String,
+    pub config_name: Option<String>,
+    /// "make model serial", which Umbriel accepts as a name too. Empty when the display says nothing.
+    pub description: String,
+    /// As the config writes them, such as `2560x1440@143.912`.
+    pub modes: Vec<String>,
+}
+
+/// An open window, for writing rules about it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct OpenWindow {
+    pub id: String,
+    pub app_id: Option<String>,
+    pub title: Option<String>,
+    pub xdg_tag: Option<String>,
+    /// The connector of its display.
+    pub output: Option<String>,
+    pub content_type: Option<String>,
+    /// Its app named a parent window for it.
+    pub dialog: bool,
+    pub focused: bool,
+    pub floating: bool,
+    pub fullscreen: bool,
+    pub maximized: bool,
+    pub maximized_to_edges: bool,
+    pub pinned: bool,
+    pub scratchpad: bool,
+}
+
+impl From<&Value> for OpenWindow {
+    /// Umbriel may leave out what doesn't apply.
+    fn from(window: &Value) -> Self {
+        let text = |key: &str| window[key].as_str().map(str::to_string);
+        let is = |key: &str| window[key].as_bool().unwrap_or(false);
+        let has = |key: &str| window[key].as_str().is_some_and(|text| !text.is_empty());
+        Self {
+            id: text("id").unwrap_or_default(),
+            app_id: text("app_id"),
+            title: text("title"),
+            xdg_tag: text("xdg_tag"),
+            output: text("output"),
+            content_type: text("content_type"),
+            dialog: has("parent"),
+            focused: is("focused"),
+            floating: is("floating"),
+            fullscreen: is("fullscreen"),
+            maximized: is("maximized"),
+            maximized_to_edges: is("maximized_to_edges"),
+            pinned: is("pinned"),
+            scratchpad: has("scratchpad"),
+        }
+    }
+}
+
+impl From<&Output> for Display {
+    fn from(output: &Output) -> Self {
+        let parts = [&output.make, &output.model, &output.serial];
+        let parts = parts.map(|part| part.as_deref().filter(|part| !part.is_empty()));
+        let is_known = parts.iter().any(Option::is_some);
+        let mut modes: Vec<String> = output.modes.iter().map(Mode::text).collect();
+        modes.dedup();
+        let description = if is_known { parts.map(|part| part.unwrap_or("Unknown")).join(" ") } else { String::new() };
+        Self { name: output.name.clone(), config_name: output.config_name.clone(), description, modes }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -58,6 +136,14 @@ pub struct Mode {
     pub refresh_mhz: u32,
     pub current: bool,
     pub preferred: bool,
+}
+
+impl Mode {
+    pub fn text(&self) -> String {
+        let Self { width, height, refresh_mhz, .. } = self;
+        let size = format!("{width}x{height}");
+        if *refresh_mhz == 0 { size } else { format!("{size}@{}", f64::from(*refresh_mhz) / 1000.0) }
+    }
 }
 
 /// Runs the `umbriel` command.
@@ -121,6 +207,40 @@ impl UmbrielCli {
         parse(&args, &output)
     }
 
+    pub async fn windows(&self) -> Result<Vec<OpenWindow>, AppMessage> {
+        let args = ["windows", "--json"];
+        let output = self.run(&args).await?;
+        if !output.status.success() {
+            return Err(failure(&args, &output));
+        }
+        let windows: Vec<Value> = parse(&args, &output)?;
+        Ok(windows.iter().map(OpenWindow::from).collect())
+    }
+
+    pub async fn actions(&self) -> Result<Vec<ActionInfo>, AppMessage> {
+        let help = self.text(&["msg", "--help"]).await.unwrap_or_default();
+        let actions = parse_help(&help);
+        if !actions.is_empty() {
+            return Ok(actions);
+        }
+        Ok(parse_completions(&self.text(&["complete", "--", "msg", ""]).await?))
+    }
+
+    /// What can follow these words of an action. The last word may be empty.
+    pub async fn suggest_arguments(&self, words: &[String]) -> Result<Vec<String>, AppMessage> {
+        let args: Vec<_> = ["complete", "--", "msg"].into_iter().chain(words.iter().map(String::as_str)).collect();
+        let text = self.text(&args).await?;
+        Ok(parse_completions(&text).into_iter().map(|word| word.name).collect())
+    }
+
+    async fn text(&self, args: &[&str]) -> Result<String, AppMessage> {
+        let output = self.run(args).await?;
+        if !output.status.success() {
+            return Err(failure(args, &output));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
     /// Changes a setting until Umbriel stops. `value` is TOML.
     pub async fn set_override(&self, path: &[String], value: &str) -> Result<(), AppMessage> {
         let args = ["config", "set", &dotted(path), value];
@@ -149,10 +269,9 @@ impl UmbrielCli {
             Ok(Err(error)) if error.kind() == ErrorKind::NotFound => {
                 Err(AppMessage::new(MessageCode::UmbrielNotInstalled, []))
             }
-            Ok(Err(error)) => Err(AppMessage::new(
-                MessageCode::UmbrielFailed,
-                [("command", &joined), ("detail", &error.to_string())],
-            )),
+            Ok(Err(error)) => {
+                Err(AppMessage::new(MessageCode::UmbrielFailed, [("command", &joined), ("detail", &error.to_string())]))
+            }
             Ok(Ok(output)) => Ok(output),
         }
     }
@@ -167,17 +286,11 @@ fn failure(args: &[&str], output: &Finished) -> AppMessage {
     if stderr.contains("malformed response") {
         return AppMessage::new(MessageCode::UmbrielTimedOut, [("command", &args.join(" "))]);
     }
-    AppMessage::new(
-        MessageCode::UmbrielFailed,
-        [("command", &args.join(" ")), ("detail", stderr.trim())],
-    )
+    AppMessage::new(MessageCode::UmbrielFailed, [("command", &args.join(" ")), ("detail", stderr.trim())])
 }
 
 fn parse<T: DeserializeOwned>(args: &[&str], output: &Finished) -> Result<T, AppMessage> {
     serde_json::from_slice(&output.stdout).map_err(|error| {
-        AppMessage::new(
-            MessageCode::UmbrielBadOutput,
-            [("command", &args.join(" ")), ("detail", &error.to_string())],
-        )
+        AppMessage::new(MessageCode::UmbrielBadOutput, [("command", &args.join(" ")), ("detail", &error.to_string())])
     })
 }

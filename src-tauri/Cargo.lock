@@ -3670,6 +3670,7 @@ dependencies = [
 name = "umbriel-settings"
 version = "0.1.0"
 dependencies = [
+ "gtk",
  "libc",
  "notify-debouncer-mini",
  "serde",

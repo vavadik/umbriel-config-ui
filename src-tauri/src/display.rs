@@ -2,6 +2,7 @@
 //!
 //! A new value is only set for the running Umbriel, so the files change when it is kept.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,15 +16,16 @@ use toml_edit::Value;
 use ts_rs::TS;
 
 use crate::config_tree::unreadable;
-use crate::message::{AppMessage, MessageCode};
 use crate::editor::{self, Edit};
+use crate::message::{AppMessage, MessageCode};
+use crate::request::NameChange;
 use crate::save::{
     Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, write,
     write_private,
 };
-use crate::session::{Inner, SaveResult, Session, value_at};
-use crate::state::{ConfigState, Loaded, same_value};
-use crate::umbriel::{Mode, Output};
+use crate::session::{Inner, SaveResult, Session};
+use crate::state::{ConfigState, Loaded, same_value, value_at};
+use crate::umbriel::Output;
 
 const NOTE: &str = "trial.json";
 const ATTEMPTS: u32 = 5;
@@ -141,7 +143,7 @@ impl Session {
         let outputs = self.cli.outputs().await?;
         let output = find_output(&outputs, &change.path).filter(|_| is_risky(&change.path));
         let Some(output) = output else {
-            return Ok(TrialStart::Saved(self.save_locked(inner, &[change]).await?));
+            return Ok(TrialStart::Saved(self.save_locked(inner, &vec![change].into()).await?));
         };
         let turns_off = change.path[2] == "enabled" && matches!(change.action, Action::Set(Json::Bool(false)));
         if turns_off && !outputs.iter().any(|other| other.enabled && other.name != output.name) {
@@ -149,10 +151,10 @@ impl Session {
         }
         let kind = if matches!(change.action, Action::Reset) {
             let Some(line) = reset_line(inner, &change)? else {
-                return Ok(TrialStart::Saved(self.save_locked(inner, &[change]).await?));
+                return Ok(TrialStart::Saved(self.save_locked(inner, &vec![change].into()).await?));
             };
             self.write_note(&Note::Reset(line.clone()))?;
-            if let Err(error) = self.save_locked(inner, std::slice::from_ref(&change)).await {
+            if let Err(error) = self.save_locked(inner, &vec![change.clone()].into()).await {
                 if error.code != MessageCode::SaveWriteFailedPartly {
                     self.remove_note();
                 }
@@ -192,7 +194,7 @@ impl Session {
             return Ok(SaveResult { state: self.read_back(inner).await.ok(), applied: true });
         };
         let steps = inner.undo.len();
-        let mut result = match self.save_locked(inner, std::slice::from_ref(change)).await {
+        let mut result = match self.save_locked(inner, &vec![change.clone()].into()).await {
             Ok(result) => result,
             Err(error) => {
                 let end = self.go_back(inner, trial).await.map_or_else(TrialEnd::Failed, |()| TrialEnd::Reverted);
@@ -346,12 +348,7 @@ impl Session {
 
     /// Drops the temporary value. Umbriel applies a rotation or resolution only when something
     /// sets it, so without one in the files the old value is set first.
-    pub(crate) async fn settle(
-        &self,
-        inner: &Inner,
-        path: &[String],
-        old: Option<String>,
-    ) -> Result<(), AppMessage> {
+    pub(crate) async fn settle(&self, inner: &Inner, path: &[String], old: Option<String>) -> Result<(), AppMessage> {
         if let Some(old) = old.filter(|_| stays_as_it_is(path) && !is_in_files(inner, path)) {
             self.persist(|| self.cli.set_override(path, &old)).await?;
         }
@@ -426,10 +423,65 @@ fn take_trial(inner: &mut Inner, id: u32) -> Result<RunningTrial, AppMessage> {
     inner.trial.take_if(|trial| trial.id == id).ok_or_else(|| AppMessage::new(MessageCode::TrialOver, []))
 }
 
+impl Session {
+    /// Refuses what would change a display that is on without the countdown.
+    pub(crate) async fn protect_displays(&self, state: &ConfigState, change: &NameChange) -> Result<(), AppMessage> {
+        let path = change.path();
+        if path.len() != 2 || path[0] != "output" {
+            return Ok(());
+        }
+        let risky = |key: &String| is_risky(&[path, std::slice::from_ref(key)].concat());
+        if let NameChange::Add { value, .. } = change {
+            let key = value.as_object().and_then(|fields| fields.keys().find(|key| risky(key)));
+            if let Some(key) = key {
+                let path = format!("{}.{key}", path.join("."));
+                return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &path)]));
+            }
+        }
+        let is_set = |(key, value): &(&String, &Json)| risky(key) && !value.is_null();
+        let risky_of = |section: &Json| -> BTreeMap<String, Json> {
+            let fields = section.as_object().into_iter().flatten().filter(is_set);
+            fields.map(|(key, value)| (key.clone(), value.clone())).collect()
+        };
+        let sections = state.values["output"].as_object().into_iter().flatten();
+        let before: BTreeMap<String, _> = sections.map(|(name, section)| (name.clone(), risky_of(section))).collect();
+        if before.values().all(BTreeMap::is_empty) {
+            return Ok(());
+        }
+        let mut after = before.clone();
+        let moved = after.remove(&path[1]).unwrap_or_default();
+        match change {
+            NameChange::Add { .. } => drop(after.insert(path[1].clone(), BTreeMap::new())),
+            NameChange::Rename { to, .. } => drop(after.insert(to.clone(), moved)),
+            NameChange::Remove { .. } => {}
+        }
+        let changes = |output: &&Output| used_by(output, &before) != used_by(output, &after);
+        match self.cli.outputs().await?.iter().find(changes) {
+            Some(output) => {
+                let name = output.config_name.as_ref().unwrap_or(&output.name);
+                Err(AppMessage::new(MessageCode::DisplayInUse, [("name", name)]))
+            }
+            None => Ok(()),
+        }
+    }
+}
+
+/// The settings a display gets. Umbriel takes only one section, and the one with what the display
+/// is wins over the one with its port.
+fn used_by<'a>(
+    output: &Output,
+    sections: &'a BTreeMap<String, BTreeMap<String, Json>>,
+) -> Option<&'a BTreeMap<String, Json>> {
+    let named = |name: &String| sections.iter().find(|(section, _)| section.eq_ignore_ascii_case(name));
+    let found = output.config_name.as_ref().and_then(named).or_else(|| named(&output.name));
+    found.map(|(_, settings)| settings).filter(|settings| !settings.is_empty())
+}
+
 fn find_output<'a>(outputs: &'a [Output], path: &[String]) -> Option<&'a Output> {
     let name = path.get(1).filter(|_| path[0] == "output")?;
-    let by_config = outputs.iter().find(|output| output.config_name.as_ref() == Some(name));
-    by_config.or_else(|| outputs.iter().find(|output| output.name == *name))
+    let is_named = |other: &String| other.eq_ignore_ascii_case(name);
+    let by_config = outputs.iter().find(|output| output.config_name.as_ref().is_some_and(is_named));
+    by_config.or_else(|| outputs.iter().find(|output| is_named(&output.name)))
 }
 
 fn stays_as_it_is(path: &[String]) -> bool {
@@ -445,7 +497,7 @@ fn is_in_files(inner: &Inner, path: &[String]) -> bool {
 fn live_value(output: &Output, path: &[String]) -> Option<String> {
     match path.last()?.as_str() {
         "transform" => Some(text_of(&output.transform.as_str().into())),
-        "mode" => output.modes.iter().find(|mode| mode.current).map(mode_text),
+        "mode" => output.modes.iter().find(|mode| mode.current).map(|mode| text_of(&mode.text().into())),
         _ => None,
     }
 }
@@ -453,16 +505,9 @@ fn live_value(output: &Output, path: &[String]) -> Option<String> {
 fn default_of(output: &Output, path: &[String]) -> Option<String> {
     match path.last()?.as_str() {
         "transform" => Some(text_of(&"normal".into())),
-        "mode" => output.modes.iter().find(|mode| mode.preferred).map(mode_text),
+        "mode" => output.modes.iter().find(|mode| mode.preferred).map(|mode| text_of(&mode.text().into())),
         _ => None,
     }
-}
-
-fn mode_text(mode: &Mode) -> String {
-    let Mode { width, height, refresh_mhz, .. } = mode;
-    let size = format!("{width}x{height}");
-    let mode = if *refresh_mhz == 0 { size } else { format!("{size}@{}", f64::from(*refresh_mhz) / 1000.0) };
-    text_of(&mode.into())
 }
 
 fn text_of(value: &Value) -> String {

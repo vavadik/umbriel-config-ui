@@ -38,7 +38,8 @@
       "noctalia": "Noctalia sets this, and would overwrite any change made here.",
       "permission": "The app can't write to {file}.",
       "parent": "Your config sets the whole group with one value. Change it in a text editor.",
-      "later": "This can't be changed here yet."
+      "later": "This can't be changed here yet.",
+      "inline": "This list is written on one line. Edit it by hand, or write each entry as its own section."
     },
     "color": {
       "open": "Choose a color for {setting}",
@@ -46,6 +47,207 @@
       "hue": "Hue",
       "alpha": "Opacity"
     }
+  },
+  "control": {
+    "list": {
+      "add": "Add",
+      "entry": "{setting}: entry {number}",
+      "new": "{setting}: new entry",
+      "drag": "Drag entry {number}",
+      "up": "Move entry {number} up",
+      "down": "Move entry {number} down",
+      "remove": "Remove entry {number}"
+    },
+    "point": {
+      "x": "X",
+      "y": "Y",
+      "labelX": "{setting}: X",
+      "labelY": "{setting}: Y"
+    },
+    "kind": {
+      "label": "{setting}: kind",
+      "position": "Position",
+      "name": "Name",
+      "count": "Number",
+      "names": "Names"
+    },
+    "form": {
+      "more": "More options",
+      "less": "Fewer options"
+    },
+    "path": {
+      "choose": "Choose…"
+    },
+    "pick": {
+      "search": "Search or type",
+      "empty": "Nothing matches.",
+      "other": "Use “{text}”",
+      "choose": "Choose…",
+      "none": "None",
+      "own": "Yours",
+      "builtin": "Built in"
+    },
+    "action": {
+      "arguments": "{setting}: arguments",
+      "suggestions": "Suggestions"
+    }
+  },
+  "chord": {
+    "record": "Record",
+    "mouse": "Mouse",
+    "invalid": "Not a shortcut. Write it like Mod+Shift+K.",
+    "pointer": {
+      "MouseLeft": "Left button",
+      "MouseRight": "Right button",
+      "MouseMiddle": "Middle button",
+      "MouseBack": "Back button",
+      "MouseForward": "Forward button",
+      "WheelUp": "Wheel up",
+      "WheelDown": "Wheel down",
+      "WheelLeft": "Wheel left",
+      "WheelRight": "Wheel right"
+    }
+  },
+  "recording": {
+    "title": "Press the shortcut",
+    "help": "Hold the modifiers, then press a key. Escape cancels.",
+    "noKeys": "No key arrived. Umbriel may be keeping them from this window. Type the shortcut instead.",
+    "text": "Shortcut",
+    "example": "Mod+Shift+K",
+    "use": "Use"
+  },
+  "keybinds": {
+    "filter": "Filter keybinds",
+    "press": "Find by pressing",
+    "add": "Add keybind",
+    "addPressed": "Add {chord}",
+    "new": "New keybind",
+    "keys": "Keys",
+    "action": "Action",
+    "showing": "Showing",
+    "unused": "Nothing uses",
+    "showAll": "Show all",
+    "none": "No keybind matches.",
+    "taken": "Already in use:",
+    "show": "Show it",
+    "lacking": "A keybind needs an action, or one for when it is released.",
+    "turnOff": "Turn off",
+    "removeLine": "Remove line",
+    "groups": {
+      "other": "Other",
+      "submap": "Submap {name}",
+      "off": "Turned off"
+    },
+    "clash": {
+      "wins": "Used instead of {with}",
+      "loses": "Not in use: {with} is used instead",
+      "off": "Turned off by {with}"
+    },
+    "marks": {
+      "onRelease": "When released",
+      "alsoOnRelease": "Also when released",
+      "noRepeat": "Doesn't repeat",
+      "locked": "Works when locked",
+      "inhibited": "Works in every app",
+      "cooldown": "{ms} ms pause",
+      "submap": "Then submap {submap}"
+    }
+  },
+  "list": {
+    "names": {
+      "window_rule": "window rule",
+      "layer_rule": "layer rule",
+      "security_context_rule": "security rule",
+      "scratchpad": "scratchpad",
+      "workspace": "workspace",
+      "device": "input device",
+      "pass": "pass",
+      "other": "entry",
+      "variable": "variable",
+      "curve": "curve",
+      "spring": "spring",
+      "preset": "preset",
+      "pool": "pool",
+      "display": "display",
+      "app_shortcut": "app shortcut"
+    },
+    "add": "Add {name}",
+    "newTitle": "New {name}",
+    "empty": "There are none yet.",
+    "builtin": "Umbriel's own",
+    "byNoctalia": "Set by Noctalia",
+    "menu": "Actions for {title}",
+    "duplicate": "Duplicate",
+    "up": "Move up",
+    "down": "Move down",
+    "delete": "Delete",
+    "drag": "Drag {title}",
+    "movesTo": "Moves to {file}",
+    "addSetting": "Add a setting",
+    "searchSettings": "Search settings",
+    "noSettings": "No setting matches.",
+    "removeSetting": "Remove",
+    "missing": "Still needed: {fields}",
+    "save": "Add",
+    "cancel": "Cancel",
+    "mismatch": "Umbriel is using a different list than the one in your files. Fix any config errors, then reload.",
+    "reload": "Reload",
+    "identity": "Workspace"
+  },
+  "names": {
+    "rename": "Rename",
+    "new": "New name",
+    "used": "{name} is in use",
+    "usedHelp": "Umbriel can't use a config with a name that is missing. Choose something else in these places first.",
+    "ok": "OK",
+    "firstPass": "Shader of the first pass",
+    "fields": {
+      "name": "Name",
+      "value": "Value",
+      "numbers": "Numbers",
+      "app": "App ID",
+      "shortcut": "Shortcut",
+      "keys": "Keys"
+    },
+    "help": {
+      "curve": "Four numbers for a cubic Bézier curve, such as [0.25, 0.1, 0.25, 1].",
+      "display": "Its settings appear once it is added.",
+      "shortcut": "The app decides what its shortcuts are called."
+    }
+  },
+  "rules": {
+    "whenWindow": "When a window matches",
+    "whenLayer": "When a layer matches",
+    "then": "Do this",
+    "addCondition": "Add a condition",
+    "everyWindow": "Every window",
+    "everyLayer": "Every layer",
+    "name": "{name}:",
+    "effects": "→ {then}",
+    "nothing": "nothing",
+    "off": "{label}: off",
+    "or": " or ",
+    "more": "{count} more",
+    "matches": "Matches no open window | Matches 1 open window | Matches {n} open windows",
+    "atMost": "Matches no open window | Matches at most 1 open window | Matches at most {n} open windows",
+    "badPattern": "Not a valid pattern.",
+    "fromWindow": "From an open window",
+    "searchWindows": "Search windows",
+    "noWindows": "No window matches.",
+    "untitled": "Window without a name",
+    "ask": {
+      "window": "This rule will apply to every window",
+      "layer": "This rule will apply to every layer",
+      "help": "Nothing limits it to certain ones any more.",
+      "windowYes": "Apply to every window",
+      "layerYes": "Apply to every layer"
+    }
+  },
+  "closing": {
+    "title": "Close without adding?",
+    "body": "You have something that isn't added yet. Closing the app discards it.",
+    "keep": "Keep editing",
+    "discard": "Discard and close"
   },
   "sections": {
     "appearance": "Appearance",
@@ -69,9 +271,7 @@
   },
   "page": {
     "empty": "Nothing is set here.",
-    "noChanges": "You have no changes here.",
-    "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload.",
-    "later": "Lists and keybinds can't be changed here yet."
+    "noChanges": "You have no changes here."
   },
   "search": {
     "none": "No settings match \"{query}\".",
@@ -148,6 +348,42 @@
       "title": "This file can't be changed",
       "body": "The value is set in {file}, which the app can't write to."
     },
+    "save_entry_split": {
+      "title": "This one needs a text editor",
+      "body": "The entry in {file}, line {line}, is spread over several places in the file. Bring its parts together there, and the app can change it."
+    },
+    "save_list_inline": {
+      "title": "This one needs a text editor",
+      "body": "{file}, line {line}, holds this list on one line, which the app can't change. Edit it there, or write each entry under a heading of its own."
+    },
+    "list_changed": {
+      "title": "The list has changed",
+      "body": "This entry isn't what you saw any more. The app has read the files again; repeat your change if it still makes sense."
+    },
+    "list_read_only": {
+      "title": "This list can't be changed",
+      "body": "The entry is in {file}, which the app doesn't change, or the files differ from what Umbriel is using."
+    },
+    "rule_field_unknown": {
+      "title": "Umbriel doesn't know this setting",
+      "body": "{path} isn't in the installed version of Umbriel."
+    },
+    "name_taken": {
+      "title": "This name is taken",
+      "body": "{name} is already in your config. Choose another name, or change the one that is there."
+    },
+    "name_empty": {
+      "title": "A name is missing",
+      "body": "Type a name first."
+    },
+    "name_read_only": {
+      "title": "This one can't be changed here",
+      "body": "{name} is set in {file}, which the app can't write to."
+    },
+    "display_in_use": {
+      "title": "{name} is connected",
+      "body": "This would change its scale, resolution, rotation, position or similar settings all at once, which could leave the display unusable. Reset those first; each one has its countdown."
+    },
     "save_unknown_setting": {
       "title": "This can't be changed here yet",
       "body": "{path}"
@@ -215,6 +451,10 @@
     "trial_not_reverted": {
       "title": "The old display setting couldn't be restored",
       "body": "Umbriel isn't answering. {path} may still have the new value until Umbriel restarts."
+    },
+    "recording_refused": {
+      "title": "The keyboard isn't available",
+      "body": "Another program is using it, so the shortcut can't be recorded. Type it instead."
     }
   },
   "appSettings": {

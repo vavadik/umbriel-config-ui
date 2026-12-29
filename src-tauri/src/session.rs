@@ -13,15 +13,15 @@ use tokio::sync::{Mutex, Notify, broadcast};
 use tokio::time::{Instant, sleep};
 use ts_rs::TS;
 
+use crate::actions::ActionInfo;
 use crate::backup;
-use crate::config_tree::LoadedConfig;
+use crate::config_tree::{ConfigTree, LoadedConfig};
 use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
 use crate::message::{AppMessage, MessageCode};
-use crate::save::{
-    Change, FileChange, check, create, is_risky, plan_changes, refuse_old_settings, requested_value, reversed, write,
-};
-use crate::state::{ConfigState, Loaded, load_state, same_value, user_config_path};
-use crate::umbriel::UmbrielCli;
+use crate::request::{NameChange, Request};
+use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
+use crate::state::{ConfigState, Loaded, list_in, load_state, same_value, user_config_path, value_at};
+use crate::umbriel::{Display, OpenWindow, UmbrielCli};
 
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -75,6 +75,22 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 impl Session {
+    pub async fn displays(&self) -> Result<Vec<Display>, AppMessage> {
+        Ok(self.cli.outputs().await?.iter().map(Display::from).collect())
+    }
+
+    pub async fn actions(&self) -> Result<Vec<ActionInfo>, AppMessage> {
+        self.cli.actions().await
+    }
+
+    pub async fn suggest_arguments(&self, words: &[String]) -> Result<Vec<String>, AppMessage> {
+        self.cli.suggest_arguments(words).await
+    }
+
+    pub async fn windows(&self) -> Result<Vec<OpenWindow>, AppMessage> {
+        self.cli.windows().await
+    }
+
     pub fn new(cli: UmbrielCli, env: Env, state_folder: PathBuf) -> Self {
         Self {
             cli,
@@ -102,13 +118,16 @@ impl Session {
         self.reload(&mut *self.inner.lock().await).await
     }
 
-    pub async fn save(&self, changes: Vec<Change>) -> Result<SaveResult, AppMessage> {
-        if let Some(change) = changes.iter().find(|change| is_risky(&change.path)) {
+    pub async fn save(&self, request: impl Into<Request>) -> Result<SaveResult, AppMessage> {
+        let request = request.into();
+        if let Request::Values(changes) = &request
+            && let Some(change) = changes.iter().find(|change| is_risky(&change.path))
+        {
             return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &change.path.join("."))]));
         }
         let inner = &mut *self.inner.lock().await;
         refuse_during_trial(inner)?;
-        self.save_locked(inner, &changes).await
+        self.save_locked(inner, &request).await
     }
 
     /// Takes back the last save, if nobody changed its files since.
@@ -127,9 +146,8 @@ impl Session {
         }
         write(&step.changes, inner.backup.as_deref())?;
         let step = inner.undo.pop().expect("checked above");
-        let mut applied = self
-            .confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path))))
-            .await;
+        let mut applied =
+            self.confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path)))).await;
         let state = self.read_back(inner).await.ok();
         if let (Some(live), [(path, _)]) = (step.live, step.values.as_slice()) {
             applied &= self.settle(inner, path, Some(live)).await.is_ok();
@@ -158,15 +176,15 @@ impl Session {
         let failed = |file: String, detail: String| {
             AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &detail)])
         };
-        let target = user_config_path(&*self.env)
-            .ok_or_else(|| failed("config.toml".into(), "HOME is not set".into()))?;
+        let target =
+            user_config_path(&*self.env).ok_or_else(|| failed("config.toml".into(), "HOME is not set".into()))?;
         let name = target.display().to_string();
         let exists = || AppMessage::new(MessageCode::ConfigExists, [("file", &name)]);
         if state.is_user_config {
             return Err(exists());
         }
-        let text = fs::read(&state.config_path)
-            .map_err(|error| failed(state.config_path.clone(), error.to_string()))?;
+        let text =
+            fs::read(&state.config_path).map_err(|error| failed(state.config_path.clone(), error.to_string()))?;
         let created = target.parent().map_or(Ok(()), fs::create_dir_all);
         // Fails when there is a file, even one that Umbriel doesn't use yet.
         match created.and_then(|()| create(&target, &text)) {
@@ -214,8 +232,7 @@ impl Session {
         inner.loaded = None;
         let env = self.env.clone();
         let mut loaded = load_state(&self.cli, &move |name| env(name)).await?;
-        loaded.state.undo =
-            inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
+        loaded.state.undo = inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
         self.loaded.notify_one();
         Ok(inner.loaded.insert(loaded).state.clone())
     }
@@ -229,7 +246,7 @@ impl Session {
         self.reload(inner).await
     }
 
-    pub(crate) async fn save_locked(&self, inner: &mut Inner, changes: &[Change]) -> Result<SaveResult, AppMessage> {
+    pub(crate) async fn save_locked(&self, inner: &mut Inner, request: &Request) -> Result<SaveResult, AppMessage> {
         if inner.loaded.is_none() {
             self.reload(inner).await?;
         }
@@ -242,11 +259,20 @@ impl Session {
             let _ = self.reload(inner).await;
             return Err(AppMessage::new(MessageCode::SaveFileChanged, [("file", &file)]));
         }
-        let plan = plan_changes(config, &state.schema, changes)?;
+        if let Request::List(change) = request
+            && state.mismatched_lists.iter().any(|list| list == change.list())
+        {
+            let list = change.list().join(".");
+            return Err(AppMessage::new(MessageCode::ListReadOnly, [("list", &list), ("file", &state.config_path)]));
+        }
+        if let Request::Name(change) = request {
+            self.protect_displays(state, change).await?;
+        }
+        let plan = plan_request(config, &state.schema, request)?;
         if plan.is_empty() {
             return Ok(SaveResult { state: Some(state.clone()), applied: true });
         }
-        refuse_old_settings(config, &*self.env, &plan, changes)?;
+        let after = read_planned(config, &*self.env, &plan, request)?;
         if let Some(problem) = check(&self.cli, config, &state.diagnostics, &plan).await?.into_iter().next() {
             let line = problem.line.map(|line| line.to_string()).unwrap_or_default();
             let file = problem.file.unwrap_or_default();
@@ -261,9 +287,19 @@ impl Session {
         }
         write(&plan, inner.backup.as_deref())?;
 
-        let expected: Vec<_> = changes.iter().map(|change| requested_value(&state.schema, change)).collect();
+        let (paths, expected): (Vec<_>, Vec<_>) = match request {
+            Request::Values(changes) => {
+                changes.iter().map(|change| (change.path.clone(), requested_value(&state.schema, change))).unzip()
+            }
+            Request::List(change) => {
+                let list = change.list().to_vec();
+                let expected = list_in(&after, &list);
+                (vec![list], vec![expected])
+            }
+            Request::Name(change) => renamed(&state.values, &after, change).into_iter().unzip(),
+        };
         let values: Vec<_> =
-            changes.iter().map(|change| (change.path.clone(), value_at(&state.values, &change.path).clone())).collect();
+            paths.into_iter().map(|path| (path.clone(), value_at(&state.values, &path).clone())).collect();
         inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone(), live: None });
         let applied = self
             .confirm(|now| {
@@ -299,6 +335,24 @@ impl Session {
     }
 }
 
+/// The values Umbriel should use after the change of a name.
+fn renamed(values: &Value, after: &ConfigTree, change: &NameChange) -> Vec<(Vec<String>, Value)> {
+    let path = change.path().to_vec();
+    match (change, change.new_path()) {
+        // Umbriel doesn't mention an empty section.
+        (NameChange::Add { value, .. }, _) if value.as_object().is_some_and(|fields| fields.is_empty()) => Vec::new(),
+        (NameChange::Add { value, .. }, _) => vec![(path, value.clone())],
+        (_, Some(new)) => {
+            let value = value_at(values, &path).clone();
+            vec![(path, Value::Null), (new, value)]
+        }
+        // The keybind that was turned off is back, if there still is one.
+        _ if value_at(values, &path) == "unbind" => vec![(path, Value::Null)],
+        _ if after.origins.iter().any(|origin| origin.path == path) => vec![(path, "unbind".into())],
+        _ => vec![(path, Value::Null)],
+    }
+}
+
 /// The first file that differs from what was loaded.
 fn changed_file(config: &LoadedConfig) -> Option<String> {
     let edited = config.texts.iter().find(|(path, text)| fs::read_to_string(path).ok().as_ref() != Some(text));
@@ -308,8 +362,4 @@ fn changed_file(config: &LoadedConfig) -> Option<String> {
         missing.map(|file| file.path.clone()).find(|path| fs::exists(path).unwrap_or(false))
     };
     edited.or_else(appeared)
-}
-
-pub(crate) fn value_at<'a>(values: &'a Value, path: &[String]) -> &'a Value {
-    path.iter().fold(values, |value, key| &value[key.as_str()])
 }

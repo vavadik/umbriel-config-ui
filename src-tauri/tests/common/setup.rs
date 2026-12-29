@@ -15,6 +15,32 @@ pub const VALIDATE: &str = "config validate --json";
 pub const MAIN: &str = "# mine\n[include]\nfiles = [\"general.toml\"]\noptional.files = [\"noctalia.toml\"]\n";
 pub const GENERAL: &str = "[appearance]\n# Not too round\ncorner_radius = 10 # ten\n";
 
+const MERGE: &str = r#"
+import json, os, tomllib
+
+def merge(base, over):
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            merge(base[key], value)
+        elif isinstance(value, list) and value and isinstance(value[0], dict) and isinstance(base.get(key), list):
+            base[key] += value
+        else:
+            base[key] = value
+
+def load(path):
+    if not os.path.exists(path):
+        return {}
+    own = tomllib.load(open(path, 'rb'))
+    include = own.pop('include', {})
+    merged = {}
+    for name in include.get('files', []) + include.get('optional', {}).get('files', []):
+        merge(merged, load(os.path.join(os.path.dirname(path), name)))
+    merge(merged, own)
+    return merged
+
+print(json.dumps({'base': load('config.toml'), 'effective': {}}))
+"#;
+
 /// A config folder, a stand-in Umbriel that follows it, and a session.
 pub struct Setup {
     pub home: TempDir,
@@ -71,6 +97,12 @@ impl Setup {
         let reply = validation(&self.path("config.toml"), json!([]));
         let script = format!("cd '{}'\nif {test}; then exit 1; fi\ncat <<'END'\n{reply}\nEND\n", folder.display());
         self.fake.script(VALIDATE, &script);
+    }
+
+    /// Answers `config dump` with everything the files say, merged like Umbriel does.
+    pub fn follow_everything(&self) {
+        let script = format!("cd '{}'\npython3 - <<'END'\n{MERGE}END\n", self.path("").display());
+        self.fake.script("config dump", &script);
     }
 
     pub fn backups(&self) -> Vec<PathBuf> {

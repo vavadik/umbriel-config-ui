@@ -1,7 +1,8 @@
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import { isContainer } from '@/lib/schema-path'
-import { buildSections, onlyChanged, type Section } from '@/lib/sections'
+import type { SchemaOption } from '@/bindings/SchemaOption'
+import { allCards, buildSections, controlFor, onlyChanged, type Section } from '@/lib/sections'
 import { defaultValues, makeOption, makeState, makeTree, schema, setValue } from '@/test/state'
 
 const file = '/home/me/.config/umbriel/a.toml'
@@ -32,11 +33,18 @@ test('every schema option is shown or reachable', () => {
     else if (option.path.includes('<')) setValue(values, option.path.replaceAll('<name>', 'x').split('.'), 1)
   }
   const tree = makeTree({
-    entries: Object.entries(entries).map(([list, value]) => ({ list, file, line: 1, value })),
+    entries: Object.entries(entries).map(([list, value], index) => ({
+      list: list.split('.'),
+      file,
+      index,
+      line: 1,
+      value,
+      inline: false,
+    })),
   })
 
   const shown = buildSections(makeState({ values, tree }), 'en')
-    .flatMap((section) => section.cards)
+    .flatMap(allCards)
     .flatMap((card) => card.settings)
     .map((setting) => setting.schemaPath)
   expect(leaves.map((o) => o.path).filter((path) => !shown.includes(path))).toEqual([])
@@ -72,7 +80,16 @@ test('controls follow the schema type', () => {
   expect(control('input.mouse.accel_profile')).toBe('menu')
   expect(control('appearance.title_bar.font')).toBe('text')
   expect(control('colors.background')).toBe('color')
-  expect(control('appearance.title_bar.buttons')).toBe('toml')
+  expect(control('appearance.title_bar.buttons')).toBe('checks')
+  expect(control('general.autostart')).toBe('list')
+  expect(control('layout.new_exits_fullscreen')).toBe('checks')
+  expect(control('input.mouse.scroll_factor')).toBe('form')
+})
+
+test('only curves are still written as TOML', () => {
+  const isGroup = (option: SchemaOption) => isContainer(option) || option.type === 'array_of_tables'
+  const toml = schema.options.filter((option) => !isGroup(option) && controlFor(option) === 'toml')
+  expect(toml.map((option) => option.path)).toEqual(['animation.beziers.<name>'])
 })
 
 test('second-level tables become cards', () => {
@@ -89,7 +106,7 @@ test('each monitor is one card', () => {
   const values = { ...defaultValues(), output: { 'Dell U27.5 X': { scale: 1 } } }
   const path = ['output', 'Dell U27.5 X', 'scale']
   const tree = makeTree({ origins: [{ path, file, line: 7, also_in: [] }] })
-  const cards = section(makeState({ values, tree }), 'displays').cards
+  const cards = section(makeState({ values, tree }), 'displays').cards.filter((card) => card.settings.length)
   expect(cards.map((card) => card.title)).toEqual(['Dell U27.5 X'])
   const scale = cards[0]!.settings.find((s) => s.schemaPath === 'output.<name>.scale')!
   expect(scale).toMatchObject({ value: 1, needsRestart: false, origin: { line: 7 } })
@@ -99,18 +116,18 @@ test('each monitor is one card', () => {
 test('keybinds are rows named by their keys', () => {
   const values = { ...defaultValues(), keybinds: { 'Mod+T': { action: 'spawn term', repeat: true } } }
   const tree = makeTree({ origins: [{ path: ['keybinds', 'Mod+T', 'action'], file, line: 3, also_in: [] }] })
-  const cards = section(makeState({ values, tree }), 'keybinds').cards
+  const cards = section(makeState({ values, tree }), 'keybinds').cards.filter((card) => card.settings.length)
   expect(cards).toHaveLength(1)
   expect(cards[0]!.settings).toHaveLength(1)
   expect(cards[0]!.settings[0]).toMatchObject({
-    control: 'toml',
+    control: 'form',
     description: { label: 'Mod+T' },
     origin: { line: 3 },
   })
 })
 
 test('list entries are cards in merge order', () => {
-  const entry = (value: JsonValue, line: number) => ({ list: 'window_rule', file, line, value })
+  const entry = (value: JsonValue, line: number) => ({ list: ['window_rule'], index: 0, inline: false, file, line, value })
   const tree = makeTree({
     entries: [
       entry({ name: 'Terminals', match: { app_id: 'kitty' }, blur: true }, 1),
@@ -118,7 +135,7 @@ test('list entries are cards in merge order', () => {
       entry({ blur: false }, 9),
     ],
   })
-  const cards = section(makeState({ tree }), 'window_rules').cards
+  const { cards } = section(makeState({ tree }), 'window_rules').cards[0]!.lists[0]!
   expect(cards.map((card) => card.title)).toEqual(['Terminals', '^a$, ^b$, is_floating = true', '#3'])
   expect(cards[1]!.entry!.line).toBe(5)
   expect(cards[2]!.settings.map((s) => [s.schemaPath, s.value])).toEqual([['window_rule[].blur', false]])
@@ -127,7 +144,7 @@ test('list entries are cards in merge order', () => {
 test('list entries come from Umbriel when no file has any', () => {
   const values = { ...defaultValues(), scratchpad: [{ name: 'default', layout: null }] }
   for (const tree of [null, makeTree()]) {
-    const cards = section(makeState({ values, tree }), 'scratchpads').cards
+    const { cards } = section(makeState({ values, tree }), 'scratchpads').cards[0]!.lists[0]!
     expect(cards.map((card) => [card.title, card.entry, card.settings.length])).toEqual([['default', null, 1]])
   }
 })
@@ -158,10 +175,10 @@ test('a session override marks the setting', () => {
 test('onlyChanged keeps settings with an origin, and all list entries', () => {
   const tree = makeTree({
     origins: [{ path: ['appearance', 'border_width'], file, line: 1, also_in: [] }],
-    entries: [{ list: 'window_rule', file, line: 2, value: { blur: true } }],
+    entries: [{ list: ['window_rule'], index: 0, inline: false, file, line: 2, value: { blur: true } }],
   })
   const changed = onlyChanged(buildSections(makeState({ tree }), 'en'))
-  const shown = changed.filter((s) => s.cards.length).map((s) => [s.id, s.cards.flatMap((c) => c.settings).length])
+  const shown = changed.filter((s) => s.cards.length).map((s) => [s.id, allCards(s).flatMap((c) => c.settings).length])
   expect(shown).toEqual([['appearance', 1], ['window_rules', 1]])
 })
 

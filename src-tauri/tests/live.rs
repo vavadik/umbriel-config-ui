@@ -1,7 +1,7 @@
 //! Runs against the installed Umbriel, in a private copy without a screen.
 //! Start with `pnpm test:umbriel`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -11,10 +11,13 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use umbriel_settings_lib::actions::{ActionInfo, parse_completions, parse_help};
 use umbriel_settings_lib::display::{TrialEnd, TrialStart};
 use umbriel_settings_lib::message::MessageCode;
+use umbriel_settings_lib::request::{EntryRef, ListChange, NameChange, Request};
 use umbriel_settings_lib::save::{Action, Change, is_risky};
 use umbriel_settings_lib::session::Session;
+use umbriel_settings_lib::state::ConfigState;
 use umbriel_settings_lib::umbriel::UmbrielCli;
 
 const MAIN: &str = "[include]\nfiles = [\"general.toml\"]\n";
@@ -36,11 +39,16 @@ impl Drop for Umbriel {
 
 impl Umbriel {
     async fn start(general: &str) -> Self {
+        Self::start_with(&[("config.toml", MAIN), ("general.toml", general)]).await
+    }
+
+    async fn start_with(files: &[(&str, &str)]) -> Self {
         let home = tempfile::tempdir().unwrap();
         let folder = home.path().join(".config/umbriel");
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("config.toml"), MAIN).unwrap();
-        fs::write(folder.join("general.toml"), general).unwrap();
+        for (name, text) in files {
+            fs::write(folder.join(name), text).unwrap();
+        }
         let runtime = home.path().join("run");
         fs::create_dir(&runtime).unwrap();
         fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
@@ -63,7 +71,8 @@ impl Umbriel {
         let process = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
 
         let cli = UmbrielCli::new("umbriel", Duration::from_secs(5)).with_env(env.clone());
-        let lookup = Arc::new(move |name: &str| env.iter().find(|(other, _)| other == name).map(|(_, value)| value.clone()));
+        let lookup =
+            Arc::new(move |name: &str| env.iter().find(|(other, _)| other == name).map(|(_, value)| value.clone()));
         let session = Session::new(cli.clone(), lookup, home.path().join("state")).trials_of(Duration::from_secs(1));
         let umbriel = Self { process, cli, session: Arc::new(session), home };
         for _ in 0..100 {
@@ -81,6 +90,23 @@ impl Umbriel {
 
     async fn used(&self, path: &str) -> Value {
         self.cli.dump().await.unwrap().effective.pointer(path).cloned().unwrap_or_default()
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.path(name)).unwrap()
+    }
+
+    /// Saves it and checks that Umbriel took it without complaints.
+    async fn change(&self, request: Request) -> ConfigState {
+        let result = self.session.save(request.clone()).await.unwrap_or_else(|error| panic!("{request:?}: {error:?}"));
+        assert!(result.applied, "{request:?}");
+        let state = result.state.unwrap();
+        assert_eq!(state.diagnostics, [], "{request:?}");
+        state
+    }
+
+    async fn refusal(&self, request: Request) -> MessageCode {
+        self.session.save(request).await.unwrap_err().code
     }
 
     async fn rotation(&self) -> String {
@@ -199,4 +225,183 @@ async fn every_plain_setting_accepts_its_own_default() {
         let result = umbriel.session.save(changes).await.unwrap_or_else(|error| panic!("{section}: {error:?}"));
         assert_eq!(result.state.unwrap().diagnostics, [], "{section}");
     }
+}
+
+fn add(list: &str, value: Value, after: Option<EntryRef>) -> Request {
+    Request::List(ListChange::Add { list: list.split('/').map(String::from).collect(), value, after })
+}
+
+fn entry(state: &ConfigState, list: &str, at: usize) -> EntryRef {
+    let mut entries = state.tree.as_ref().unwrap().entries.iter().filter(|entry| entry.list.join("/") == list);
+    let entry = entries.nth(at).unwrap();
+    EntryRef { file: entry.file.clone(), list: entry.list.clone(), index: entry.index, was: entry.value.clone() }
+}
+
+fn bind(chord: &str) -> Vec<String> {
+    vec!["keybinds".into(), chord.into()]
+}
+
+fn add_bind(chord: &str, value: Value) -> Request {
+    Request::Name(NameChange::Add { path: bind(chord), value })
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn list_changes_are_used_by_umbriel() {
+    let rules = "# Games\n[[window_rule]]\nmatch.app_id = \"game\"\nblur = false\n";
+    let main = "[include]\nfiles = [\"general.toml\"]\n\n[[window_rule]]\nmatch.title = \"last\"\nopacity = 0.5\n";
+    let umbriel = Umbriel::start_with(&[("config.toml", main), ("general.toml", rules)]).await;
+    let state = umbriel.session.load().await.unwrap();
+
+    let change = change("opacity", Action::Set(json!(0.75)));
+    let first = entry(&state, "window_rule", 0);
+    let state = umbriel.change(Request::List(ListChange::Edit { entry: first, changes: vec![change] })).await;
+    let first = json!({ "match": { "app_id": "game" }, "blur": false, "opacity": 0.75 });
+    let last = json!({ "match": { "title": "last" }, "opacity": 0.5 });
+    assert_eq!(umbriel.used("/window_rule").await, json!([first, last]));
+
+    let state = umbriel.change(add("window_rule", first.clone(), Some(entry(&state, "window_rule", 0)))).await;
+    assert_eq!(umbriel.used("/window_rule").await, json!([first, first, last]));
+
+    let (from, beside) = (entry(&state, "window_rule", 0), entry(&state, "window_rule", 2));
+    let state = umbriel.change(Request::List(ListChange::Move { entry: from, beside, below: true })).await;
+    assert_eq!(umbriel.used("/window_rule").await, json!([first, last, first]));
+    assert!(umbriel.read("config.toml").contains("# Games"));
+
+    umbriel.change(Request::List(ListChange::Remove { entry: entry(&state, "window_rule", 0) })).await;
+    assert_eq!(umbriel.used("/window_rule").await, json!([last, first]));
+
+    for _ in 0..4 {
+        assert!(umbriel.session.undo().await.unwrap().applied);
+    }
+    assert_eq!((umbriel.read("config.toml"), umbriel.read("general.toml")), (main.into(), rules.into()));
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn every_list_accepts_a_minimal_entry() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    // The same fields as LIST_KINDS in src/lib/entries.ts.
+    let entries = [
+        ("window_rule", json!({})),
+        ("layer_rule", json!({})),
+        ("security_context_rule", json!({ "allow_globals": ["wl_shm"] })),
+        ("scratchpad", json!({ "name": "notes" })),
+        ("workspace", json!({ "name": "mail" })),
+        ("workspace", json!({ "index": 3 })),
+        ("input/device", json!({ "name": "mouse" })),
+    ];
+    for (list, value) in entries {
+        umbriel.change(add(list, value, None)).await;
+    }
+    let shader = umbriel.path("a.glsl");
+    // Without a screen, Umbriel only checks that it is there.
+    fs::write(&shader, "void main() {}\n").unwrap();
+    let preset = json!({ "kind": "window", "passes": [{ "shader": shader }] });
+    let path = ["effects", "preset", "tint"].map(String::from).to_vec();
+    umbriel.change(Request::Name(NameChange::Add { path, value: preset })).await;
+    umbriel.change(add("effects/preset/tint/passes", json!({ "shader": shader }), None)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn broken_entries_are_refused() {
+    let umbriel = Umbriel::start(&format!("{GENERAL}\n[[workspace]]\nname = \"mail\"\n")).await;
+    let before = umbriel.read("general.toml");
+    let broken = [
+        ("scratchpad", json!({ "layout": { "gap": 1 } })),
+        ("workspace", json!({ "name": "mail" })),
+        ("window_rule", json!({ "match": { "app_id": "[" }, "blur": false })),
+    ];
+    for (list, value) in broken {
+        assert_eq!(umbriel.refusal(add(list, value, None)).await, MessageCode::SaveRejected, "{list}");
+    }
+    assert_eq!((umbriel.read("config.toml"), umbriel.read("general.toml")), (MAIN.into(), before));
+    assert!(!umbriel.path("umbriel-settings").exists());
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn keybind_changes_are_used_by_umbriel() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    umbriel.change(add_bind("Mod+K", json!("window-close"))).await;
+    assert_eq!(umbriel.used("/keybinds").await, json!({ "Mod+K": "window-close" }));
+    umbriel.change(Request::Name(NameChange::Rename { path: bind("Mod+K"), to: "Mod+Shift+K".into() })).await;
+    let table = json!({ "action": "window-close", "repeat": false });
+    umbriel.change(set("keybinds/Mod+Shift+K", table.clone()).into()).await;
+    assert_eq!(umbriel.used("/keybinds").await, json!({ "Mod+Shift+K": table }));
+    umbriel.change(Request::Name(NameChange::Remove { path: bind("Mod+Shift+K") })).await;
+    assert_eq!(umbriel.used("/keybinds/Mod+Shift+K").await, Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_noctalia_keybind_is_really_turned_off() {
+    let main = "[include]\nfiles = [\"noctalia.toml\"]\n";
+    let noctalia = "[keybinds]\n\"Mod+V\" = \"overview-toggle\"\n";
+    let umbriel = Umbriel::start_with(&[("config.toml", main), ("noctalia.toml", noctalia)]).await;
+    let remove = || Request::Name(NameChange::Remove { path: bind("Mod+V") });
+    umbriel.change(remove()).await;
+    assert_eq!(umbriel.used("/keybinds/Mod+V").await, "unbind");
+    // Without that line it works again, and the keys can also get something else to do.
+    umbriel.change(remove()).await;
+    assert_eq!(umbriel.used("/keybinds/Mod+V").await, "overview-toggle");
+    umbriel.change(remove()).await;
+    umbriel.change(add_bind("Mod+V", json!("window-close"))).await;
+    assert_eq!(umbriel.used("/keybinds/Mod+V").await, "window-close");
+    assert_eq!(umbriel.read("noctalia.toml"), noctalia);
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn the_same_chord_twice_is_refused() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    umbriel.change(add_bind("Ctrl+B", json!("window-close"))).await;
+    let again = add_bind("Control+B", json!("overview-toggle"));
+    assert_eq!(umbriel.refusal(again).await, MessageCode::SaveRejected);
+}
+
+/// The output of a command that only prints something.
+fn printed(args: &[&str]) -> String {
+    String::from_utf8(Command::new("umbriel").args(args).output().unwrap().stdout).unwrap()
+}
+
+fn names(actions: &[ActionInfo]) -> BTreeSet<&str> {
+    actions.iter().map(|action| action.name.as_str()).collect()
+}
+
+#[test]
+#[ignore = "needs Umbriel"]
+fn help_and_completions_name_the_same_actions() {
+    let help = parse_help(&printed(&["msg", "--help"]));
+    let completions = parse_completions(&printed(&["complete", "--", "msg", ""]));
+    assert!(help.len() > 100, "{}", help.len());
+    assert_eq!(names(&help), names(&completions));
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn every_action_without_arguments_is_accepted() {
+    let help = parse_help(&printed(&["msg", "--help"]));
+    let is_plain = |action: &&ActionInfo| action.arguments.is_empty() || action.arguments.starts_with('[');
+    let actions: Vec<_> = help.iter().filter(is_plain).collect();
+    assert!(actions.len() > 80, "{}", actions.len());
+    let lines =
+        actions.iter().enumerate().map(|(index, action)| format!("\"submap[s{index}],A\" = \"{}\"\n", action.name));
+    let umbriel = Umbriel::start(&format!("{GENERAL}\n[keybinds]\n{}", lines.collect::<String>())).await;
+    let state = umbriel.session.load().await.unwrap();
+    assert_eq!(state.diagnostics, []);
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_rule_with_a_warning_does_not_block_the_others() {
+    let rules = "[[window_rule]]\nmatch.app_id = \"^a$\"\nopacity = 0.9\n\n\
+                 [[window_rule]]\nmatch.app_id = \"^b$\"\nno_such_setting = 1\n";
+    let umbriel = Umbriel::start(rules).await;
+    let state = umbriel.session.load().await.unwrap();
+    assert_eq!(state.diagnostics.len(), 1, "{:?}", state.diagnostics);
+    let first = Request::List(ListChange::Remove { entry: entry(&state, "window_rule", 0) });
+    let state = umbriel.session.save(first).await.unwrap().state.unwrap();
+    assert!(state.diagnostics[0].message.contains("window_rule[0]"), "{:?}", state.diagnostics);
 }

@@ -63,10 +63,15 @@ pub struct Origin {
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct ListEntry {
-    pub list: String,
+    /// Key names, as in `Origin`.
+    pub list: Vec<String>,
     pub file: String,
+    /// Its place among the entries of that list in that file.
+    pub index: u32,
     pub line: u32,
     pub value: Json,
+    /// Written as `list = [{ ... }]`, which the app can't edit.
+    pub inline: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, TS)]
@@ -75,6 +80,8 @@ pub struct ConfigTree {
     /// In the order they apply: later files win.
     pub files: Vec<ConfigFile>,
     pub origins: Vec<Origin>,
+    /// Tables without a single key, such as `[output.DP-1]`, in every file that has them.
+    pub empty_tables: Vec<Origin>,
     pub entries: Vec<ListEntry>,
 }
 
@@ -125,6 +132,7 @@ pub fn load_config_with(
     let mut tree = ConfigTree { files: loader.files, ..Default::default() };
     collect(merged, &mut Vec::new(), &mut tree);
     find_other_files(&mut tree, &loader.texts);
+    find_empty_tables(&mut tree, &loader.texts);
     Ok(LoadedConfig { root: root.to_path_buf(), tree, texts: loader.texts, includes: loader.includes })
 }
 
@@ -140,6 +148,7 @@ enum Node {
 struct Entry {
     place: Place,
     value: Json,
+    inline: bool,
 }
 
 struct Place {
@@ -304,14 +313,19 @@ impl Source<'_> {
             return Node::Table(self.table(table));
         }
         if let Some(tables) = item.as_array_of_tables() {
-            let entry = |table: &toml_edit::Table| Entry { place: self.place(table.span()), value: table_json(table) };
+            let entry = |table: &toml_edit::Table| Entry {
+                place: self.place(table.span()),
+                value: table_json(table),
+                inline: false,
+            };
             return Node::List(tables.iter().map(entry).collect());
         }
         if let Some(array) = item.as_array()
             && !array.is_empty()
             && array.iter().all(Value::is_inline_table)
         {
-            let entry = |value: &Value| Entry { place: self.place(value.span()), value: value_json(value) };
+            let entry =
+                |value: &Value| Entry { place: self.place(value.span()), value: value_json(value), inline: true };
             return Node::List(array.iter().map(entry).collect());
         }
         Node::Value(self.place(item.span()))
@@ -330,19 +344,45 @@ fn collect(table: Table, path: &mut Vec<String>, tree: &mut ConfigTree) {
         match node {
             Node::Table(table) => collect(table, path, tree),
             Node::Value(place) => {
-                tree.origins.push(Origin { path: path.clone(), file: place.file, line: place.line, also_in: Vec::new() });
+                tree.origins.push(Origin {
+                    path: path.clone(),
+                    file: place.file,
+                    line: place.line,
+                    also_in: Vec::new(),
+                });
             }
             Node::List(entries) => {
-                let list = path.join(".");
-                tree.entries.extend(entries.into_iter().map(|entry| ListEntry {
-                    list: list.clone(),
-                    file: entry.place.file,
-                    line: entry.place.line,
-                    value: entry.value,
-                }));
+                let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+                for Entry { place, value, inline } in entries {
+                    let count = counts.entry(place.file.clone()).or_default();
+                    let index = std::mem::replace(count, *count + 1);
+                    let Place { file, line } = place;
+                    tree.entries.push(ListEntry { list: path.clone(), file, index, line, value, inline });
+                }
             }
         }
         path.pop();
+    }
+}
+
+fn find_empty_tables(tree: &mut ConfigTree, texts: &BTreeMap<PathBuf, String>) {
+    fn collect(source: &Source, table: &dyn TableLike, path: &mut Vec<String>, found: &mut Vec<Origin>) {
+        for (key, item) in table.iter() {
+            let Some(inner) = item.as_table_like() else { continue };
+            path.push(key.to_string());
+            if inner.is_empty() {
+                let Place { file, line } = source.place(item.span());
+                found.push(Origin { path: path.clone(), file, line, also_in: Vec::new() });
+            }
+            collect(source, inner, path, found);
+            path.pop();
+        }
+    }
+    for file in &tree.files {
+        let Some(text) = texts.get(Path::new(&file.path)) else { continue };
+        let Ok(document) = Document::parse(text.as_str()) else { continue };
+        let source = Source { file: file.path.clone(), text };
+        collect(&source, document.as_table(), &mut Vec::new(), &mut tree.empty_tables);
     }
 }
 
@@ -407,8 +447,5 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 pub(crate) fn unreadable(path: &Path, detail: &str) -> AppMessage {
-    AppMessage::new(
-        MessageCode::ConfigUnreadable,
-        [("file", &path.display().to_string()), ("detail", detail.trim())],
-    )
+    AppMessage::new(MessageCode::ConfigUnreadable, [("file", &path.display().to_string()), ("detail", detail.trim())])
 }

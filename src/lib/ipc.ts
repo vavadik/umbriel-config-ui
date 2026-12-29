@@ -1,19 +1,24 @@
 import type { AppMessage } from '@/bindings/AppMessage'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
+import type { Display } from '@/bindings/Display'
+import type { ActionInfo } from '@/bindings/ActionInfo'
+import type { OpenWindow } from '@/bindings/OpenWindow'
+import type { Request } from '@/bindings/Request'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import type { Theme } from '@/bindings/Theme'
 import type { TrialEnded } from '@/bindings/TrialEnded'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 
 export const ipc = {
   /** Rejects with an `AppMessage`. */
   loadConfig: () => invoke<ConfigState>('load_config'),
   /** Rejects with an `AppMessage`, and then no file was changed. */
-  saveChanges: (changes: Change[]) => invoke<SaveResult>('save_changes', { changes }),
+  save: (request: Request) => invoke<SaveResult>('save_changes', { request }),
   undoSave: () => invoke<SaveResult>('undo_save'),
   /** Copies Umbriel's packaged config when the user has none. */
   createConfig: () => invoke<ConfigState>('create_config'),
@@ -29,6 +34,22 @@ export const ipc = {
   clearLeftover: () => invoke<ConfigState>('clear_leftover'),
   /** Leaves the setting as it is, and doesn't ask again. */
   forgetLeftover: () => invoke<void>('forget_leftover'),
+  /** The connected displays. */
+  listDisplays: () => invoke<Display[]>('list_displays'),
+  listActions: () => invoke<ActionInfo[]>('list_actions'),
+  /** The last word may be empty. */
+  suggestArguments: (words: string[]) => invoke<string[]>('suggest_arguments', { words }),
+  /** Takes the keyboard until a shortcut is pressed. Rejects with an `AppMessage`. */
+  startRecording: () => invoke<void>('start_recording'),
+  stopRecording: () => invoke<void>('stop_recording'),
+  onRecordingStep: (callback: (held: string[]) => void) =>
+    listen<string[]>('recording-step', (event) => callback(event.payload)),
+  /** Null when it ended without a shortcut. */
+  onRecordingEnded: (callback: (chord: string | null) => void) =>
+    listen<string | null>('recording-ended', (event) => callback(event.payload)),
+  listWindows: () => invoke<OpenWindow[]>('list_windows'),
+  /** Null when the user cancels. */
+  chooseFile: (title: string, current: string | null) => invoke<string | null>('choose_file', { title, current }),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>
     listen<Theme>('theme-changed', (event) => callback(event.payload)),
@@ -37,6 +58,11 @@ export const ipc = {
   smoothScrolling: () => invoke<SmoothScrolling>('smooth_scrolling'),
   /** Takes effect after a restart. Rejects with an `AppMessage`. */
   setSmoothScrolling: (on: boolean) => invoke<SmoothScrolling>('set_smooth_scrolling', { on }),
+  /** Runs before the window closes, which waits for it. `keepOpen` stops that. */
+  onClose: (callback: (keepOpen: () => void) => void | Promise<void>) =>
+    getCurrentWindow().onCloseRequested((event) => callback(() => event.preventDefault())),
+  /** Closes the window without asking. */
+  closeWindow: () => getCurrentWindow().destroy(),
   restart: () => invoke<void>('restart'),
 }
 

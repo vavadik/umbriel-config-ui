@@ -21,8 +21,7 @@ test('says why a setting is blocked', () => {
   expect(blockedReason(setting(), makeState({ tree: makeTree({ origins: [origin(['appearance'])] }) }))).toBe('parent')
   for (const [path, schemaPath] of [
     [['window_rule', '0', 'blur'], 'window_rule[].blur'],
-    [['keybinds', 'Mod+T'], `keybinds.${NAME}`],
-    [['environment', 'A'], `environment.${NAME}`],
+    [['include', 'files'], 'include.files'],
   ] as const) {
     expect(blockedReason(setting({ path: [...path], schemaPath }), state), schemaPath).toBe('later')
   }

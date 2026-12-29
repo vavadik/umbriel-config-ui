@@ -3,9 +3,25 @@ import type { ListEntry } from '@/bindings/ListEntry'
 import type { Origin } from '@/bindings/Origin'
 import type { SchemaOption } from '@/bindings/SchemaOption'
 import { describe, humanize, type Description } from './descriptions'
-import { ENTRY, isContainer, NAME, splitSchemaPath } from './schema-path'
+import { ENTRY, isContainer, isSamePath, NAME, splitSchemaPath } from './schema-path'
 
-export type ControlKind = 'switch' | 'number' | 'menu' | 'text' | 'color' | 'toml'
+export type ControlKind =
+  | 'switch'
+  | 'number'
+  | 'menu'
+  | 'text'
+  | 'color'
+  | 'path'
+  | 'mode'
+  | 'list'
+  | 'checks'
+  | 'point'
+  | 'kind'
+  | 'form'
+  | 'name'
+  | 'action'
+  | 'chord'
+  | 'toml'
 
 export interface Setting {
   /** Real key names. In a list entry, the entry's position follows the list's name. */
@@ -21,15 +37,42 @@ export interface Setting {
   overridden: boolean
   /** The running Umbriel doesn't know this setting yet. */
   needsRestart: boolean
+  /** The keys a table may have, when the value can be a table or something simpler. */
+  fields: Setting[]
+  /** The path inside a list entry. */
+  field: string[]
+  /** Set when this belongs to a list entry from a config file. */
+  entry: ListEntry | null
+  /** Set when this belongs to an entry that isn't added yet. */
+  draft: number | null
 }
 
 export interface Card {
   id: string
+  path: string[]
   title: string | null
   schemaPath: string
   settings: Setting[]
+  lists: EntryList[]
+  /** Places where the user can add something with a name. */
+  names: NameList[]
   /** Set when the card is a list entry from a config file. */
   entry: ListEntry | null
+}
+
+export interface EntryList {
+  list: string[]
+  schemaPath: string
+  title: string
+  /** One for each entry, in the order they apply. */
+  cards: Card[]
+}
+
+/** A table whose keys the user chooses. */
+export interface NameList {
+  path: string[]
+  /** Ends with `<name>`, or with one for each table that has to be named. */
+  schemaPath: string
 }
 
 export interface Section {
@@ -63,7 +106,7 @@ const SECTIONS: Record<string, string[]> = {
 }
 
 export function buildSections(state: ConfigState, locale: string): Section[] {
-  const schema = schemaTree(state.schema.options)
+  const schema = treeOf(state.schema.options)
   const known = new Set(Object.values(SECTIONS).flat())
   const sections = Object.entries(SECTIONS).map(([id, topLevel]) => ({ id, topLevel, labelKey: `sections.${id}` }))
   const unknown = [...schema.children.keys()]
@@ -78,24 +121,62 @@ export function buildSections(state: ConfigState, locale: string): Section[] {
       const node = schema.children.get(key)
       if (node && section.id !== 'files') builder.addTopLevel(key, node)
     }
-    return { ...section, label: humanize(section.id), cards: builder.cards.filter((card) => card.settings.length > 0) }
+    return { ...section, label: humanize(section.id), cards: builder.cards.filter(hasContent) }
   })
 }
 
+const hasContent = (card: Card) => card.settings.length > 0 || card.lists.length > 0 || card.names.length > 0
+
+/** The cards of a section with those of its list entries. */
+export function allCards(section: Section): Card[] {
+  return section.cards.flatMap((card) => [card, ...card.lists.flatMap((list) => list.cards)])
+}
+
 export function onlyChanged(sections: Section[]): Section[] {
-  const changed = (card: Card) => (card.entry ? card.settings : card.settings.filter((setting) => setting.origin))
   return sections.map((section) => ({
     ...section,
     cards: section.cards
-      .map((card) => ({ ...card, settings: changed(card) }))
-      .filter((card) => card.settings.length > 0),
+      .map((card) => ({
+        ...card,
+        settings: card.settings.filter((setting) => setting.origin),
+        // All of these are the user's own.
+        lists: card.lists.filter((list) => list.cards.some((card) => card.entry)),
+        names: [],
+      }))
+      .filter(hasContent),
   }))
+}
+
+/** Every field an entry can have, with its value or null. An entry that is just a value has one. */
+export function entryFields(
+  state: ConfigState,
+  locale: string,
+  { list, schemaPath }: Pick<EntryList, 'list' | 'schemaPath'>,
+  owner: { value: unknown; index: string; entry?: ListEntry | null; draft?: number },
+): Setting[] {
+  const node = splitSchemaPath(schemaPath).reduce<Node | undefined>(
+    (node, key) => node?.children.get(key),
+    treeOf(state.schema.options),
+  )
+  const fields = schemaPath.endsWith(NAME) ? node : node?.children.get(ENTRY)
+  if (!fields) return []
+  const builder = new CardBuilder(state, locale, false)
+  return builder.fieldsOf(fields, [...list, owner.index], owner.value, owner.entry ?? null, owner.draft ?? null)
 }
 
 interface Node {
   schemaPath: string
   option: SchemaOption | null
   children: Map<string, Node>
+}
+
+const trees = new WeakMap<SchemaOption[], Node>()
+
+/** The same schema is used for many entries. */
+function treeOf(options: SchemaOption[]): Node {
+  const tree = trees.get(options) ?? schemaTree(options)
+  trees.set(options, tree)
+  return tree
 }
 
 function schemaTree(options: SchemaOption[]): Node {
@@ -144,7 +225,13 @@ class CardBuilder {
 
   private walk(place: Place) {
     const { node, path, value } = place
-    if (node.option?.type === 'array_of_tables' && !node.schemaPath.includes(NAME)) {
+    // Keybinds have their own page.
+    if (path[0] !== 'keybinds' && node.children.has(NAME)) {
+      let last = node
+      while (last.children.has(NAME)) last = last.children.get(NAME)!
+      place.card.names.push({ path, schemaPath: last.schemaPath })
+    }
+    if (node.option?.type === 'array_of_tables') {
       this.addEntries(place)
     } else if ((!node.option || isContainer(node.option)) && node.children.size > 0) {
       // A group's main switch comes first.
@@ -183,38 +270,48 @@ class CardBuilder {
   }
 
   private addEntries({ node, path, value, card }: Place) {
-    const fields = node.children.get(ENTRY)
-    if (!fields) return
-    const list = path.join('.')
-    const fromFiles = this.state.tree?.entries.filter((entry) => entry.list === list) ?? []
+    const fromFiles = this.state.tree?.entries.filter((entry) => isSamePath(entry.list, path)) ?? []
     const fromUmbriel = Array.isArray(value) ? value.map((item: unknown) => ({ item, entry: null })) : []
     const entries = fromFiles.length ? fromFiles.map((entry) => ({ item: entry.value, entry })) : fromUmbriel
-    // A list inside a section, like input devices, says what it lists.
-    const prefix = [card.title, path.length > 1 && this.label(node)].filter(Boolean)
+    const list: EntryList = { list: path, schemaPath: node.schemaPath, title: this.label(node), cards: [] }
+    card.lists.push(list)
 
     entries.forEach(({ item, entry }, index) => {
       const entryPath = [...path, String(index)]
-      const title = [...prefix, entryTitle(item, index)].join(' / ')
-      const card = this.addCard(entryPath, title, node, entry)
-      this.addFields({ node: fields, path: entryPath, value: item, card, labels: [] })
+      const all = entryFields(this.state, this.locale, list, { value: item, index: String(index), entry })
+      list.cards.push({
+        id: entryPath.join('.'),
+        path: entryPath,
+        title: entryTitle(item, index),
+        schemaPath: node.schemaPath,
+        // Only what is set, because an entry could have a hundred.
+        settings: all.filter((setting) => setting.value !== null),
+        lists: [],
+        names: [],
+        entry,
+      })
     })
   }
 
-  /** Only the fields that are set, because an entry could have a hundred. */
-  private addFields(place: Place) {
-    for (const [key, node] of place.node.children) {
-      const value = child(place.value, key)
-      if (value === undefined || value === null) continue
-      const next = { ...place, node, path: [...place.path, key], value }
-      if (node.option && !isContainer(node.option)) {
-        place.card.settings.push(this.setting(next, node.option))
-      } else {
-        this.addFields({ ...next, labels: [...place.labels, this.label(node)] })
-      }
+  fieldsOf(node: Node, path: string[], value: unknown, entry: ListEntry | null, draft: number | null): Setting[] {
+    if (node.option && !isContainer(node.option)) {
+      const place = { node, path, value: value ?? undefined, labels: [] }
+      return [{ ...this.setting(place, node.option), entry, draft }]
     }
+    const walk = (node: Node, field: string[], value: unknown, labels: string[]): Setting[] =>
+      [...node.children].flatMap(([key, next]) => {
+        const place = { node: next, path: [...path, ...field, key], value: child(value, key), labels }
+        if (next.option && !isContainer(next.option)) {
+          return [{ ...this.setting(place, next.option), field: [...field, key], entry, draft }]
+        }
+        // The interface has its own place for conditions, so their names don't need to say it.
+        const isMatch = field.length === 0 && key === 'match'
+        return walk(next, [...field, key], place.value, isMatch ? labels : [...labels, this.label(next)])
+      })
+    return walk(node, [], value, [])
   }
 
-  private setting({ node, path, value, labels }: Place, option: SchemaOption): Setting {
+  private setting({ node, path, value, labels }: Omit<Place, 'card'>, option: SchemaOption): Setting {
     const description = describe(node.schemaPath, this.locale)
     return {
       path,
@@ -226,30 +323,33 @@ class CardBuilder {
       origin: null,
       overridden: false,
       needsRestart: false,
+      field: [],
+      entry: null,
+      draft: null,
+      fields: [...node.children]
+        .filter(([, child]) => child.option)
+        .map(([key, node]) => this.setting({ node, path: [...path, key], value: child(value, key), labels: [] }, node.option!)),
     }
   }
 
   private origin(path: string[]): Origin | null {
     const tree = this.state.tree
     // A value made of several keys, like a keybind, has an origin for each key.
-    const origin = tree?.origins.find((origin) => startsWith(origin.path, path))
-    if (origin) return origin
-    const entry = tree?.entries.find((entry) => entry.list === path.join('.'))
-    return entry ? { path, file: entry.file, line: entry.line, also_in: [] } : null
+    return tree?.origins.find((origin) => startsWith(origin.path, path)) ?? null
   }
 
   private label(node: Node): string {
     return describe(node.schemaPath, this.locale).label
   }
 
-  private addCard(path: string[], title: string | null, node: Node, entry: ListEntry | null = null): Card {
-    const card: Card = { id: path.join('.'), title, schemaPath: node.schemaPath, settings: [], entry }
+  private addCard(path: string[], title: string | null, node: Node): Card {
+    const card: Card = { id: path.join('.'), path, title, schemaPath: node.schemaPath, settings: [], lists: [], names: [], entry: null }
     this.cards.push(card)
     return card
   }
 }
 
-function controlFor({ type, values, format }: SchemaOption): ControlKind {
+export function controlFor({ path, type, values, format }: SchemaOption): ControlKind {
   switch (type) {
     case 'bool':
       return 'switch'
@@ -259,9 +359,31 @@ function controlFor({ type, values, format }: SchemaOption): ControlKind {
     case 'enum':
       return 'menu'
     case 'string':
-      return values && format !== 'path' ? 'menu' : 'text'
+      if (format === 'path') return 'path'
+      if (format === 'output_mode') return 'mode'
+      if (format === 'action') return 'action'
+      if (format === 'chord') return 'chord'
+      if (format === 'curve' || format === 'effect') return 'name'
+      return values ? 'menu' : 'text'
     case 'color':
       return 'color'
+    case 'string_array':
+    case 'float_array':
+    case 'int_array':
+      if (path === `output.${NAME}.position`) return 'point'
+      // Four numbers mean nothing on their own; they get a curve editor later.
+      if (format === 'bezier') return 'toml'
+      return values ? 'checks' : 'list'
+    case 'enum_or_array':
+      return 'checks'
+    case 'string_or_string_array':
+      return 'list'
+    case 'int_or_string':
+    case 'int_or_string_array':
+      return 'kind'
+    case 'float_or_table':
+    case 'string_or_table':
+      return 'form'
     default:
       return 'toml'
   }

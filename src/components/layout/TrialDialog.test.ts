@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/select'
 import { createAppI18n } from '@/i18n'
 import { defaultValues, makeState, setValue } from '@/test/state'
 import { emit } from '@tauri-apps/api/event'
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
@@ -22,11 +22,13 @@ async function open({ leftover = null as string[] | null, refuse = null as AppMe
   const calls: [string, unknown][] = []
   const values = setValue(defaultValues(), ['output', 'DP-1'], { transform: 'normal', vrr: 'on' })
   const state = makeState({ values })
+  mockWindows('main')
   mockIPC(
     (command, payload) => {
       if (command === 'load_config') return state
       if (command === 'current_theme') return null
       if (command === 'leftover_trial') return leftover
+      if (command === 'list_displays') return []
       calls.push([command, payload])
       if (command === 'start_trial') {
         if (refuse) throw refuse

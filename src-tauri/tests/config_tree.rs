@@ -52,7 +52,7 @@ impl Folder {
 
     /// `file:line` and app_id of each window rule, in order.
     fn rules(&self) -> Vec<String> {
-        let rules = self.load().entries.into_iter().filter(|e| e.list == "window_rule");
+        let rules = self.load().entries.into_iter().filter(|e| e.list == ["window_rule"]);
         rules
             .map(|e| {
                 let id = e.value["match"]["app_id"].as_str().unwrap().to_string();
@@ -127,10 +127,7 @@ fn list_entries_accumulate() {
         .file("config.toml", &format!("{}{}", include(&["a.toml", "b.toml"]), rule("main")))
         .file("a.toml", &format!("{}\n{}", rule("a1"), rule("a2")))
         .file("b.toml", "window_rule = [{ match = { app_id = \"b\" } }]\n");
-    assert_eq!(
-        folder.rules(),
-        ["a.toml:1 a1", "a.toml:4 a2", "b.toml:1 b", "config.toml:3 main"]
-    );
+    assert_eq!(folder.rules(), ["a.toml:1 a1", "a.toml:4 a2", "b.toml:1 b", "config.toml:3 main"]);
 }
 
 #[test]
@@ -183,7 +180,7 @@ fn dotted_keys() {
 fn nested_list() {
     let folder = Folder::new().file("config.toml", "[input]\n[[input.device]]\nname = \"mouse\"\n");
     let entries = folder.load().entries;
-    assert_eq!(entries[0].list, "input.device");
+    assert_eq!(entries[0].list, ["input", "device"]);
     assert_eq!(entries[0].line, 2);
 }
 
@@ -195,9 +192,7 @@ fn paths_expand() {
         .file("d/one.toml", "b = 1\n")
         .file("d/two.toml", "c = 1\n");
     let (home, dir) = (folder.path("h"), folder.path("d"));
-    let folder = folder
-        .env("HOME", home.display().to_string())
-        .env("DIR", dir.display().to_string());
+    let folder = folder.env("HOME", home.display().to_string()).env("DIR", dir.display().to_string());
     assert_eq!(folder.load().origins.len(), 3);
 }
 
@@ -245,9 +240,7 @@ fn repeated_file_loads_once() {
 
 #[test]
 fn symlinked_file() {
-    let folder = Folder::new()
-        .file("dotfiles/real.toml", &include(&["a.toml"]))
-        .file("a.toml", "x = 1\n");
+    let folder = Folder::new().file("dotfiles/real.toml", &include(&["a.toml"])).file("a.toml", "x = 1\n");
     symlink(folder.path("dotfiles/real.toml"), folder.path("config.toml")).unwrap();
     assert_eq!(folder.origin(&["x"]).unwrap(), "a.toml:1");
 }
@@ -276,9 +269,7 @@ fn author_shaped_config() {
 
 #[test]
 fn unparsable_file() {
-    let folder = Folder::new()
-        .file("config.toml", &include(&["a.toml"]))
-        .file("a.toml", "[layout\n");
+    let folder = Folder::new().file("config.toml", &include(&["a.toml"])).file("a.toml", "[layout\n");
     let error = folder.try_load().unwrap_err();
     assert_eq!(error.code, MessageCode::ConfigUnreadable);
     assert_eq!(folder.short(&error.params["file"]), "a.toml");
@@ -296,4 +287,16 @@ fn an_origin_names_the_other_files_that_a_reset_would_change() {
     let origin = tree.origins.iter().find(|origin| origin.path == ["layout", "gap"]).unwrap();
     // Noctalia's file is never changed.
     assert_eq!(origin.also_in, [folder.path("a.toml").display().to_string()]);
+}
+
+#[test]
+fn empty_tables_are_listed_because_they_have_no_origin() {
+    let folder = Folder::new()
+        .file("config.toml", &(include(&["a.toml"]) + "[output.DP-1]\n[output.DP-2]\nscale = 1\n"))
+        .file("a.toml", "[effects]\npreset.a = {}\n[output.DP-1]\n");
+    let tree = folder.load();
+    let mut empty: Vec<_> = tree.empty_tables.iter().map(|table| (table.path.join("/"), table.line)).collect();
+    empty.sort();
+    assert_eq!(empty, [("effects/preset/a".into(), 2), ("output/DP-1".into(), 3), ("output/DP-1".to_string(), 3)]);
+    assert!(tree.origins.iter().all(|origin| origin.path != ["output", "DP-1"]));
 }

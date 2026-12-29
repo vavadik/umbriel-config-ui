@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import type { JsonValue } from '@/bindings/serde_json/JsonValue'
+import { keybindText } from '@/lib/keybinds'
 import { searchSettings } from '@/lib/search'
-import type { Section } from '@/lib/sections'
-import { computed } from 'vue'
+import type { Section, Setting } from '@/lib/sections'
+import { useActionsStore } from '@/stores/actions'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SettingRow from './SettingRow.vue'
 
@@ -11,7 +14,15 @@ const LIMIT = 100
 const props = defineProps<{ sections: Section[]; query: string }>()
 const { t } = useI18n()
 
-const results = computed(() => searchSettings(props.sections, props.query))
+const actions = useActionsStore()
+onMounted(actions.load)
+
+/** People look for what a keybind does. */
+function more({ path, value }: Setting): string {
+  return path[0] === 'keybinds' ? keybindText(path[1]!, value as JsonValue, actions.actions) : ''
+}
+
+const results = computed(() => searchSettings(props.sections, props.query, more))
 const total = computed(() => results.value.reduce((count, result) => count + result.settings.length, 0))
 const visible = computed(() => {
   let left = LIMIT

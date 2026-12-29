@@ -4,7 +4,7 @@ import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import { createAppI18n } from '@/i18n'
 import { makeState, makeTree } from '@/test/state'
 import { emit } from '@tauri-apps/api/event'
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import App from './App.vue'
@@ -18,6 +18,7 @@ enableAutoUnmount(afterEach)
 
 /** Each reply answers one load; the last one repeats. */
 async function open(...replies: (ConfigState | AppMessage)[]) {
+  mockWindows('main')
   mockIPC((command) => {
     if (command !== 'load_config') return
     const reply = replies.length > 1 ? replies.shift()! : replies[0]!
@@ -37,7 +38,7 @@ const changedState = () =>
   makeState({
     tree: makeTree({
       origins: [{ path: ['appearance', 'border_width'], file: `${folder}/general.toml`, line: 3, also_in: [] }],
-      entries: [{ list: 'window_rule', file: `${folder}/rules.toml`, line: 1, value: { name: 'Games', blur: true } }],
+      entries: [{ list: ['window_rule'], index: 0, inline: false, file: `${folder}/rules.toml`, line: 1, value: { name: 'Games', blur: true } }],
     }),
   })
 
@@ -81,7 +82,7 @@ test('the buttons above the cards open and close them', async () => {
 test('a section with nothing set says so', async () => {
   const app = await open(makeState())
   await button(app, 'Layer Rules').trigger('click')
-  expect(app.find('main').text()).toContain('Nothing is set here')
+  expect(app.find('main').text()).toContain('There are none yet')
 })
 
 test('searching shows results from several sections; clearing returns to the section', async () => {
@@ -166,10 +167,10 @@ test('explains that there is no personal config yet', async () => {
 })
 
 test('a mismatched list says so', async () => {
-  const app = await open(makeState({ mismatched_lists: ['window_rule'] }))
-  expect(app.text()).not.toContain('differ from what Umbriel is using')
+  const app = await open(makeState({ mismatched_lists: [['window_rule']] }))
+  expect(app.text()).not.toContain('using a different list than the one in your files')
   await button(app, 'Window Rules').trigger('click')
-  expect(app.text()).toContain('differ from what Umbriel is using')
+  expect(app.text()).toContain('using a different list than the one in your files')
 })
 
 test('Files & Backups lists files in load order with owner and missing ones marked', async () => {
@@ -225,6 +226,7 @@ describe('App Settings', () => {
   /** Opens the page and records the commands that change something. */
   async function openAppSettings(scrolling: SmoothScrolling, failure?: AppMessage) {
     const calls: unknown[] = []
+    mockWindows('main')
     mockIPC((command, payload) => {
       if (command === 'load_config') return makeState()
       if (command === 'leftover_trial') return null
