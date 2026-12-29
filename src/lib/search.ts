@@ -1,4 +1,4 @@
-import type { Card, Section, Setting } from './sections'
+import { allCards, type Card, type Section, type Setting } from './sections'
 
 export interface SearchResult {
   section: Section
@@ -18,7 +18,7 @@ export function searchSettings(sections: Section[], query: string): SearchResult
   return sections
     .map((section) => ({
       section,
-      settings: section.cards.flatMap((card) => card.settings.filter((setting) => matches(card, setting))),
+      settings: allCards(section).flatMap((card) => card.settings.filter((setting) => matches(card, setting))),
     }))
     .filter((result) => result.settings.length > 0)
 }

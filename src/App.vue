@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
+import CloseDialog from '@/components/layout/CloseDialog.vue'
 import DiagnosticsBanner from '@/components/layout/DiagnosticsBanner.vue'
 import SaveNotice from '@/components/layout/SaveNotice.vue'
 import StatusScreen from '@/components/layout/StatusScreen.vue'
@@ -50,7 +51,6 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
           <SectionPage
             v-else-if="active"
             :section="active"
-            :mismatched-lists="config.state.mismatched_lists"
             :only-changed="isFiltered"
           />
         </main>
@@ -58,5 +58,6 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
       <SaveNotice />
       <TrialDialog />
     </div>
+    <CloseDialog />
   </div>
 </template>

@@ -38,7 +38,8 @@
       "noctalia": "Noctalia sets this, and would overwrite any change made here.",
       "permission": "The app can't write to {file}.",
       "parent": "Your config sets the whole group with one value. Change it in a text editor.",
-      "later": "This can't be changed here yet."
+      "later": "This can't be changed here yet.",
+      "inline": "This list is written on one line. Edit it by hand, or write each entry as its own section."
     },
     "color": {
       "open": "Choose a color for {setting}",
@@ -78,6 +79,46 @@
       "choose": "Choose…"
     }
   },
+  "list": {
+    "names": {
+      "window_rule": "window rule",
+      "layer_rule": "layer rule",
+      "security_context_rule": "security rule",
+      "scratchpad": "scratchpad",
+      "workspace": "workspace",
+      "device": "input device",
+      "pass": "pass",
+      "other": "entry"
+    },
+    "add": "Add {name}",
+    "newTitle": "New {name}",
+    "empty": "There are none yet.",
+    "builtin": "Umbriel's own",
+    "byNoctalia": "Set by Noctalia",
+    "menu": "Actions for {title}",
+    "duplicate": "Duplicate",
+    "up": "Move up",
+    "down": "Move down",
+    "delete": "Delete",
+    "drag": "Drag {title}",
+    "movesTo": "Moves to {file}",
+    "addSetting": "Add a setting",
+    "searchSettings": "Search settings",
+    "noSettings": "No setting matches.",
+    "removeSetting": "Remove",
+    "missing": "Still needed: {fields}",
+    "save": "Add",
+    "cancel": "Cancel",
+    "mismatch": "Umbriel is using a different list than the one in your files. Fix any config errors, then reload.",
+    "reload": "Reload",
+    "identity": "Workspace"
+  },
+  "closing": {
+    "title": "Close without adding?",
+    "body": "You have something that isn't added yet. Closing the app discards it.",
+    "keep": "Keep editing",
+    "discard": "Discard and close"
+  },
   "sections": {
     "appearance": "Appearance",
     "colors": "Colors",
@@ -100,9 +141,7 @@
   },
   "page": {
     "empty": "Nothing is set here.",
-    "noChanges": "You have no changes here.",
-    "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload.",
-    "later": "Lists can't be changed here yet."
+    "noChanges": "You have no changes here."
   },
   "search": {
     "none": "No settings match \"{query}\".",

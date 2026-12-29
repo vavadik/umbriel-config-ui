@@ -20,6 +20,9 @@ export function makeSetting(option: Partial<SchemaOption>, change: Partial<Setti
     overridden: false,
     needsRestart: false,
     fields: [],
+    field: [],
+    entry: null,
+    draft: null,
     ...change,
   }
 }

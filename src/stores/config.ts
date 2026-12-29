@@ -1,13 +1,19 @@
 import type { Action } from '@/bindings/Action'
 import type { ConfigState } from '@/bindings/ConfigState'
+import type { EntryRef } from '@/bindings/EntryRef'
+import type { ListChange } from '@/bindings/ListChange'
+import type { Request } from '@/bindings/Request'
 import type { Display } from '@/bindings/Display'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { Trial } from '@/bindings/Trial'
 import type { TrialEnded } from '@/bindings/TrialEnded'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { isRisky } from '@/lib/editable'
+import { entryChanges, refOf } from '@/lib/entries'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
-import { buildSections, type Setting } from '@/lib/sections'
+import { allCards, buildSections, type Setting } from '@/lib/sections'
+import { isSame } from '@/lib/json'
+import { isSamePath } from '@/lib/schema-path'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 
@@ -100,26 +106,90 @@ export const useConfigStore = defineStore('config', () => {
     if (action.kind !== 'set_toml') {
       pending.set(key, { value: action.kind === 'set' ? action.value : setting.option.default, id })
     }
+    const change = { path: setting.path, action }
+    const request: Request = setting.entry
+      ? { kind: 'list', value: { kind: 'edit', entry: refOf(setting.entry), changes: entryChanges(setting, action) } }
+      : { kind: 'values', value: [change] }
+    const settle = follow(request)
     return enqueue(async () => {
       const isLatest = () => (pending.get(key)?.id ?? id) === id
       try {
-        const change = { path: setting.path, action }
         const start: TrialStart = isRisky(setting)
           ? await ipc.startTrial(change)
-          : { kind: 'saved', value: await ipc.save({ kind: 'values', value: [change] }) }
+          : { kind: 'saved', value: await ipc.save(request) }
         if (start.kind === 'trial') {
           trial.value = { ...start.value, setting }
           return
         }
         await show(start.value, 'saved', [setting.description.label])
+        settle(true)
       } catch (reason) {
+        settle(false)
         const failure = toFailure(reason)
-        if (isLatest()) errors.set(key, failure)
-        if (failure.code === 'save_file_changed') await load()
+        // The entry may be somewhere else now, so its row is no place for this.
+        if (failure.code === 'list_changed') notice.value = { kind: 'failed', failure }
+        else if (isLatest()) errors.set(key, failure)
+        await catchUp(failure)
       }
       if (isLatest()) pending.delete(key)
     })
   }
+
+  /** Reads the files again when they aren't what the app thought. */
+  async function catchUp({ code }: Failure) {
+    if (code === 'save_file_changed' || code === 'list_changed') await load()
+  }
+
+  /** The entries that waiting changes are about, as they are expected to be by then. */
+  const expected = new Set<EntryRef>()
+
+  /** Once an edit is saved, the next ones for the same entry have to expect its new value. */
+  function follow(request: Request): (isSaved: boolean) => void {
+    const change = request.kind === 'list' && request.value.kind !== 'add' ? request.value : null
+    if (!change) return () => {}
+    const ref = change.entry
+    expected.add(ref)
+    return (isSaved) => {
+      expected.delete(ref)
+      if (!isSaved || change.kind !== 'edit') return
+      const isSameEntry = (other: Omit<EntryRef, 'was'>) =>
+        other.file === ref.file && other.index === ref.index && isSamePath(other.list, ref.list)
+      const now = state.value?.tree?.entries.find(isSameEntry)
+      for (const other of expected) {
+        if (now && isSameEntry(other) && isSame(other.was, ref.was)) other.was = now.value
+      }
+    }
+  }
+
+  /** How many changes that move entries are waiting, for each list. */
+  const moving = reactive(new Map<string, number>())
+  const isListBusy = (list: string[]) => (moving.get(keyOf(list)) ?? 0) > 0
+
+  /** Adds, removes or moves an entry. Gives back what went wrong, if anything. */
+  async function saveList(change: Exclude<ListChange, { kind: 'edit' }>): Promise<Failure | null> {
+    const list = change.kind === 'add' ? change.list : change.entry.list
+    const key = keyOf(list)
+    const settle = follow({ kind: 'list', value: change })
+    let failure: Failure | null = null
+    moving.set(key, (moving.get(key) ?? 0) + 1)
+    await enqueue(async () => {
+      try {
+        await show(await ipc.save({ kind: 'list', value: change }), 'saved', [labelOf(list)])
+        // The places have changed, so these would show up at the wrong entry.
+        for (const other of [...errors.keys()]) if (other.startsWith(`${key}\n`)) errors.delete(other)
+      } catch (reason) {
+        failure = toFailure(reason)
+        await catchUp(failure)
+        if (change.kind !== 'add') notice.value = { kind: 'failed', failure }
+      }
+      settle(false)
+      moving.set(key, moving.get(key)! - 1)
+    })
+    return failure
+  }
+
+  /** When everything the user changed is saved. */
+  const idle = () => queue
 
   async function keepTrial() {
     const current = trial.value
@@ -215,8 +285,10 @@ export const useConfigStore = defineStore('config', () => {
   }
 
   function labelOf(path: string[]): string {
-    const settings = sections.value.flatMap(({ cards }) => cards.flatMap((card) => card.settings))
-    return settings.find((setting) => keyOf(setting.path) === keyOf(path))?.description.label ?? path.join('.')
+    const cards = sections.value.flatMap(allCards)
+    const setting = cards.flatMap((card) => card.settings).find((setting) => isSamePath(setting.path, path))
+    const list = cards.flatMap((card) => card.lists).find((list) => isSamePath(list.list, path))
+    return setting?.description.label ?? list?.title ?? path.join('.')
   }
 
   return {
@@ -244,6 +316,9 @@ export const useConfigStore = defineStore('config', () => {
     undo,
     createConfig,
     clearOverride,
+    saveList,
+    isListBusy,
+    idle,
   }
 })
 

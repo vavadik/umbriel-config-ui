@@ -9,7 +9,7 @@ import { createAppI18n } from '@/i18n'
 import { UNSET } from '@/lib/editable'
 import { defaultValues, makeOption, makeState, makeTree, setValue } from '@/test/state'
 import { emit } from '@tauri-apps/api/event'
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import App from './App.vue'
@@ -51,6 +51,7 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
     state = { ...state, values, undo: changes.map(({ path }) => path) }
     return { state, applied: true }
   }
+  mockWindows('main')
   mockIPC(
     (command, payload) => {
       if (command === 'load_config') return state

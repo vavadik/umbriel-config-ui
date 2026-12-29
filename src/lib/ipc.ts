@@ -9,6 +9,7 @@ import type { Theme } from '@/bindings/Theme'
 import type { TrialEnded } from '@/bindings/TrialEnded'
 import type { TrialStart } from '@/bindings/TrialStart'
 import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 
 export const ipc = {
@@ -43,6 +44,11 @@ export const ipc = {
   smoothScrolling: () => invoke<SmoothScrolling>('smooth_scrolling'),
   /** Takes effect after a restart. Rejects with an `AppMessage`. */
   setSmoothScrolling: (on: boolean) => invoke<SmoothScrolling>('set_smooth_scrolling', { on }),
+  /** Runs before the window closes, which waits for it. `keepOpen` stops that. */
+  onClose: (callback: (keepOpen: () => void) => void | Promise<void>) =>
+    getCurrentWindow().onCloseRequested((event) => callback(() => event.preventDefault())),
+  /** Closes the window without asking. */
+  closeWindow: () => getCurrentWindow().destroy(),
   restart: () => invoke<void>('restart'),
 }
 

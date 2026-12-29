@@ -2,7 +2,7 @@ import type { ConfigState } from '@/bindings/ConfigState'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import { isContainer } from '@/lib/schema-path'
 import type { SchemaOption } from '@/bindings/SchemaOption'
-import { buildSections, controlFor, onlyChanged, type Section } from '@/lib/sections'
+import { allCards, buildSections, controlFor, onlyChanged, type Section } from '@/lib/sections'
 import { defaultValues, makeOption, makeState, makeTree, schema, setValue } from '@/test/state'
 
 const file = '/home/me/.config/umbriel/a.toml'
@@ -44,7 +44,7 @@ test('every schema option is shown or reachable', () => {
   })
 
   const shown = buildSections(makeState({ values, tree }), 'en')
-    .flatMap((section) => section.cards)
+    .flatMap(allCards)
     .flatMap((card) => card.settings)
     .map((setting) => setting.schemaPath)
   expect(leaves.map((o) => o.path).filter((path) => !shown.includes(path))).toEqual([])
@@ -135,7 +135,7 @@ test('list entries are cards in merge order', () => {
       entry({ blur: false }, 9),
     ],
   })
-  const cards = section(makeState({ tree }), 'window_rules').cards
+  const { cards } = section(makeState({ tree }), 'window_rules').cards[0]!.lists[0]!
   expect(cards.map((card) => card.title)).toEqual(['Terminals', '^a$, ^b$, is_floating = true', '#3'])
   expect(cards[1]!.entry!.line).toBe(5)
   expect(cards[2]!.settings.map((s) => [s.schemaPath, s.value])).toEqual([['window_rule[].blur', false]])
@@ -144,7 +144,7 @@ test('list entries are cards in merge order', () => {
 test('list entries come from Umbriel when no file has any', () => {
   const values = { ...defaultValues(), scratchpad: [{ name: 'default', layout: null }] }
   for (const tree of [null, makeTree()]) {
-    const cards = section(makeState({ values, tree }), 'scratchpads').cards
+    const { cards } = section(makeState({ values, tree }), 'scratchpads').cards[0]!.lists[0]!
     expect(cards.map((card) => [card.title, card.entry, card.settings.length])).toEqual([['default', null, 1]])
   }
 })
@@ -178,7 +178,7 @@ test('onlyChanged keeps settings with an origin, and all list entries', () => {
     entries: [{ list: ['window_rule'], index: 0, inline: false, file, line: 2, value: { blur: true } }],
   })
   const changed = onlyChanged(buildSections(makeState({ tree }), 'en'))
-  const shown = changed.filter((s) => s.cards.length).map((s) => [s.id, s.cards.flatMap((c) => c.settings).length])
+  const shown = changed.filter((s) => s.cards.length).map((s) => [s.id, allCards(s).flatMap((c) => c.settings).length])
   expect(shown).toEqual([['appearance', 1], ['window_rules', 1]])
 })
 
