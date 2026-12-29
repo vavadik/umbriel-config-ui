@@ -164,3 +164,8 @@ test('onlyChanged keeps settings with an origin, and all list entries', () => {
   const shown = changed.filter((s) => s.cards.length).map((s) => [s.id, s.cards.flatMap((c) => c.settings).length])
   expect(shown).toEqual([['appearance', 1], ['window_rules', 1]])
 })
+
+test('the main switch of a group comes first', () => {
+  const blur = section(makeState(), 'appearance').cards.find((card) => card.title === 'Blur')!
+  expect(blur.settings[0]!.schemaPath).toBe('appearance.blur.enabled')
+})

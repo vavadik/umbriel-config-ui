@@ -100,3 +100,9 @@ test('every control is named after its setting', () => {
     for (const element of controls) expect(element.attributes('aria-label'), control).toBe('Corner shape')
   }
 })
+
+test('rows the user named, such as keybinds, do not ask for a description', () => {
+  const description = { label: 'Mod+T', description: null, unit: null, restart: false }
+  const setting = { schemaPath: 'keybinds.<name>', description, control: 'raw' as const, value: 'spawn x' }
+  expect(row('appearance.border_width', setting).text()).not.toContain('No description yet')
+})

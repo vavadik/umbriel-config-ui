@@ -147,7 +147,9 @@ class CardBuilder {
     if (node.option?.type === 'array_of_tables' && !node.schemaPath.includes(NAME)) {
       this.addEntries(place)
     } else if ((!node.option || isContainer(node.option)) && node.children.size > 0) {
-      for (const [key, next] of node.children) {
+      // A group's main switch comes first.
+      const children = [...node.children].sort(([a], [b]) => Number(b === 'enabled') - Number(a === 'enabled'))
+      for (const [key, next] of children) {
         for (const name of key === NAME ? Object.keys(Object(value)) : [key]) {
           this.enter(place, next, name)
         }

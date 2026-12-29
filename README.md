@@ -2,7 +2,19 @@
 
 A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbriel) Wayland compositor.
 
-**Status: in development, read-only.** The app is being built in stages. The current one shows settings and doesn't change your config.
+**Status: in development, read-only.** The app shows your settings but doesn't change them yet. Editing comes in the next stage.
+
+![The Appearance section, with sliders, switches and the file each setting comes from](docs/images/appearance.png)
+
+## What works now
+
+- Every setting your installed Umbriel knows, in 18 sections. New settings appear by themselves after an Umbriel update.
+- The value Umbriel is using, and the file that sets it.
+- Search by name, description or TOML path, and "Only my changes".
+- Config errors with file and line.
+- The app uses Umbriel's colors and follows them live.
+
+Appearance and General have descriptions. The other sections still use names made from the setting's key.
 
 ## Requirements
 

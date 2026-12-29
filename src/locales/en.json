@@ -1,7 +1,14 @@
 {
   "app": {
     "title": "Umbriel Settings",
-    "search": "Search settings..."
+    "search": "Search settings...",
+    "onlyChanged": "Only my changes",
+    "reload": "Reload",
+    "retry": "Retry",
+    "loading": "Reading your Umbriel config...",
+    "readOnly": "Read-only preview",
+    "sections": "Sections",
+    "cards": "Groups in this section"
   },
   "setting": {
     "notSet": "Not set",
@@ -11,5 +18,80 @@
     "overridden": "Temporarily overridden",
     "restart": "Restart required",
     "afterRestart": "Available after restarting Umbriel"
+  },
+  "sections": {
+    "appearance": "Appearance",
+    "colors": "Colors",
+    "animation": "Animation",
+    "effects": "Effects",
+    "layout": "Layout",
+    "workspaces": "Workspaces",
+    "overview": "Overview",
+    "displays": "Displays",
+    "input": "Input",
+    "keybinds": "Keybinds",
+    "window_rules": "Window Rules",
+    "layer_rules": "Layer Rules",
+    "scratchpads": "Scratchpads",
+    "hot_corners": "Hot Corners",
+    "capture": "Capture",
+    "general": "General",
+    "advanced": "Advanced",
+    "files": "Files & Backups"
+  },
+  "page": {
+    "empty": "Nothing is set here.",
+    "noChanges": "You have no changes here.",
+    "mismatch": "Your files and the running Umbriel have a different number of entries here, so this list may be out of date. Fix any config errors, then reload."
+  },
+  "search": {
+    "none": "No settings match \"{query}\".",
+    "limited": "Showing the first {shown} of {total} results. Add another word to narrow them down."
+  },
+  "files": {
+    "help": "Umbriel reads these files from top to bottom. When two files set the same thing, the lower one wins.",
+    "unknown": "The list of files isn't available until the config error above is fixed.",
+    "missing": "Missing",
+    "optional": "Optional",
+    "owner": {
+      "user": "Yours",
+      "app": "Umbriel Settings",
+      "noctalia": "Noctalia"
+    }
+  },
+  "notices": {
+    "packaged": "You don't have your own Umbriel config yet. These settings come from {file}.",
+    "problems": "Umbriel found problems in your config",
+    "noOrigins": "Until this is fixed, the app shows the values Umbriel is using, but can't show which file they come from."
+  },
+  "messages": {
+    "umbriel_not_installed": {
+      "title": "Umbriel isn't installed",
+      "body": "The \"umbriel\" command wasn't found. Install Umbriel, then try again."
+    },
+    "umbriel_not_running": {
+      "title": "Umbriel isn't running",
+      "body": "The app reads your settings from the running compositor. Open it inside an Umbriel session."
+    },
+    "umbriel_timed_out": {
+      "title": "Umbriel isn't responding",
+      "body": "\"umbriel {command}\" took too long to answer."
+    },
+    "umbriel_failed": {
+      "title": "Umbriel reported an error",
+      "body": "\"umbriel {command}\" failed: {detail}"
+    },
+    "umbriel_bad_output": {
+      "title": "Umbriel's answer couldn't be read",
+      "body": "The app may be too old for this version of Umbriel. \"umbriel {command}\": {detail}"
+    },
+    "config_unreadable": {
+      "title": "A config file can't be read",
+      "body": "{file}: {detail}"
+    },
+    "unexpected": {
+      "title": "Something went wrong",
+      "body": "{detail}"
+    }
   }
 }

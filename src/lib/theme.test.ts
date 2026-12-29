@@ -41,6 +41,11 @@ test('light themes work', () => {
   expect(contrast(css['--foreground']!, css['--card']!)).toBeGreaterThanOrEqual(4.5)
 })
 
+test('scrollbars and other system parts follow the background', () => {
+  expect(vars()['color-scheme']).toBe('dark')
+  expect(vars({ background: '#FAFAFA', text_primary: '#1A1A1A' })['color-scheme']).toBe('light')
+})
+
 test('corner radius is limited', () => {
   expect([0, 10, 60].map((corner_radius) => vars({ corner_radius })['--radius'])).toEqual(['0px', '10px', '16px'])
 })

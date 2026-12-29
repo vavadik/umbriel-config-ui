@@ -33,6 +33,7 @@ export function themeToCssVars(theme: Theme): Record<string, string> {
     '--border': mix(background, text, 0.14),
     '--input': mix(background, text, 0.22),
     '--ring': accent,
+    'color-scheme': luminance(background) < luminance(text) ? 'dark' : 'light',
     '--radius': `${Math.min(theme.corner_radius, LARGEST_RADIUS)}px`,
   }
 }

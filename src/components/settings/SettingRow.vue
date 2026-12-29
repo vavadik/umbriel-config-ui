@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import ValueControl from '@/components/controls/ValueControl.vue'
 import { Badge } from '@/components/ui/badge'
+import { NAME } from '@/lib/schema-path'
 import type { Setting } from '@/lib/sections'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FileLabel from './FileLabel.vue'
 
-defineProps<{ setting: Setting; showPath?: boolean }>()
+const props = defineProps<{ setting: Setting; showPath?: boolean }>()
 const { t } = useI18n()
+
+const help = computed(() => {
+  const { schemaPath, description } = props.setting
+  // The user chose the name of a keybind, so there is nothing to describe.
+  return description.description ?? (schemaPath.endsWith(NAME) ? null : t('setting.noDescription'))
+})
 </script>
 
 <template>
@@ -19,7 +27,7 @@ const { t } = useI18n()
         <Badge v-if="setting.needsRestart" variant="outline">{{ t('setting.afterRestart') }}</Badge>
         <Badge v-else-if="setting.description.restart" variant="outline">{{ t('setting.restart') }}</Badge>
       </div>
-      <div class="text-muted-foreground">{{ setting.description.description ?? t('setting.noDescription') }}</div>
+      <div v-if="help" class="text-muted-foreground">{{ help }}</div>
       <code v-if="showPath" class="text-muted-foreground text-xs wrap-anywhere">{{ setting.path.join('.') }}</code>
     </div>
     <ValueControl :setting="setting" disabled class="shrink-0" />
