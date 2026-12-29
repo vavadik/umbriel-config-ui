@@ -20,7 +20,7 @@ export function blockedReason(setting: Setting, state: ConfigState): Blocked | n
   if (!state.can_save) return 'saving_off'
   const isNamed = schemaPath.endsWith(NAME) || ['include', 'keybinds', 'global_shortcuts'].includes(path[0]!)
   const isGroup = isContainer(option) || option.type === 'array_of_tables'
-  if (schemaPath.includes(ENTRY) || isNamed || isGroup || isRisky(setting)) return 'later'
+  if (schemaPath.includes(ENTRY) || isNamed || isGroup) return 'later'
   if (setting.needsRestart) return 'needs_restart'
   const readOnly = origin && state.tree?.files.find((file) => file.path === origin.file)?.read_only
   if (readOnly) return readOnly

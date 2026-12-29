@@ -54,7 +54,7 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
   mockIPC(
     (command, payload) => {
       if (command === 'load_config') return state
-      if (command === 'current_theme') return null
+      if (command === 'current_theme' || command === 'leftover_trial') return null
       calls.push([command, payload])
       if (command === 'save_changes') {
         const { changes } = payload as { changes: Change[] }

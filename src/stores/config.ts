@@ -1,6 +1,10 @@
 import type { Action } from '@/bindings/Action'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { SaveResult } from '@/bindings/SaveResult'
+import type { Trial } from '@/bindings/Trial'
+import type { TrialEnded } from '@/bindings/TrialEnded'
+import type { TrialStart } from '@/bindings/TrialStart'
+import { isRisky } from '@/lib/editable'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
 import { buildSections, type Setting } from '@/lib/sections'
 import { defineStore } from 'pinia'
@@ -8,6 +12,9 @@ import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 
 export type Notice =
   | { kind: 'saved' | 'undone' | 'not_applied'; labels: string[] }
+  | { kind: 'timed_out' }
+  /** A killed app left a display setting behind. */
+  | { kind: 'leftover'; path: string[] }
   /** For something that has no row of its own to show it. */
   | { kind: 'failed'; failure: Failure }
 
@@ -18,6 +25,8 @@ export const useConfigStore = defineStore('config', () => {
   const state = shallowRef<ConfigState | null>(null)
   const error = shallowRef<Failure | null>(null)
   const notice = shallowRef<Notice | null>(null)
+  /** The display setting being tried right now. */
+  const trial = shallowRef<(Trial & { setting: Setting }) | null>(null)
   const locale = ref('en')
   const sections = computed(() => (state.value ? buildSections(state.value, locale.value) : []))
 
@@ -79,8 +88,15 @@ export const useConfigStore = defineStore('config', () => {
     return enqueue(async () => {
       const isLatest = () => (pending.get(key)?.id ?? id) === id
       try {
-        const result = await ipc.saveChanges([{ path: setting.path, action }])
-        show(result, 'saved', [setting.description.label])
+        const change = { path: setting.path, action }
+        const start: TrialStart = isRisky(setting)
+          ? await ipc.startTrial(change)
+          : { kind: 'saved', value: await ipc.saveChanges([change]) }
+        if (start.kind === 'trial') {
+          trial.value = { ...start.value, setting }
+          return
+        }
+        show(start.value, 'saved', [setting.description.label])
       } catch (reason) {
         const failure = toFailure(reason)
         if (isLatest()) errors.set(key, failure)
@@ -88,6 +104,54 @@ export const useConfigStore = defineStore('config', () => {
       }
       if (isLatest()) pending.delete(key)
     })
+  }
+
+  async function keepTrial() {
+    const current = trial.value
+    if (!current) return
+    try {
+      const result = await ipc.keepTrial(current.id)
+      endTrial(current.id)
+      show(result, 'saved', [current.setting.description.label])
+    } catch (reason) {
+      endTrial(current.id)
+      errors.set(keyOf(current.path), toFailure(reason))
+    }
+  }
+
+  async function revertTrial() {
+    const current = trial.value
+    if (!current) return
+    await attempt(async () => void (state.value = await ipc.revertTrial(current.id)))
+    endTrial(current.id)
+  }
+
+  function onTrialEnded({ id, end }: TrialEnded) {
+    if (trial.value?.id !== id) return
+    if (end.kind === 'timed_out') notice.value = { kind: 'timed_out' }
+    if (end.kind === 'failed') notice.value = { kind: 'failed', failure: end.message }
+    // The answer to Keep or Go back brings the new state itself.
+    if (end.kind === 'timed_out' || end.kind === 'failed') {
+      endTrial(id)
+      void load()
+    }
+  }
+
+  function endTrial(id: number) {
+    if (trial.value?.id !== id) return
+    pending.delete(keyOf(trial.value.path))
+    trial.value = null
+  }
+
+  async function findLeftover() {
+    // When this fails, loading the settings fails too and says why.
+    const path = await ipc.leftoverTrial().catch(() => null)
+    if (path) notice.value = { kind: 'leftover', path }
+  }
+
+  function clearLeftover(): Promise<void> {
+    notice.value = null
+    return enqueue(() => attempt(async () => void (state.value = await ipc.clearLeftover())))
   }
 
   function undo(): Promise<void> {
@@ -138,12 +202,18 @@ export const useConfigStore = defineStore('config', () => {
     state,
     error,
     notice,
+    trial,
     locale,
     sections,
     load,
     valueOf,
     errorOf,
     save,
+    keepTrial,
+    revertTrial,
+    onTrialEnded,
+    findLeftover,
+    clearLeftover,
     undo,
     createConfig,
     clearOverride,

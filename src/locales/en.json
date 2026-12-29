@@ -99,7 +99,9 @@
     "savingOff": "You can't change anything until this is fixed.",
     "saved": "Saved: {settings}",
     "undone": "Undone: {settings}",
-    "not_applied": "Saved, but Umbriel still uses the old value: {settings}"
+    "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
+    "timed_out": "The old setting is back.",
+    "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
   },
   "messages": {
     "umbriel_not_installed": {
@@ -219,5 +221,12 @@
     "fixed": "Set by the {variable} environment variable. Start the app without it to use this switch.",
     "needsRestart": "Restart the app to apply this.",
     "restart": "Restart now"
+  },
+  "trial": {
+    "title": "Keep this display setting?",
+    "help": "If the display looks wrong, do nothing. The old setting comes back by itself.",
+    "left": "Going back in {n} second. | Going back in {n} seconds.",
+    "keep": "Keep",
+    "back": "Go back"
   }
 }

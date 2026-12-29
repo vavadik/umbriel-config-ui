@@ -207,6 +207,7 @@ describe('App Settings', () => {
     const calls: unknown[] = []
     mockIPC((command, payload) => {
       if (command === 'load_config') return makeState()
+      if (command === 'leftover_trial') return null
       if (command === 'smooth_scrolling') return scrolling
       calls.push([command, payload])
       if (failure) throw failure

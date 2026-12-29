@@ -4,6 +4,7 @@ import AppSidebar from '@/components/layout/AppSidebar.vue'
 import DiagnosticsBanner from '@/components/layout/DiagnosticsBanner.vue'
 import SaveNotice from '@/components/layout/SaveNotice.vue'
 import StatusScreen from '@/components/layout/StatusScreen.vue'
+import TrialDialog from '@/components/layout/TrialDialog.vue'
 import AppSettingsPage from '@/components/settings/AppSettingsPage.vue'
 import SearchResults from '@/components/settings/SearchResults.vue'
 import SectionPage from '@/components/settings/SectionPage.vue'
@@ -20,9 +21,10 @@ const ui = useUiStore()
 
 watchEffect(() => (config.locale = locale.value))
 void config.load()
+void config.findLeftover()
 
-const stopFollowing = ipc.onConfigChanged(() => config.load())
-onScopeDispose(async () => (await stopFollowing)())
+const listeners = [ipc.onConfigChanged(() => config.load()), ipc.onTrialEnded(config.onTrialEnded)]
+onScopeDispose(() => listeners.forEach(async (stop) => (await stop)()))
 
 const isFiltered = computed(() => ui.onlyChanged && !!config.state?.tree)
 const sections = computed(() => (isFiltered.value ? onlyChanged(config.sections) : config.sections))
@@ -54,6 +56,7 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
         </main>
       </div>
       <SaveNotice />
+      <TrialDialog />
     </div>
   </div>
 </template>

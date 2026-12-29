@@ -4,6 +4,8 @@ import type { ConfigState } from '@/bindings/ConfigState'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import type { Theme } from '@/bindings/Theme'
+import type { TrialEnded } from '@/bindings/TrialEnded'
+import type { TrialStart } from '@/bindings/TrialStart'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
@@ -16,6 +18,15 @@ export const ipc = {
   /** Copies Umbriel's packaged config when the user has none. */
   createConfig: () => invoke<ConfigState>('create_config'),
   clearOverride: (path: string[]) => invoke<ConfigState>('clear_override', { path }),
+  /** Tries a display setting. Without `keepTrial`, Rust goes back when the time is up. */
+  startTrial: (change: Change) => invoke<TrialStart>('start_trial', { change }),
+  keepTrial: (id: number) => invoke<SaveResult>('keep_trial', { id }),
+  revertTrial: (id: number) => invoke<ConfigState>('revert_trial', { id }),
+  onTrialEnded: (callback: (ended: TrialEnded) => void) =>
+    listen<TrialEnded>('trial-ended', (event) => callback(event.payload)),
+  /** The display setting that a killed app was still trying. */
+  leftoverTrial: () => invoke<string[] | null>('leftover_trial'),
+  clearLeftover: () => invoke<ConfigState>('clear_leftover'),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>
     listen<Theme>('theme-changed', (event) => callback(event.payload)),

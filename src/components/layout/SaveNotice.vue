@@ -17,7 +17,8 @@ const { start, stop } = useTimeoutFn(close, DURATION, { immediate: false })
 
 watch([() => config.notice, isHovered, isFocused], ([notice]) => {
   stop()
-  if (notice && !isHovered.value && !isFocused.value) start()
+  const isUrgent = notice?.kind === 'failed' || notice?.kind === 'leftover'
+  if (notice && !isUrgent && !isHovered.value && !isFocused.value) start()
 })
 
 function close() {
@@ -43,6 +44,11 @@ function close() {
         <p class="font-semibold">{{ t(`messages.${config.notice.failure.code}.title`) }}</p>
         <p>{{ t(`messages.${config.notice.failure.code}.body`, config.notice.failure.params) }}</p>
       </div>
+      <span v-else-if="config.notice.kind === 'timed_out'">{{ t('notices.timed_out') }}</span>
+      <template v-else-if="config.notice.kind === 'leftover'">
+        <span class="wrap-anywhere">{{ t('notices.leftover', { path: config.notice.path.join('.') }) }}</span>
+        <Button size="sm" variant="outline" @click="config.clearLeftover()">{{ t('trial.back') }}</Button>
+      </template>
       <span v-else class="wrap-anywhere">
         {{ t(`notices.${config.notice.kind}`, { settings: config.notice.labels.join(', ') }) }}
       </span>

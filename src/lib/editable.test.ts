@@ -23,12 +23,11 @@ test('says why a setting is blocked', () => {
     [['window_rule', '0', 'blur'], 'window_rule[].blur'],
     [['keybinds', 'Mod+T'], `keybinds.${NAME}`],
     [['environment', 'A'], `environment.${NAME}`],
-    [['output', 'DP-1', 'scale'], `output.${NAME}.scale`],
   ] as const) {
     expect(blockedReason(setting({ path: [...path], schemaPath }), state), schemaPath).toBe('later')
   }
-  const vrr = setting({ path: ['output', 'DP-1', 'vrr'], schemaPath: `output.${NAME}.vrr` })
-  expect(blockedReason(vrr, state)).toBeNull()
+  const scale = setting({ path: ['output', 'DP-1', 'scale'], schemaPath: `output.${NAME}.scale` })
+  expect(blockedReason(scale, state)).toBeNull()
 })
 
 test('every plain setting of Umbriel can be changed', () => {
