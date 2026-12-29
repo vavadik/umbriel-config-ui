@@ -88,7 +88,7 @@ test('a section made of several top-level keys names each of them', () => {
 test('each monitor is one card', () => {
   const values = { ...defaultValues(), output: { 'Dell U27.5 X': { scale: 1 } } }
   const path = ['output', 'Dell U27.5 X', 'scale']
-  const tree = makeTree({ origins: [{ path, file, line: 7 }] })
+  const tree = makeTree({ origins: [{ path, file, line: 7, also_in: [] }] })
   const cards = section(makeState({ values, tree }), 'displays').cards
   expect(cards.map((card) => card.title)).toEqual(['Dell U27.5 X'])
   const scale = cards[0]!.settings.find((s) => s.schemaPath === 'output.<name>.scale')!
@@ -98,7 +98,7 @@ test('each monitor is one card', () => {
 
 test('keybinds are rows named by their keys', () => {
   const values = { ...defaultValues(), keybinds: { 'Mod+T': { action: 'spawn term', repeat: true } } }
-  const tree = makeTree({ origins: [{ path: ['keybinds', 'Mod+T', 'action'], file, line: 3 }] })
+  const tree = makeTree({ origins: [{ path: ['keybinds', 'Mod+T', 'action'], file, line: 3, also_in: [] }] })
   const cards = section(makeState({ values, tree }), 'keybinds').cards
   expect(cards).toHaveLength(1)
   expect(cards[0]!.settings).toHaveLength(1)
@@ -157,7 +157,7 @@ test('a session override marks the setting', () => {
 
 test('onlyChanged keeps settings with an origin, and all list entries', () => {
   const tree = makeTree({
-    origins: [{ path: ['appearance', 'border_width'], file, line: 1 }],
+    origins: [{ path: ['appearance', 'border_width'], file, line: 1, also_in: [] }],
     entries: [{ list: 'window_rule', file, line: 2, value: { blur: true } }],
   })
   const changed = onlyChanged(buildSections(makeState({ tree }), 'en'))

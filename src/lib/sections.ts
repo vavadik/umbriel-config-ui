@@ -235,7 +235,7 @@ class CardBuilder {
     const origin = tree?.origins.find((origin) => startsWith(origin.path, path))
     if (origin) return origin
     const entry = tree?.entries.find((entry) => entry.list === path.join('.'))
-    return entry ? { path, file: entry.file, line: entry.line } : null
+    return entry ? { path, file: entry.file, line: entry.line, also_in: [] } : null
   }
 
   private label(node: Node): string {

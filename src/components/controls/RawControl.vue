@@ -3,11 +3,11 @@ import type { Setting } from '@/lib/sections'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ setting: Setting; disabled: boolean }>()
+const props = defineProps<{ setting: Setting; value: unknown; disabled: boolean }>()
 const { t } = useI18n()
 
 const lines = computed(() => {
-  const value = props.setting.value
+  const value = props.value
   if (Array.isArray(value)) return [value.length ? value.map(inline).join(', ') : t('setting.emptyList')]
   if (value !== null && typeof value === 'object') {
     return Object.entries(value).map(([key, item]) => `${key} = ${inline(item)}`)

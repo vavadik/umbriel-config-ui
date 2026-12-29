@@ -36,7 +36,7 @@ const heading = (app: VueWrapper) => app.find('h2').text()
 const changedState = () =>
   makeState({
     tree: makeTree({
-      origins: [{ path: ['appearance', 'border_width'], file: `${folder}/general.toml`, line: 3 }],
+      origins: [{ path: ['appearance', 'border_width'], file: `${folder}/general.toml`, line: 3, also_in: [] }],
       entries: [{ list: 'window_rule', file: `${folder}/rules.toml`, line: 1, value: { name: 'Games', blur: true } }],
     }),
   })

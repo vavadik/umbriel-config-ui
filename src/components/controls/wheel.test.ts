@@ -27,7 +27,7 @@ test.each(Object.entries(values))('the scroll wheel scrolls the page and leaves 
     needsRestart: false,
   }
   const wrapper = mount(ValueControl, {
-    props: { setting, disabled: false },
+    props: { setting, value, disabled: false },
     attachTo: document.body,
     global: { plugins: [createAppI18n('en')] },
   })

@@ -284,3 +284,16 @@ fn unparsable_file() {
     assert_eq!(folder.short(&error.params["file"]), "a.toml");
     assert!(!error.params["detail"].is_empty());
 }
+
+#[test]
+fn an_origin_names_the_other_files_that_a_reset_would_change() {
+    let folder = Folder::new()
+        .file("config.toml", &(include(&["noctalia.toml", "a.toml", "b.toml"]) + "[layout]\ngap = 3\n"))
+        .file("noctalia.toml", "[layout]\ngap = 0\n")
+        .file("a.toml", "layout.gap = 1\n")
+        .file("b.toml", "[layout]\nother = 2\n");
+    let tree = folder.load();
+    let origin = tree.origins.iter().find(|origin| origin.path == ["layout", "gap"]).unwrap();
+    // Noctalia's file is never changed.
+    assert_eq!(origin.also_in, [folder.path("a.toml").display().to_string()]);
+}

@@ -55,6 +55,8 @@ pub struct Origin {
     pub path: Vec<String>,
     pub file: String,
     pub line: u32,
+    /// Other files that set it too, without effect. Only those the app can change.
+    pub also_in: Vec<String>,
 }
 
 /// One `[[window_rule]]` or similar.
@@ -112,6 +114,7 @@ pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<
     let merged = loader.load(root, false)?;
     let mut tree = ConfigTree { files: loader.files, ..Default::default() };
     collect(merged, &mut Vec::new(), &mut tree);
+    find_other_files(&mut tree, &loader.texts);
     Ok(LoadedConfig { root: root.to_path_buf(), tree, texts: loader.texts, includes: loader.includes })
 }
 
@@ -315,7 +318,7 @@ fn collect(table: Table, path: &mut Vec<String>, tree: &mut ConfigTree) {
         match node {
             Node::Table(table) => collect(table, path, tree),
             Node::Value(place) => {
-                tree.origins.push(Origin { path: path.clone(), file: place.file, line: place.line });
+                tree.origins.push(Origin { path: path.clone(), file: place.file, line: place.line, also_in: Vec::new() });
             }
             Node::List(entries) => {
                 let list = path.join(".");
@@ -328,6 +331,26 @@ fn collect(table: Table, path: &mut Vec<String>, tree: &mut ConfigTree) {
             }
         }
         path.pop();
+    }
+}
+
+fn find_other_files(tree: &mut ConfigTree, texts: &BTreeMap<PathBuf, String>) {
+    let editable = tree.files.iter().filter(|file| file.read_only.is_none());
+    let documents: Vec<_> = editable
+        .filter_map(|file| Some((file.path.clone(), Document::parse(texts.get(Path::new(&file.path))?.as_str()).ok()?)))
+        .collect();
+    for origin in &mut tree.origins {
+        let others = documents.iter().filter(|(file, _)| *file != origin.file);
+        origin.also_in = others
+            .filter(|(_, document)| {
+                let table: &dyn TableLike = document.as_table();
+                let (last, groups) = origin.path.split_last().expect("a value has a name");
+                let group = groups.iter().try_fold(table, |table, key| table.get(key)?.as_table_like());
+                group.is_some_and(|group| group.contains_key(last))
+            })
+            .map(|(file, _)| file.clone())
+            .collect();
+        origin.also_in.dedup();
     }
 }
 

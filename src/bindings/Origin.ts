@@ -7,4 +7,8 @@ export type Origin = {
 /**
  * Key names, not a dotted string, because monitor names can contain dots.
  */
-path: Array<string>, file: string, line: number, };
+path: Array<string>, file: string, line: number, 
+/**
+ * Other files that set it too, without effect. Only those the app can change.
+ */
+also_in: Array<string>, };

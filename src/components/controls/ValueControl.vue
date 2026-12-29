@@ -9,7 +9,8 @@ import RawControl from './RawControl.vue'
 import SwitchControl from './SwitchControl.vue'
 import TextControl from './TextControl.vue'
 
-const props = defineProps<{ setting: Setting; disabled: boolean }>()
+const props = defineProps<{ setting: Setting; value: unknown; disabled: boolean }>()
+const emit = defineEmits<{ change: [value: unknown] }>()
 const { t } = useI18n()
 
 const controls: Record<ControlKind, { component: Component; type: string }> = {
@@ -24,16 +25,23 @@ const controls: Record<ControlKind, { component: Component; type: string }> = {
 /** A value the control can't show, such as "auto" for a number, appears as text instead. */
 const control = computed(() => {
   const { component, type } = controls[props.setting.control]
-  return typeof props.setting.value === type ? component : RawControl
+  return props.value === null || typeof props.value === type ? component : RawControl
 })
 </script>
 
 <template>
   <span
-    v-if="setting.value === null"
+    v-if="value === null && (disabled || control === RawControl)"
     role="group"
     :aria-label="setting.description.label"
     class="text-muted-foreground"
   >{{ t('setting.notSet') }}</span>
-  <component :is="control" v-else :setting="setting" :disabled="disabled" />
+  <component
+    :is="control"
+    v-else
+    :setting="setting"
+    :value="value"
+    :disabled="disabled"
+    @change="(value: unknown) => emit('change', value)"
+  />
 </template>

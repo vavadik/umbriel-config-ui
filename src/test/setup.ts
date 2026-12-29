@@ -5,3 +5,5 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 Element.prototype.scrollIntoView ??= () => {}
+// It refuses pointers that no real mouse made.
+Element.prototype.setPointerCapture = () => {}

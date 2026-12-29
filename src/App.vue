@@ -2,6 +2,7 @@
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import DiagnosticsBanner from '@/components/layout/DiagnosticsBanner.vue'
+import SaveNotice from '@/components/layout/SaveNotice.vue'
 import StatusScreen from '@/components/layout/StatusScreen.vue'
 import AppSettingsPage from '@/components/settings/AppSettingsPage.vue'
 import SearchResults from '@/components/settings/SearchResults.vue'
@@ -52,6 +53,7 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
           />
         </main>
       </div>
+      <SaveNotice />
     </div>
   </div>
 </template>

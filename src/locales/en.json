@@ -6,9 +6,10 @@
     "reload": "Reload",
     "retry": "Retry",
     "loading": "Reading your Umbriel config...",
-    "readOnly": "Read-only preview",
     "sections": "Sections",
-    "cards": "Groups in this section"
+    "cards": "Groups in this section",
+    "undo": "Undo",
+    "close": "Close"
   },
   "setting": {
     "notSet": "Not set",
@@ -17,7 +18,28 @@
     "setIn": "Set in {file}, line {line}",
     "overridden": "Temporarily overridden",
     "restart": "Restart required",
-    "afterRestart": "Available after restarting Umbriel"
+    "afterRestart": "Available after restarting Umbriel",
+    "on": "On",
+    "off": "Off",
+    "reset": "Reset",
+    "clear": "Clear",
+    "resetTitle": "Reset {setting}?",
+    "resetHelp": "It is set in more than one file. Resetting removes it from all of them:",
+    "cancel": "Cancel",
+    "invalid": {
+      "number": "Enter a number.",
+      "whole": "Enter a whole number.",
+      "range": "Enter a number between {min} and {max}.",
+      "min": "Enter a number of at least {min}.",
+      "max": "Enter a number of at most {max}.",
+      "color": "Enter a color like #7aa3ff or #7aa3ff80."
+    },
+    "blocked": {
+      "noctalia": "Noctalia sets this, and would overwrite any change made here.",
+      "permission": "The app can't write to {file}.",
+      "parent": "Your config sets the whole group with one value. Change it in a text editor.",
+      "later": "This can't be changed here yet."
+    }
   },
   "sections": {
     "appearance": "Appearance",
@@ -42,7 +64,8 @@
   "page": {
     "empty": "Nothing is set here.",
     "noChanges": "You have no changes here.",
-    "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload."
+    "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload.",
+    "later": "Lists and keybinds can't be changed here yet."
   },
   "search": {
     "none": "No settings match \"{query}\".",
@@ -65,7 +88,12 @@
     "noOrigins": "Until this is fixed, the app can't show which file a value comes from.",
     "error": "Error",
     "warning": "Warning",
-    "outdated": "Umbriel can't use the newest version of your files, so the values below may differ from them."
+    "outdated": "Umbriel can't use the newest version of your files, so the values below may differ from them.",
+    "create": "Create my config",
+    "savingOff": "You can't change anything until this is fixed.",
+    "saved": "Saved: {settings}",
+    "undone": "Undone: {settings}",
+    "not_applied": "Saved, but Umbriel still uses the old value: {settings}"
   },
   "messages": {
     "umbriel_not_installed": {

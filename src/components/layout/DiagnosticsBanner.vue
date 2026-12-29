@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { Diagnostic } from '@/bindings/Diagnostic'
+import { Button } from '@/components/ui/button'
+import { useConfigStore } from '@/stores/config'
 import { CircleX, TriangleAlert } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ state: ConfigState }>()
 const { t } = useI18n()
+const config = useConfigStore()
 
 function place({ file, line }: Diagnostic): string {
   return [file, line].filter((part) => part !== null).join(':')
@@ -13,8 +16,9 @@ function place({ file, line }: Diagnostic): string {
 </script>
 
 <template>
-  <div v-if="!state.is_user_config" class="bg-card rounded-lg border px-3.5 py-3">
-    {{ t('notices.packaged', { file: state.config_path }) }}
+  <div v-if="!state.is_user_config" class="bg-card flex items-center gap-5 rounded-lg border px-3.5 py-3">
+    <span class="flex-1 wrap-anywhere">{{ t('notices.packaged', { file: state.config_path }) }}</span>
+    <Button @click="config.createConfig()">{{ t('notices.create') }}</Button>
   </div>
   <div
     v-if="state.diagnostics.length > 0 || state.tree_error"
@@ -39,6 +43,7 @@ function place({ file, line }: Diagnostic): string {
       </li>
     </ul>
     <p v-if="state.diagnostics.some(({ severity }) => severity === 'error')" class="mt-2">{{ t('notices.outdated') }}</p>
+    <p v-if="state.is_user_config && !state.can_save" class="mt-2">{{ t('notices.savingOff') }}</p>
     <p v-if="state.tree_error" class="text-muted-foreground mt-2">{{ t('notices.noOrigins') }}</p>
   </div>
 </template>

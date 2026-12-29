@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useConfigStore } from '@/stores/config'
 import { useUiStore } from '@/stores/ui'
+import { Undo2 } from '@lucide/vue'
 import { useEventListener } from '@vueuse/core'
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -22,15 +22,18 @@ useEventListener(window, 'keydown', (event) => {
     search.value?.select()
     search.value?.focus()
   }
+  // A text field has its own undo.
+  const isTyping = event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')
+  if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key === 'z' && !isTyping && config.state?.undo) {
+    event.preventDefault()
+    void config.undo()
+  }
 })
 </script>
 
 <template>
   <header class="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-    <h1 class="flex basis-full items-center gap-3 text-base font-bold">
-      {{ t('app.title') }}
-      <Badge variant="outline" class="text-muted-foreground">{{ t('app.readOnly') }}</Badge>
-    </h1>
+    <h1 class="basis-full text-base font-bold">{{ t('app.title') }}</h1>
     <input
       ref="search"
       v-model="ui.query"
@@ -44,6 +47,9 @@ useEventListener(window, 'keydown', (event) => {
       {{ t('app.onlyChanged') }}
       <Switch v-model="ui.onlyChanged" :disabled="!canFilter" :aria-label="t('app.onlyChanged')" />
     </label>
+    <Button data-undo variant="outline" :disabled="!config.state?.undo" @click="config.undo()">
+      <Undo2 aria-hidden="true" />{{ t('app.undo') }}
+    </Button>
     <Button variant="outline" :disabled="config.reloading" @click="config.load()">{{ t('app.reload') }}</Button>
   </header>
 </template>

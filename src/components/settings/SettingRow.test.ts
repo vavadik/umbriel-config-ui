@@ -3,6 +3,7 @@ import { createAppI18n } from '@/i18n'
 import { buildSections, type ControlKind, type Setting } from '@/lib/sections'
 import { makeOption, makeState } from '@/test/state'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 
 const settings = buildSections(makeState(), 'en')
   .flatMap((section) => section.cards)
@@ -10,7 +11,7 @@ const settings = buildSections(makeState(), 'en')
 
 function row(schemaPath: string, change: Partial<Setting> = {}) {
   const setting = { ...settings.find((setting) => setting.schemaPath === schemaPath)!, ...change }
-  return mount(SettingRow, { props: { setting }, global: { plugins: [createAppI18n('en')] } })
+  return mount(SettingRow, { props: { setting }, global: { plugins: [createPinia(), createAppI18n('en')] } })
 }
 
 test('shows label, help and value', () => {
@@ -23,7 +24,7 @@ test('shows label, help and value', () => {
 
 test('shows the file name when the setting is changed', () => {
   const file = '/home/u/.config/umbriel/general.toml'
-  const wrapper = row('appearance.border_width', { origin: { path: [], file, line: 22 } })
+  const wrapper = row('appearance.border_width', { origin: { path: [], file, line: 22, also_in: [] } })
   const label = wrapper.findAll('[title]').find((element) => element.text() === 'general.toml')!
   expect(label.attributes('title')).toContain(file)
   expect(label.attributes('title')).toContain('22')
