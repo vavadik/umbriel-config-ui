@@ -25,7 +25,8 @@ Assumed reason (stated twice, not confirmed or corrected): finding and tuning se
 - A separate theme file for the app. Umbriel's colours replace that original requirement.
 - Umbriel's `--overrides` file. It needs a launch flag.
 - Editing a config selected with `umbriel -c <path>`. The first release supports the default lookup path only. **(my call)**
-- Translations, or live preview while a slider is being dragged, in the first release. **(my call)**
+- Languages other than English in the first release. The groundwork for them is in scope (see Languages).
+- Live preview while a slider is being dragged, in the first release. **(my call)**
 
 ## Anti-goals
 
@@ -220,6 +221,18 @@ restart = true
 - `pnpm descriptions:check` compares the file with the installed schema and lists missing and obsolete entries. It reports without failing the build, because a new Umbriel release must not block the app.
 - Layout and drop-zone settings repeated under workspaces and scratchpads may share one entry. **(my call)**
 
+### Languages
+
+The app is translatable from stage 1, with English as the only language for now. How it is set up is my call:
+
+- Interface texts live in `src/locales/en.json` and are shown through `vue-i18n`. No user-visible text is written directly in components; a lint rule enforces this.
+- Setting labels and help stay in `descriptions/en.toml`. A translation adds `descriptions/<language>.toml` and `src/locales/<language>.json`, with no code changes.
+- Missing translations fall back to English, text by text.
+- Rust sends message codes and values, such as `save.file_changed` with the file name, and the interface turns them into sentences.
+- The language follows the system locale, falling back to English. A language menu is added with the second language.
+- Search covers the current language and the TOML path.
+- Text that comes from Umbriel (validation messages, action descriptions) and TOML names and values are shown as they are.
+
 ### Theming
 
 The app keeps `umbriel subscribe theme` running and maps its colours to CSS variables. Card, field and track colours are blended from `background` and `text_primary`; text on accent colours is chosen for contrast; corners follow `corner_radius` within a sensible limit. Light and dark palettes both work. If the subscription ends, the app keeps the last colours and reconnects.
@@ -232,6 +245,7 @@ The suggested stack stands, with these notes:
 |---|---|
 | Desktop | Tauri 2 stable (3 is still alpha) |
 | Interface | Vue 3, TypeScript, Vite, Tailwind CSS 4, shadcn-vue with Reka UI, Pinia |
+| Translations | `vue-i18n` 11, with its ESLint plugin |
 | Icons | `@lucide/vue`; `lucide-vue-next` is deprecated |
 | Config editing | `toml_edit`, which preserves comments and formatting |
 | File watching | `notify` |
@@ -252,13 +266,14 @@ Commands are run with argument lists, never through a shell.
 - **Saving:** a fake `umbriel` command simulates errors, warnings, slow replies and a stopped compositor.
 - **Schema:** a saved copy plus an altered one with an unknown type and a new section; both must display.
 - **Interface:** component tests for each control and custom screen.
+- **Languages:** a test-only language with some texts missing proves that switching and the English fallback work. Every message code Rust can send must have an English text.
 - Tests never touch the real `~/.config/umbriel`.
 
 ## Delivery
 
 | Stage | Result |
 |---|---|
-| 1. Foundation | Repository, README, contributor docs, app shell, live theme, schema and dump loading; all sections visible but read-only |
+| 1. Foundation | Repository, README, contributor docs, app shell, translation groundwork, live theme, schema and dump loading; all sections visible but read-only |
 | 2. Saving | Plain settings editable with validation, backup, undo and reset; outside changes detected |
 | 3. Lists and keybinds | Generic list editing, Window Rules, Keybinds, action picker |
 | 4. Displays and visual editors | Display arrangement with countdown, curve editor |
