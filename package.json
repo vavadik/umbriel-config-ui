@@ -12,7 +12,8 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:rust": "cd src-tauri && cargo test",
-    "check": "pnpm run \"/^(lint|typecheck|test|test:rust)$/\""
+    "check": "pnpm run \"/^(lint|typecheck|test|test:rust)$/\"",
+    "descriptions:check": "node scripts/check-descriptions.ts"
   },
   "dependencies": {
     "@lucide/vue": "^1.96.0",
