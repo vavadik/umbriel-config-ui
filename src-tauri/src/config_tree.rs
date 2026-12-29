@@ -271,7 +271,7 @@ fn collect(table: Table, path: &mut Vec<String>, tree: &mut ConfigTree) {
     }
 }
 
-fn table_json(table: &dyn TableLike) -> Json {
+pub(crate) fn table_json(table: &dyn TableLike) -> Json {
     Json::Object(table.iter().map(|(key, item)| (key.to_string(), item_json(item))).collect())
 }
 
@@ -284,7 +284,7 @@ fn item_json(item: &Item) -> Json {
     }
 }
 
-fn value_json(value: &Value) -> Json {
+pub(crate) fn value_json(value: &Value) -> Json {
     match value {
         Value::String(text) => text.value().as_str().into(),
         Value::Integer(number) => (*number.value()).into(),

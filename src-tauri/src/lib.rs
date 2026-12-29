@@ -1,4 +1,5 @@
 pub mod config_tree;
+pub mod editor;
 pub mod message;
 pub mod schema;
 pub mod settings;
