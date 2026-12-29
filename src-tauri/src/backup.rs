@@ -5,9 +5,10 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::macros::format_description;
+use ts_rs::TS;
 
 use crate::message::{AppMessage, MessageCode};
 use crate::save::write_private;
@@ -16,24 +17,74 @@ use crate::save::write_private;
 const KEEP: usize = 20;
 const MANIFEST: &str = "manifest.json";
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Manifest {
     created: String,
     files: Vec<ManifestFile>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct ManifestFile {
     original: String,
     copy: String,
 }
 
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct BackupInfo {
+    pub id: String,
+    /// In UTC, as `2026-12-29T18-00-00Z`.
+    pub created: String,
+    /// It shows the config before this app touched it, and is never removed.
+    pub is_first: bool,
+    /// Full paths.
+    pub files: Vec<String>,
+}
+
+/// Newest first. Folders that aren't backups are left out.
+pub fn list(folder: &Path) -> Vec<BackupInfo> {
+    let mut found: Vec<BackupInfo> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let manifest = manifest(&entry.path())?;
+            let files = manifest.files.into_iter().map(|file| file.original).collect();
+            Some(BackupInfo {
+                id: entry.file_name().into_string().ok()?,
+                created: manifest.created,
+                is_first: false,
+                files,
+            })
+        })
+        .collect();
+    // Backups of the same second are numbered: "-2" comes before "-10".
+    found.sort_by_key(|backup| std::cmp::Reverse((backup.created.clone(), backup.id.len(), backup.id.clone())));
+    if let Some(first) = found.last_mut() {
+        first.is_first = true;
+    }
+    found
+}
+
+/// The texts by their full path.
+pub fn read(folder: &Path, id: &str) -> Result<BTreeMap<PathBuf, String>, AppMessage> {
+    let texts = || -> Option<BTreeMap<PathBuf, String>> {
+        list(folder).iter().find(|backup| backup.id == id)?;
+        let backup = folder.join(id);
+        let files = manifest(&backup)?.files.into_iter();
+        files
+            .map(|file| Some((PathBuf::from(file.original), fs::read_to_string(backup.join(file.copy)).ok()?)))
+            .collect()
+    };
+    texts().ok_or_else(|| AppMessage::new(MessageCode::BackupUnreadable, [("id", id)]))
+}
+
+fn manifest(backup: &Path) -> Option<Manifest> {
+    serde_json::from_str(&fs::read_to_string(backup.join(MANIFEST)).ok()?).ok()
+}
+
 /// Returns the folder of the new backup.
-pub fn create(
-    folder: &Path,
-    texts: &BTreeMap<PathBuf, String>,
-    now: OffsetDateTime,
-) -> Result<PathBuf, AppMessage> {
+pub fn create(folder: &Path, texts: &BTreeMap<PathBuf, String>, now: OffsetDateTime) -> Result<PathBuf, AppMessage> {
     let failed = |error: io::Error| AppMessage::new(MessageCode::BackupFailed, [("detail", &error.to_string())]);
     let created = now
         .format(format_description!("[year]-[month]-[day]T[hour]-[minute]-[second]Z"))
@@ -50,7 +101,9 @@ fn new_folder(folder: &Path, name: &str) -> io::Result<PathBuf> {
     let mut path = folder.join(name);
     for number in 2.. {
         match fs::DirBuilder::new().mode(0o700).create(&path) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => path = folder.join(format!("{name}-{number}")),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                path = folder.join(format!("{name}-{number}"))
+            }
             result => return result.map(|()| path),
         }
     }

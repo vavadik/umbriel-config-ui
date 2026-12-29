@@ -11,7 +11,7 @@ use serde_json::Value as Json;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Value};
 use ts_rs::TS;
 
-use crate::config_tree::{ConfigTree, LoadedConfig, Origin, load_config_with, unreadable, value_json};
+use crate::config_tree::{ConfigTree, LoadedConfig, Origin, Text, load_config_with, unreadable, value_json};
 use crate::editor::{self, Edit, EditError};
 use crate::message::{AppMessage, MessageCode};
 use crate::request::Request;
@@ -97,7 +97,7 @@ pub fn read_planned(
     plan: &[FileChange],
     request: &Request,
 ) -> Result<ConfigTree, AppMessage> {
-    let texts = plan.iter().filter_map(|change| Some((change.path.as_path(), change.after.as_deref()?))).collect();
+    let texts = plan.iter().filter_map(|change| Some((change.path.as_path(), Text::Is(change.after.as_deref()?)))).collect();
     let after = load_config_with(&config.root, env, &texts)?.tree;
     let is_new = |file: &&String| !config.texts.contains_key(Path::new(file));
     let values = after.origins.iter().filter(|origin| !request.sets(&origin.path));

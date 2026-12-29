@@ -109,6 +109,14 @@ impl LoadedConfig {
     }
 }
 
+/// What a file says, instead of what is on the disk.
+#[derive(Debug, Clone, Copy)]
+pub enum Text<'a> {
+    Is(&'a str),
+    /// As if there were no such file.
+    Missing,
+}
+
 pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<LoadedConfig, AppMessage> {
     load_config_with(root, env, &BTreeMap::new())
 }
@@ -117,7 +125,7 @@ pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<
 pub fn load_config_with(
     root: &Path,
     env: &dyn Fn(&str) -> Option<String>,
-    replaced: &BTreeMap<&Path, &str>,
+    replaced: &BTreeMap<&Path, Text>,
 ) -> Result<LoadedConfig, AppMessage> {
     let mut loader = Loader {
         env,
@@ -158,7 +166,7 @@ struct Place {
 
 struct Loader<'a> {
     env: &'a dyn Fn(&str) -> Option<String>,
-    replaced: &'a BTreeMap<&'a Path, &'a str>,
+    replaced: &'a BTreeMap<&'a Path, Text<'a>>,
     config_folder: PathBuf,
     visited: HashSet<PathBuf>,
     files: Vec<ConfigFile>,
@@ -173,8 +181,12 @@ impl Loader<'_> {
         if self.visited.contains(&identity) {
             return Ok(Table::new());
         }
-        let replaced = self.replaced.get(path).map(|text| text.to_string());
-        let text = match replaced.map_or_else(|| fs::read_to_string(path), Ok) {
+        let text = match self.replaced.get(path) {
+            Some(Text::Is(text)) => Ok(text.to_string()),
+            Some(Text::Missing) => Err(ErrorKind::NotFound.into()),
+            None => fs::read_to_string(path),
+        };
+        let text = match text {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.record(path, optional, false);
@@ -225,7 +237,8 @@ impl Loader<'_> {
         };
         let read_only = match owner {
             FileOwner::Noctalia => Some(ReadOnlyReason::Noctalia),
-            _ if exists && !can_replace(path) => Some(ReadOnlyReason::Permission),
+            // It may exist only in memory.
+            _ if exists && path.exists() && !can_replace(path) => Some(ReadOnlyReason::Permission),
             _ => None,
         };
         self.files.push(ConfigFile { path: path.display().to_string(), owner, optional, exists, read_only });

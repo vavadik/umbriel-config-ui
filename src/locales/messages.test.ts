@@ -29,6 +29,7 @@ const codes: Record<MessageCode, true> = {
   save_write_failed: true,
   save_write_failed_partly: true,
   backup_failed: true,
+  backup_unreadable: true,
   export_cannot_leave_out: true,
   export_failed: true,
   import_not_an_export: true,

@@ -1,5 +1,5 @@
 use toml_edit::{DocumentMut, Value};
-use umbriel_settings_lib::editor::{Edit, EditError, add_include, apply, is_set, rename_includes};
+use umbriel_settings_lib::editor::{Edit, EditError, add_include, apply, is_set, remove_include, rename_includes};
 
 const CONFIG: &str = r#"# My config
 [include]
@@ -159,6 +159,22 @@ fn adding_an_include_twice_changes_nothing() {
 fn includes_can_be_renamed() {
     let result = rename_includes(CONFIG, &|name| (name == "general.toml").then(|| ".staged.toml".into())).unwrap();
     assert_eq!(result, CONFIG.replace("general.toml", ".staged.toml"));
+}
+
+#[test]
+fn an_include_can_be_removed() {
+    let gone = |text: &str, raw: &str| remove_include(text, raw).unwrap();
+    assert_eq!(gone(CONFIG, "general.toml"), CONFIG.replace("  \"general.toml\", # first\n", ""));
+    assert_eq!(gone(CONFIG, "noctalia.toml"), CONFIG.replace("[\"noctalia.toml\"]", "[]"));
+    assert_eq!(gone(CONFIG, "other.toml"), CONFIG);
+    let line = "include.files = [\"a\", \"b\", \"c\"] # all\n";
+    assert_eq!(gone(line, "a"), "include.files = [\"b\", \"c\"] # all\n");
+    assert_eq!(gone(line, "b"), "include.files = [\"a\", \"c\"] # all\n");
+    assert_eq!(gone(line, "c"), "include.files = [\"a\", \"b\"] # all\n");
+    let lines = "include.files = [\n  # one\n  \"a\",\n  # two\n  \"b\" # , end\n]\n";
+    assert_eq!(gone(lines, "b"), "include.files = [\n  # one\n  \"a\",\n  # two\n]\n");
+    let both = "include.files = [\"a\"]\ninclude.optional.files = [\"a\", \"b\"]\n";
+    assert_eq!(gone(both, "a"), "include.files = []\ninclude.optional.files = [\"b\"]\n");
 }
 
 #[test]

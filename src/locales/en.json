@@ -408,6 +408,10 @@
       "title": "The setting wasn't saved",
       "body": "Your files couldn't be backed up first: {detail}"
     },
+    "backup_unreadable": {
+      "title": "This backup can't be read",
+      "body": "Something is missing or damaged in the backup {id}."
+    },
     "export_cannot_leave_out": {
       "title": "Nothing was exported",
       "body": "{path} can't be left out, because of the way it is written in {file}. Keep it in the export, or change that file in a text editor first."

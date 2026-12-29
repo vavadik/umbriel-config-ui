@@ -1,5 +1,7 @@
 //! Setting and removing single values, and the include lists.
 
+use std::ops::Range;
+
 use toml_edit::{Array, Document, DocumentMut, InlineTable, Item, Key, TableLike, Value};
 
 use super::{Edit, EditError, Found, apply, comments, dotted, find, line_end, line_start, newline, parse, splice};
@@ -51,6 +53,42 @@ pub fn rename_includes(text: &str, rename: &dyn Fn(&str) -> Option<String>) -> R
     }
     changes.sort_by_key(|(span, _)| std::cmp::Reverse(span.start));
     Ok(changes.into_iter().fold(text.to_string(), |text, (span, name)| splice(&text, span, &name)))
+}
+
+/// Removes an entry from both include lists, with the comment on its line.
+pub fn remove_include(text: &str, raw: &str) -> Result<String, EditError> {
+    let mut text = text.to_string();
+    for optional in [false, true] {
+        while let Some(range) = include_range(&text, &include_path(optional), raw)? {
+            text = splice(&text, range, "");
+            parse(&text)?;
+        }
+    }
+    Ok(text)
+}
+
+/// What to cut out for the first such entry.
+fn include_range(text: &str, path: &[String], raw: &str) -> Result<Option<Range<usize>>, EditError> {
+    let document = parse(text)?;
+    let Found::Value(Value::Array(files)) = find(&document, path) else { return Ok(None) };
+    let Some(span) = files.iter().find(|file| file.as_str() == Some(raw)).and_then(Value::span) else {
+        return Ok(None);
+    };
+    let rest = &text[span.end..];
+    let comma = rest.trim_start().starts_with(',').then(|| span.end + rest.find(',').expect("just seen") + 1);
+    let end = comma.unwrap_or(span.end);
+    let line = line_start(text, span.start)..line_end(text, end);
+    let after = text[end..line.end].trim();
+    if text[line.start..span.start].trim().is_empty() && (after.is_empty() || after.starts_with('#')) {
+        return Ok(Some(line));
+    }
+    let spaces = |from: usize| text[from..].len() - text[from..].trim_start_matches([' ', '\t']).len();
+    if comma.is_some() {
+        return Ok(Some(span.start..end + spaces(end)));
+    }
+    // The last one takes the comma before it along.
+    let before = text[..span.start].trim_end();
+    Ok(Some(if before.ends_with(',') { before.len() - 1..end } else { span.start..end }))
 }
 
 fn include_path(optional: bool) -> Vec<String> {

@@ -17,6 +17,7 @@ pub mod session;
 pub mod settings;
 pub mod state;
 pub mod theme;
+pub mod transfer;
 pub mod umbriel;
 pub mod watcher;
 
