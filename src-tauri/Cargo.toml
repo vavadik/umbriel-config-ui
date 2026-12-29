@@ -1,0 +1,27 @@
+[package]
+name = "umbriel-settings"
+version = "0.1.0"
+description = "Settings app for the Umbriel Wayland compositor"
+license = "MIT"
+repository = "https://github.com/vavadik/umbriel-config-ui"
+edition = "2024"
+rust-version = "1.92"
+
+[lib]
+name = "umbriel_settings_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["process", "time", "io-util", "sync", "rt", "macros"] }
+toml_edit = "0.25"
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+
+[dev-dependencies]
+tempfile = "3"
