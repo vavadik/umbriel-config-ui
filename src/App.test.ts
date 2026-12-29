@@ -116,11 +116,23 @@ test('config errors are listed with file and line above the settings', async () 
       tree_error: { code: 'config_unreadable', params: { file, detail: 'bad' } },
     }),
   )
-  expect(app.text()).toContain('unknown key')
+  const message = app.findAll('li span').find((element) => element.text() === 'unknown key')!
+  // Umbriel's error color can be unreadable on a light background, so only the icon uses it.
+  expect(message.classes().join()).not.toMatch(/destructive|warning/)
+  expect(app.find('li [aria-label="Error"]').exists()).toBe(true)
+  expect(app.text()).toContain("Umbriel can't use the newest version of your files")
   expect(app.text()).toContain(`${file}:4`)
   expect(app.text()).toContain("can't show which file")
   expect(heading(app)).toBe('Appearance')
   expect(app.find('[role=switch][aria-label="Only my changes"]').attributes('disabled')).toBeDefined()
+})
+
+test('a warning does not claim that Umbriel ignores the files', async () => {
+  const app = await open(
+    makeState({ diagnostics: [{ severity: 'warning', message: 'odd', file: null, line: null, column: null }] }),
+  )
+  expect(app.find('li [aria-label="Warning"]').exists()).toBe(true)
+  expect(app.text()).not.toContain('newest version')
 })
 
 test('explains that there is no personal config yet', async () => {
@@ -128,11 +140,11 @@ test('explains that there is no personal config yet', async () => {
   expect(app.text()).toContain("don't have your own Umbriel config yet")
 })
 
-test('a mismatched list says its entries may be out of date', async () => {
+test('a mismatched list says so', async () => {
   const app = await open(makeState({ mismatched_lists: ['window_rule'] }))
-  expect(app.text()).not.toContain('may be out of date')
+  expect(app.text()).not.toContain('differ from what Umbriel is using')
   await button(app, 'Window Rules').trigger('click')
-  expect(app.text()).toContain('may be out of date')
+  expect(app.text()).toContain('differ from what Umbriel is using')
 })
 
 test('Files & Backups lists files in load order with owner and missing ones marked', async () => {

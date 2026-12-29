@@ -1,6 +1,5 @@
 mod common;
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::{FakeUmbriel, NO_SOCKET, SCHEMA};
@@ -66,14 +65,7 @@ async fn hanging_command_is_stopped() {
 
     assert_eq!(error.code, MessageCode::UmbrielTimedOut);
     assert!(started.elapsed() < Duration::from_secs(1));
-    let process = format!("/proc/{}", fake.hanging_pid());
-    for _ in 0..50 {
-        if !Path::new(&process).exists() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("the stopped command is still running");
+    fake.assert_stopped().await;
 }
 
 #[tokio::test]
@@ -92,4 +84,11 @@ async fn other_failures_keep_the_reason() {
 
     assert_eq!(error.code, MessageCode::UmbrielFailed);
     assert_eq!(error.params["detail"], "error: something odd");
+}
+
+#[tokio::test]
+async fn compositor_that_does_not_answer() {
+    // The command gives up on its own after two seconds, with this text.
+    let fake = FakeUmbriel::new().reply("config dump", "", "error: malformed response\n", 1);
+    assert_eq!(fake.cli().dump().await.unwrap_err().code, MessageCode::UmbrielTimedOut);
 }

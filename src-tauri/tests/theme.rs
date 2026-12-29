@@ -53,3 +53,23 @@ async fn delivers_updates_while_the_stream_stays_open() {
     assert_eq!(receive(&fake, 2).await, 2);
     assert_eq!(fake.calls(), 1);
 }
+
+const APP_STAND_IN: &str = "UMBRIEL_SETTINGS_TEST_PROGRAM";
+
+/// Does nothing on its own. The next test runs it in a process that can exit.
+#[tokio::test]
+async fn app_that_exits_while_watching() {
+    let Ok(program) = std::env::var(APP_STAND_IN) else { return };
+    watch_theme(program.into(), Duration::from_secs(1), |_| std::process::exit(0)).await;
+}
+
+#[tokio::test]
+async fn closing_the_app_stops_the_subscription() {
+    let fake = FakeUmbriel::new().stream("subscribe theme", &[EVENT], false);
+    let status = tokio::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "app_that_exits_while_watching"])
+        .env(APP_STAND_IN, fake.path())
+        .status();
+    assert!(status.await.unwrap().success());
+    fake.assert_stopped().await;
+}

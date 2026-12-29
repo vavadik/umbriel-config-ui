@@ -95,6 +95,10 @@ fn failure(args: &[&str], output: &Output) -> AppMessage {
     if stderr.contains("umbriel socket") {
         return AppMessage::new(MessageCode::UmbrielNotRunning, []);
     }
+    // Printed when the compositor doesn't answer within the command's own limit of two seconds.
+    if stderr.contains("malformed response") {
+        return AppMessage::new(MessageCode::UmbrielTimedOut, [("command", &args.join(" "))]);
+    }
     AppMessage::new(
         MessageCode::UmbrielFailed,
         [("command", &args.join(" ")), ("detail", stderr.trim())],

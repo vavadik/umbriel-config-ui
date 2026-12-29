@@ -26,6 +26,6 @@ overridden: Array<Array<string>>,
  */
 tree: ConfigTree | null, tree_error: AppMessage | null, 
 /**
- * Lists whose entries in the files don't match what Umbriel uses.
+ * Lists whose entries in the files differ from what Umbriel uses.
  */
 mismatched_lists: Array<string>, };

@@ -9,6 +9,7 @@ if [ -e "$dir/$name.hang" ]; then
   exec sleep 30
 fi
 if [ -e "$dir/$name.stream" ]; then
+  echo $$ >"$dir/pid"
   cat "$dir/$name.stream"
   [ -e "$dir/$name.ends" ] && exit 0
   exec sleep 30

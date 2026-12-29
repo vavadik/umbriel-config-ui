@@ -42,7 +42,7 @@
   "page": {
     "empty": "Nothing is set here.",
     "noChanges": "You have no changes here.",
-    "mismatch": "Your files and the running Umbriel have a different number of entries here, so this list may be out of date. Fix any config errors, then reload."
+    "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload."
   },
   "search": {
     "none": "No settings match \"{query}\".",
@@ -62,7 +62,10 @@
   "notices": {
     "packaged": "You don't have your own Umbriel config yet. These settings come from {file}.",
     "problems": "Umbriel found problems in your config",
-    "noOrigins": "Until this is fixed, the app shows the values Umbriel is using, but can't show which file they come from."
+    "noOrigins": "Until this is fixed, the app can't show which file a value comes from.",
+    "error": "Error",
+    "warning": "Warning",
+    "outdated": "Umbriel can't use the newest version of your files, so the values below may differ from them."
   },
   "messages": {
     "umbriel_not_installed": {
@@ -75,7 +78,7 @@
     },
     "umbriel_timed_out": {
       "title": "Umbriel isn't responding",
-      "body": "\"umbriel {command}\" took too long to answer."
+      "body": "\"umbriel {command}\" got no answer. Try again in a moment."
     },
     "umbriel_failed": {
       "title": "Umbriel reported an error",

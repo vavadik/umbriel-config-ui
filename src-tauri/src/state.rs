@@ -25,7 +25,7 @@ pub struct ConfigState {
     /// Missing when a file can't be read; `tree_error` then says why.
     pub tree: Option<ConfigTree>,
     pub tree_error: Option<AppMessage>,
-    /// Lists whose entries in the files don't match what Umbriel uses.
+    /// Lists whose entries in the files differ from what Umbriel uses.
     pub mismatched_lists: Vec<String>,
 }
 
@@ -76,14 +76,31 @@ fn differences(base: &Value, effective: &Value, path: &mut Vec<String>, found: &
     }
 }
 
+/// Lists that Umbriel uses differently from what the files say, for example because it
+/// rejected the newest version of the files.
 fn mismatches(schema: &Schema, tree: &ConfigTree, values: &Value) -> Vec<String> {
     let lists = schema.options.iter().filter(|option| option.kind == "array_of_tables" && !option.path.contains('<'));
     lists
         .filter(|option| {
-            let in_files = tree.entries.iter().filter(|entry| entry.list == option.path).count();
+            let in_files: Vec<_> = tree.entries.iter().filter(|entry| entry.list == option.path).collect();
             let used = option.path.split('.').fold(values, |value, key| &value[key]);
-            in_files > 0 && in_files != used.as_array().map_or(0, Vec::len)
+            let used = used.as_array().map_or(&[][..], Vec::as_slice);
+            let same = in_files.len() == used.len()
+                && in_files.iter().zip(used).all(|(entry, used)| same_value(&entry.value, used));
+            !in_files.is_empty() && !same
         })
         .map(|option| option.path.clone())
         .collect()
+}
+
+/// Umbriel may write 1.0 as 1, and stores some fractions in 32 bits.
+fn same_value(file: &Value, used: &Value) -> bool {
+    match (file, used) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64().map(|n| n as f32) == b.as_f64().map(|n| n as f32),
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b)),
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same_value(a, b)))
+        }
+        _ => file == used,
+    }
 }

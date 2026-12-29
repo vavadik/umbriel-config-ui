@@ -64,6 +64,18 @@ impl FakeUmbriel {
         text.trim().parse().unwrap()
     }
 
+    /// Waits for the last hanging or streaming command to end.
+    pub async fn assert_stopped(&self) {
+        let process = format!("/proc/{}", self.hanging_pid());
+        for _ in 0..100 {
+            if !Path::new(&process).exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the command is still running");
+    }
+
     pub fn cli(&self) -> UmbrielCli {
         UmbrielCli::new(self.path(), Duration::from_secs(5))
     }
