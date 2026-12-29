@@ -60,6 +60,7 @@ If you set that variable yourself, it overrides the switch. `0` keeps WebKit's d
 - [Design](docs/superpowers/specs/2026-12-29-umbriel-settings-design.md)
 - [Stage 1 plan](docs/superpowers/plans/2026-12-29-stage-1-foundation.md)
 - [Stage 2 plan](docs/superpowers/plans/2026-12-29-stage-2-saving.md)
+- [Stage 3 plan](docs/superpowers/plans/2026-12-29-stage-3-lists-and-keybinds.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Credits
