@@ -2,14 +2,21 @@
 
 A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbriel) Wayland compositor.
 
-**Status: in development.** Plain settings can be changed. Lists such as window rules and keybinds are shown, but still need a text editor.
+**Status: in development.** Settings, window rules, keybinds and other lists can be changed.
 
 ![The Appearance section, with sliders, switches and the file each setting comes from](docs/images/appearance.png)
+
+![The Keybinds section, with keys, what they do and the file each one comes from](docs/images/keybinds.png)
+
+![The Window Rules section, with one rule open](docs/images/window-rules.png)
 
 ## What works now
 
 - Change a setting and Umbriel uses it at once. Undo takes back any change made since the app started, and Reset returns a setting to its default.
 - Risky display settings, such as resolution or rotation, are tried for 15 seconds first. If you don't choose "Keep", the old setting comes back.
+- Add, copy, reorder and delete window rules, layer rules, scratchpads, workspaces, input devices and more. A window rule can start from an open window, and shows how many open windows it matches.
+- Add, rename and delete displays, curves, springs, effects and environment variables. Names that are still in use can't be removed.
+- Keybinds: record keys that are already in use, find a keybind by pressing it, pick actions from a list. Two spellings of the same keys are marked. Keybinds from Noctalia can be turned off.
 - Every setting your installed Umbriel knows, in 18 sections. New settings appear by themselves after an Umbriel update.
 - The value Umbriel is using, and the file that sets it.
 - Search by name, description or TOML path, and "Only my changes".
@@ -18,7 +25,11 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 - The app uses Umbriel's colors and follows them live.
 - "Smooth scrolling" under App Settings, off by default.
 
-Appearance and General have descriptions. The other sections still use names made from the setting's key.
+Still needs a text editor: lists written on one line, such as `window_rule = [{ ... }]`, and which files your config includes.
+
+Keybinds with "Work in every app" also run while you record a shortcut. A window rule can keep the app from recording; you can always type the keys.
+
+Appearance, General and Keybinds have descriptions. The other sections still use names made from the setting's key.
 
 ## Requirements
 

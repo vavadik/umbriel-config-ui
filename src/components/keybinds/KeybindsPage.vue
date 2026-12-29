@@ -67,7 +67,8 @@ async function show(chord: string) {
   await nextTick()
   const rows = [...(root.value?.querySelectorAll<HTMLElement>('[data-keybind]') ?? [])]
   const row = rows.find((row) => row.dataset.keybind === chord)
-  row?.scrollIntoView?.({ block: 'nearest' })
+  // Its form opens below it, and the notice covers the bottom of the page.
+  row?.scrollIntoView?.({ block: 'center' })
   row?.querySelector<HTMLElement>('[aria-expanded]')?.focus()
 }
 
