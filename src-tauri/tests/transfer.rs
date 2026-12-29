@@ -193,6 +193,55 @@ async fn a_change_after_the_preview_stops_it() {
 }
 
 #[tokio::test]
+async fn an_edited_display_is_noticed_even_when_its_file_is_not_written() {
+    let import = Import::new();
+    import.0.fake.set_reply("outputs --json", "[]", "", 0);
+    let main = MAIN.replace("general.toml", "general.toml\", \"screens.toml");
+    fs::write(import.0.path("config.toml"), main).unwrap();
+    fs::write(import.0.path("screens.toml"), "[output.X]\nscale = 1.0\n").unwrap();
+    let preview = import.preview(&[("config.toml", NEW)]).await;
+    fs::write(import.0.path("screens.toml"), "[output.X]\nscale = 2.0\n").unwrap();
+    // The interface follows the files by itself.
+    import.0.session.load().await.unwrap();
+    assert_eq!(import.apply(&preview).await.unwrap_err().code, MessageCode::ImportChanged);
+    let preview = import.preview(&[("config.toml", NEW)]).await;
+    import.apply(&preview).await.unwrap();
+    assert!(import.0.read("umbriel-settings/output.toml").contains("scale = 2.0"));
+}
+
+#[tokio::test]
+async fn a_config_that_works_again_is_compared_again() {
+    let import = Import::new();
+    import.0.fake.set_reply("outputs --json", "[]", "", 0);
+    import.0.fake.script("config dump", "echo '{\"base\":{},\"effective\":{}}'\n");
+    let main = MAIN.replace("general.toml", "general.toml\", \"screens.toml");
+    fs::write(import.0.path("config.toml"), main).unwrap();
+    fs::write(import.0.path("screens.toml"), "[broken").unwrap();
+    let preview = import.preview(&[("config.toml", NEW)]).await;
+    fs::write(import.0.path("screens.toml"), "[output.X]\nscale = 2.0\n").unwrap();
+    assert_eq!(import.apply(&preview).await.unwrap_err().code, MessageCode::ImportChanged);
+}
+
+#[tokio::test]
+async fn a_file_with_strange_bytes_can_be_restored() {
+    let import = Import::new();
+    import.0.save(gap(20)).await.unwrap();
+    import.0.session.undo().await.unwrap();
+    import.0.fake.script("config dump", "echo '{\"base\":{},\"effective\":{}}'\n");
+    let strange = b"# caf\xe9\n[layout]\ngap = 1\n";
+    fs::write(import.0.path("general.toml"), strange).unwrap();
+    import.0.diagnostics(problem("error"));
+    let id = import.0.session.backups().await[0].id.clone();
+    let choice = ImportChoice::Replace { displays: false };
+    let preview = import.preview_of(Source::Backup { id }, choice).await.unwrap();
+    import.apply(&preview).await.unwrap();
+    import.0.assert_untouched();
+    let backups = import.0.backups();
+    let mut copies = backups.iter().flat_map(|backup| fs::read_dir(backup).unwrap());
+    assert!(copies.any(|copy| fs::read(copy.unwrap().path()).unwrap() == strange));
+}
+
+#[tokio::test]
 async fn errors_block_and_warnings_do_not() {
     let import = Import::new();
     import.0.fake.set_validate_any(problem("error"));

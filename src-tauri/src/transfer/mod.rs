@@ -185,10 +185,15 @@ fn map_files(value: &Json, path: &[String], schema: &Schema, change: &mut dyn Fn
     }
 }
 
-/// None when there is no such file.
+fn lossy(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+}
+
+/// None when there is no such file. Bytes that aren't text are replaced: such a file breaks the
+/// config, so a restore must be able to overwrite it. The backup gets the real bytes.
 fn disk_text(path: &Path) -> Result<Option<String>, AppMessage> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(lossy(bytes))),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(unreadable(path, &error.to_string())),
     }

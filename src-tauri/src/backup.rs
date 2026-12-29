@@ -119,11 +119,13 @@ fn copy(backup: &Path, texts: &BTreeMap<PathBuf, String>, created: String) -> io
     for (index, (original, text)) in texts.iter().enumerate() {
         // Files from different folders can have the same name.
         let copy = format!("{index}-{}", original.file_name().unwrap_or_default().display());
-        write_private(&backup.join(&copy), text)?;
+        // Of a file that isn't valid text, only the bytes on the disk are complete.
+        let bytes = fs::read(original).ok().filter(|bytes| String::from_utf8_lossy(bytes) == text.as_str());
+        write_private(&backup.join(&copy), bytes.as_deref().unwrap_or(text.as_bytes()))?;
         files.push(ManifestFile { original: original.display().to_string(), copy });
     }
     let manifest = serde_json::to_string_pretty(&Manifest { created, files })?;
-    write_private(&backup.join(MANIFEST), &(manifest + "\n"))
+    write_private(&backup.join(MANIFEST), (manifest + "\n").as_bytes())
 }
 
 fn prune(folder: &Path) -> io::Result<()> {

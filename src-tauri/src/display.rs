@@ -564,10 +564,12 @@ impl Session {
 
     fn write_note(&self, note: &Note) -> Result<(), AppMessage> {
         let text = serde_json::to_string(note).expect("a note is plain text");
-        fs::create_dir_all(&self.state_folder).and_then(|()| write_private(&self.note_path(), &text)).map_err(|error| {
-            let file = self.note_path().display().to_string();
-            AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &error.to_string())])
-        })
+        fs::create_dir_all(&self.state_folder).and_then(|()| write_private(&self.note_path(), text.as_bytes())).map_err(
+            |error| {
+                let file = self.note_path().display().to_string();
+                AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &error.to_string())])
+            },
+        )
     }
 
     pub(crate) fn remove_note(&self) {

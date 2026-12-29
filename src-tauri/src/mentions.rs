@@ -84,7 +84,14 @@ pub fn mentions(config: &LoadedConfig) -> Vec<Mention> {
     found
 }
 
+/// In case of doubt it does.
 fn runs_something(action: &str) -> bool {
+    // Umbriel removes quotes from the words, also in the middle of one. What a backslash does
+    // there isn't worth copying.
+    if action.contains('\\') {
+        return true;
+    }
+    let action = action.replace(['"', '\''], "");
     let mut words = action.split_whitespace();
     words.next().is_some_and(|name| name == "spawn" || name == "spawn-floating")
         || words.any(|word| word.starts_with("--pipe"))

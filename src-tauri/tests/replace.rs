@@ -11,7 +11,7 @@ use umbriel_settings_lib::config_tree::{LoadedConfig, load_config};
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
 use umbriel_settings_lib::schema::Schema;
 use umbriel_settings_lib::transfer::Planned;
-use umbriel_settings_lib::transfer::replace::{NewConfig, kept_values, plan_replace};
+use umbriel_settings_lib::transfer::replace::{NewConfig, kept_values, load_new, plan_replace};
 
 const NOW: &str = "[include]\nfiles = [\"general.toml\"]\noptional.files = [\"umbriel-settings/index.toml\"]\n";
 
@@ -172,6 +172,49 @@ fn a_broken_config_still_says_if_it_had_noctalia() {
         let changes = folder.changes(&folder.try_plan(None, &[("config.toml", "[layout]\ngap = 3\n")], false).unwrap());
         assert_eq!(changes[0].1.as_ref().unwrap().contains("noctalia.toml"), is_added, "{changes:?}");
     }
+}
+
+/// Fails instead of waiting for ever.
+fn within_seconds<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(work()));
+    receiver.recv_timeout(std::time::Duration::from_secs(5)).expect("it hangs")
+}
+
+#[test]
+fn includes_can_not_make_the_app_read_for_ever() {
+    let folder = Folder::new(&[("config.toml", ""), ("../big.toml", &format!("#{}", "x".repeat(2 << 20)))]);
+    for name in ["pipe", "../pipe"] {
+        assert!(std::process::Command::new("mkfifo").arg(folder.path(name)).status().unwrap().success());
+    }
+    within_seconds(move || {
+        for file in ["pipe", "../pipe", "../big.toml", "/dev/zero"] {
+            let main = format!("include.files = [\"{file}\"]\n[layout]\ngap = 3\n");
+            let files = BTreeMap::from([(folder.path("config.toml"), main.clone())]);
+            load_new(&folder.path("config.toml"), &files, &|_| None).unwrap();
+            let changes = folder.plan(&[("config.toml", &main)], false);
+            assert_eq!(changes, [some("config.toml", "include.files = []\n[layout]\ngap = 3\n")], "{file}");
+        }
+    });
+}
+
+#[test]
+fn a_broken_file_that_is_not_part_of_it_does_not_matter() {
+    let main = "include.optional.files = [\"extra.toml\"]\n";
+    let folder = Folder::new(&[("config.toml", main), ("extra.toml", "[broken")]);
+    let planned = folder.try_plan(None, &[("config.toml", main)], false).unwrap();
+    assert_eq!(folder.changes(&planned), [some("config.toml", "include.optional.files = []\n")]);
+}
+
+#[test]
+fn a_display_setting_that_can_not_be_kept_is_skipped() {
+    let now = "[drm]\nbogus = 1\n[output.X]\nscael = 2\nscale = 1.5\nmode = 7\n";
+    let folder = Folder::new(&[("config.toml", now)]);
+    let planned = folder.try_plan(Some(&folder.now()), &[("config.toml", "[layout]\ngap = 3\n")], true).unwrap();
+    let output = planned.changes.iter().find(|change| change.path.ends_with("output.toml")).unwrap();
+    assert_eq!(output.after.as_ref().unwrap().trim(), "[output.X]\nscale = 1.5");
+    let skipped: Vec<_> = planned.skipped.iter().map(|one| one.path.join(".")).collect();
+    assert_eq!(skipped, ["drm.bogus", "output.X.mode", "output.X.scael"]);
 }
 
 #[test]

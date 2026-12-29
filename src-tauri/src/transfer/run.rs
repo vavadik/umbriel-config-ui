@@ -12,7 +12,7 @@ use ts_rs::TS;
 
 use super::merge::plan_merge;
 use super::replace::{HARDWARE, NewConfig, kept_values, load_new, plan_replace};
-use super::{Difference, Env, ListDifference, Planned, Skipped, differences};
+use super::{Difference, Env, ListDifference, Planned, Skipped, differences, lossy};
 use crate::archive::{self, Archive, FORMAT, Manifest};
 use crate::backup::{self, BackupInfo};
 use crate::config_tree::LoadedConfig;
@@ -107,6 +107,8 @@ pub(crate) struct Opened {
 pub(crate) struct Ready {
     id: u32,
     planned: Planned,
+    /// The config it was compared with. None when that couldn't be read.
+    now: Option<LoadedConfig>,
     has_errors: bool,
     has_warnings: bool,
     label: UndoLabel,
@@ -210,6 +212,7 @@ impl Session {
             label: if opened.is_backup { UndoLabel::Restore } else { UndoLabel::Import },
             expected: expected(&state.schema, &planned, &values, &lists),
             planned: planned.clone(),
+            now: config.clone(),
         });
         Ok(Preview {
             id,
@@ -233,14 +236,20 @@ impl Session {
             inner.ready = Some(ready);
             return Err(AppMessage::new(MessageCode::ImportHasErrors, []));
         }
-        if inner.loaded.is_none() {
-            self.reload(inner).await?;
+        if inner.loaded.is_none() || ready.now.is_none() {
+            self.refresh(inner).await?;
         }
         let loaded = inner.loaded.as_ref().expect("just loaded");
         let Loaded { state, config } = loaded;
+        // Not the config that is loaded now: that one may have changed since the preview as well.
+        let changed = || match (&ready.now, config) {
+            (Some(now), _) => changed_file(now).or_else(|| changed_since(&ready.planned)),
+            (None, Some(repaired)) => Some(repaired.root.display().to_string()),
+            (None, None) => changed_since(&ready.planned),
+        };
         // The packaged config isn't the user's, so it isn't in the backup either.
         let config = config.as_ref().filter(|_| state.is_user_config);
-        if let Some(file) = config.and_then(changed_file).or_else(|| changed_since(&ready.planned)) {
+        if let Some(file) = changed() {
             let _ = self.refresh(inner).await;
             return Err(AppMessage::new(MessageCode::ImportChanged, [("file", &file)]));
         }
@@ -249,6 +258,10 @@ impl Session {
         }
         // Again, because a display may have been connected since the preview.
         let displays = self.display_changes(loaded, &ready.planned.after).await?;
+        // That took a moment.
+        if let Some(file) = changed() {
+            return Err(AppMessage::new(MessageCode::ImportChanged, [("file", &file)]));
+        }
         let is_restore = ready.label == UndoLabel::Restore;
         let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, is_restore);
         let tried = (!displays.is_empty()).then_some(tried);
@@ -431,7 +444,7 @@ fn expected(
 
 /// The first file that isn't as it was when the import was planned.
 fn changed_since(planned: &Planned) -> Option<String> {
-    let text = |path: &Path| fs::read_to_string(path).ok();
+    let text = |path: &Path| fs::read(path).ok().map(lossy);
     let changes = planned.changes.iter();
     let edited = changes.filter(|change| text(&change.path) != change.before).map(|change| &change.path);
     let is_new = |path: &PathBuf| planned.changes.iter().any(|change| change.path == *path);

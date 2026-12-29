@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::CString;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::ops::Range;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
@@ -127,9 +127,23 @@ pub fn load_config_with(
     env: &dyn Fn(&str) -> Option<String>,
     replaced: &BTreeMap<&Path, Text>,
 ) -> Result<LoadedConfig, AppMessage> {
+    let read = |path: &Path| match replaced.get(path) {
+        Some(Text::Is(text)) => Ok(text.to_string()),
+        Some(Text::Missing) => Err(ErrorKind::NotFound.into()),
+        None => fs::read_to_string(path),
+    };
+    load_config_from(root, env, &read)
+}
+
+/// Every file comes from `read`. A file that is "not found" counts as missing.
+pub fn load_config_from(
+    root: &Path,
+    env: &dyn Fn(&str) -> Option<String>,
+    read: &dyn Fn(&Path) -> io::Result<String>,
+) -> Result<LoadedConfig, AppMessage> {
     let mut loader = Loader {
         env,
-        replaced,
+        read,
         config_folder: root.parent().unwrap_or(Path::new("")).to_path_buf(),
         visited: HashSet::new(),
         files: Vec::new(),
@@ -166,7 +180,7 @@ struct Place {
 
 struct Loader<'a> {
     env: &'a dyn Fn(&str) -> Option<String>,
-    replaced: &'a BTreeMap<&'a Path, Text<'a>>,
+    read: &'a dyn Fn(&Path) -> io::Result<String>,
     config_folder: PathBuf,
     visited: HashSet<PathBuf>,
     files: Vec<ConfigFile>,
@@ -181,12 +195,7 @@ impl Loader<'_> {
         if self.visited.contains(&identity) {
             return Ok(Table::new());
         }
-        let text = match self.replaced.get(path) {
-            Some(Text::Is(text)) => Ok(text.to_string()),
-            Some(Text::Missing) => Err(ErrorKind::NotFound.into()),
-            None => fs::read_to_string(path),
-        };
-        let text = match text {
+        let text = match (self.read)(path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.record(path, optional, false);

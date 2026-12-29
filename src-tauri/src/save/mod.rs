@@ -216,7 +216,7 @@ impl Staged {
     fn write(&mut self, folder: &Path, copy: &Path, text: &str) -> io::Result<()> {
         self.create_folder(folder)?;
         self.files.push(copy.to_path_buf());
-        write_private(copy, text)
+        write_private(copy, text.as_bytes())
     }
 
     fn create_new(&mut self, path: &Path, text: &str) -> io::Result<()> {
@@ -240,9 +240,9 @@ impl Staged {
 
 /// Config files can hold secrets, for example in environment variables, so nobody else may read
 /// a copy.
-pub(crate) fn write_private(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &[u8]) -> io::Result<()> {
     let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    file.write_all(text.as_bytes())
+    file.write_all(text)
 }
 
 /// All or nothing: when one file can't be written, the ones before it get their old text back.

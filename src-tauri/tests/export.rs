@@ -220,6 +220,26 @@ fn every_command_is_found() {
 }
 
 #[test]
+fn quotes_do_not_hide_a_command() {
+    // Umbriel reads all of these as commands.
+    let actions = [
+        r#""spawn" a"#,
+        r#"sp"aw"n a"#,
+        r"sp\awn a",
+        r#"screenshot-all "--pipe" a"#,
+        "'spawn-floating' a",
+        "\tspawn\ta",
+    ];
+    for action in actions {
+        let text = format!("[keybinds]\n\"Mod+A\" = {}\n", serde_json::to_string(action).unwrap());
+        let mentions = Home::new(&[(".config/umbriel/general.toml", &text)]).offer().mentions;
+        assert_eq!(mentions.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), [action]);
+    }
+    let text = "[keybinds]\n\"Mod+A\" = 'workspace-rename \"My spawn\"'\n";
+    assert_eq!(Home::new(&[(".config/umbriel/general.toml", text)]).offer().mentions, []);
+}
+
+#[test]
 fn a_left_out_value_is_gone_from_every_file() {
     let secret = "[environment]\nTOKEN = \"second-secret\" # mine\nEDITOR = \"vi\"\n";
     let home = Home::new(&[
