@@ -58,6 +58,26 @@ test('choosing a section shows its cards', async () => {
   expect(app.find('main').text()).toContain('rules.toml')
 })
 
+test('the buttons above the cards open and close them', async () => {
+  const app = await open(makeState())
+  const top = app.findAll('[aria-label="Groups in this section"] button').find((button) => button.text() === 'Blur')!
+  const card = app.findAll('main [data-slot=collapsible-trigger]').find((button) => button.text() === 'Blur')!
+  const isOpen = () => [top, card].map((button) => button.attributes('aria-expanded'))
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  expect(isOpen()).toEqual(['true', 'true'])
+  await top.trigger('click')
+  expect(isOpen()).toEqual(['false', 'false'])
+  expect(scroll).not.toHaveBeenCalled()
+  await top.trigger('click')
+  await flushPromises()
+  expect(isOpen()).toEqual(['true', 'true'])
+  // It may be far down the page.
+  expect(scroll.mock.contexts).toEqual([app.find('[id="card-appearance.blur"]').element])
+  await card.trigger('click')
+  expect(isOpen()).toEqual(['false', 'false'])
+  scroll.mockRestore()
+})
+
 test('a section with nothing set says so', async () => {
   const app = await open(makeState())
   await button(app, 'Layer Rules').trigger('click')
