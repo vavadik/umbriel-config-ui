@@ -234,6 +234,23 @@ async fn a_config_that_can_not_be_read_can_be_restored() {
 }
 
 #[tokio::test]
+async fn the_backup_of_a_broken_config_has_its_good_files_too() {
+    let import = Import::new();
+    import.0.save(gap(20)).await.unwrap();
+    import.0.session.undo().await.unwrap();
+    import.0.fake.script("config dump", "echo '{\"base\":{},\"effective\":{}}'\n");
+    fs::write(import.0.path("general.toml"), "[broken").unwrap();
+    import.0.diagnostics(problem("error"));
+    let id = import.0.session.backups().await[0].id.clone();
+    import.0.fake.set_reply("outputs --json", "[]", "", 0);
+    let preview = import.preview_of(Source::Backup { id }, ImportChoice::Replace { displays: true }).await.unwrap();
+    import.apply(&preview).await.unwrap();
+    let backup = import.newest_backup();
+    assert_eq!(backup[&import.0.path("general.toml")], "[broken");
+    assert_eq!(backup[&import.0.path("config.toml")], MAIN);
+}
+
+#[tokio::test]
 async fn import_works_without_a_user_config() {
     let import = Import::new();
     let packaged = import.0.home.path().join("packaged/config.toml");

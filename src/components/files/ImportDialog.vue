@@ -49,7 +49,9 @@ const parts = computed(() => {
     if (!found.has(section)) found.set(section, { id: section, label: sectionLabel, keys: [] })
     found.get(section)!.keys.push(key)
   }
-  return [...found.values()]
+  const order = config.sections.map(({ id }) => id)
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+  return [...found.values()].sort((a, b) => rank(a.id) - rank(b.id))
 })
 const choice = computed<ImportChoice>(() =>
   way.value === 'replace'

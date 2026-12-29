@@ -13,7 +13,7 @@ const id = useId()
     <h3>
       <Button
         variant="ghost"
-        class="-ml-2 w-full justify-start gap-1.5 px-2 font-semibold"
+        class="-ml-2 justify-start gap-1.5 px-2 font-semibold aria-expanded:not-hover:bg-transparent"
         :aria-expanded="isOpen"
         :aria-controls="id"
         @click="isOpen = !isOpen"

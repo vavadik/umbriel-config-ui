@@ -165,6 +165,16 @@ fn noctalia_stays_included() {
 }
 
 #[test]
+fn a_broken_config_still_says_if_it_had_noctalia() {
+    for (main, is_added) in [("include.files = [\"a.toml\"]\n", false), ("include.files = [\"noctalia.toml\"\n", true)]
+    {
+        let folder = Folder::new(&[("config.toml", main), ("a.toml", "[broken"), ("noctalia.toml", "")]);
+        let changes = folder.changes(&folder.try_plan(None, &[("config.toml", "[layout]\ngap = 3\n")], false).unwrap());
+        assert_eq!(changes[0].1.as_ref().unwrap().contains("noctalia.toml"), is_added, "{changes:?}");
+    }
+}
+
+#[test]
 fn a_link_can_not_lead_outside() {
     let folder = Folder::new(&[("config.toml", ""), ("../other/x", "")]);
     symlink(folder.path("../other"), folder.path("shaders")).unwrap();

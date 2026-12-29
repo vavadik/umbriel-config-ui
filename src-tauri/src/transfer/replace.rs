@@ -92,7 +92,11 @@ pub fn plan_replace(
     }
 
     let mut config = load(&files)?;
-    let had_noctalia = now.is_none_or(|now| now.includes.iter().any(|include| include.to == noctalia));
+    let had_noctalia = match now {
+        Some(now) => now.includes.iter().any(|include| include.to == noctalia),
+        // It can't be read now, but the text of the main file tells enough.
+        None => std::fs::read(&root).is_ok_and(|text| String::from_utf8_lossy(&text).contains(NOCTALIA)),
+    };
     if had_noctalia && noctalia.exists() && !config.includes.iter().any(|include| include.to == noctalia) {
         edit(&mut files, &root, |text| editor::add_include(text, true, NOCTALIA, None))?;
         config = load(&files)?;

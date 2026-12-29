@@ -39,7 +39,7 @@ const nameOf = ({ mention, name }: (typeof rows.value)[number]) =>
       </Button>
     </div>
     <ul class="flex flex-col gap-1.5">
-      <li v-for="row in rows" :key="row.index" class="flex flex-wrap items-start gap-x-3 gap-y-1">
+      <li v-for="row in rows" :key="row.index" class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label class="flex cursor-pointer items-center gap-2">
           <input
             type="checkbox"

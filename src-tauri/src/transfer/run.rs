@@ -252,8 +252,17 @@ impl Session {
         let is_restore = ready.label == UndoLabel::Restore;
         let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, is_restore);
         let tried = (!displays.is_empty()).then_some(tried);
-        let mut texts = config.map(|config| config.texts.clone()).unwrap_or_default();
         let overwritten = ready.planned.changes.iter();
+        // Of a config that can't be read, these are the files known to belong to it.
+        let same = || {
+            let files = ready.planned.after.texts.iter();
+            files.filter(|(path, _)| !overwritten.clone().any(|change| &change.path == *path))
+        };
+        let mut texts = match config {
+            Some(config) => config.texts.clone(),
+            None if state.is_user_config => same().map(|(path, text)| (path.clone(), text.clone())).collect(),
+            None => Default::default(),
+        };
         texts.extend(overwritten.filter_map(|change| Some((change.path.clone(), change.before.clone()?))));
         let values: Vec<_> =
             ready.expected.iter().map(|(path, _)| (path.clone(), value_at(&state.values, path).clone())).collect();

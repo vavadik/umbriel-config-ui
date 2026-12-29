@@ -109,6 +109,8 @@ test('the displays can be taken over too', async () => {
 test('adds the chosen sections', async () => {
   const { calls } = await open()
   await click(box('Add settings to mine'))
+  const labels = [...dialog()!.querySelectorAll('[role=group] label')].map((label) => label.textContent!.trim())
+  expect(labels).toEqual(['Appearance', 'Displays', 'Window Rules', 'Advanced'])
   expect([box('Appearance').checked, box('Window Rules').checked]).toEqual([true, true])
   // These fit one computer only, or can do harm.
   expect([box('Displays').checked, box('Advanced').checked]).toEqual([false, false])
