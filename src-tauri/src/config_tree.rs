@@ -103,8 +103,18 @@ impl LoadedConfig {
 }
 
 pub fn load_config(root: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<LoadedConfig, AppMessage> {
+    load_config_with(root, env, &BTreeMap::new())
+}
+
+/// As if these files had other texts.
+pub fn load_config_with(
+    root: &Path,
+    env: &dyn Fn(&str) -> Option<String>,
+    replaced: &BTreeMap<&Path, &str>,
+) -> Result<LoadedConfig, AppMessage> {
     let mut loader = Loader {
         env,
+        replaced,
         config_folder: root.parent().unwrap_or(Path::new("")).to_path_buf(),
         visited: HashSet::new(),
         files: Vec::new(),
@@ -139,6 +149,7 @@ struct Place {
 
 struct Loader<'a> {
     env: &'a dyn Fn(&str) -> Option<String>,
+    replaced: &'a BTreeMap<&'a Path, &'a str>,
     config_folder: PathBuf,
     visited: HashSet<PathBuf>,
     files: Vec<ConfigFile>,
@@ -153,7 +164,8 @@ impl Loader<'_> {
         if self.visited.contains(&identity) {
             return Ok(Table::new());
         }
-        let text = match fs::read_to_string(path) {
+        let replaced = self.replaced.get(path).map(|text| text.to_string());
+        let text = match replaced.map_or_else(|| fs::read_to_string(path), Ok) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.record(path, optional, false);
@@ -394,7 +406,7 @@ fn normalize(path: &Path) -> PathBuf {
     result
 }
 
-fn unreadable(path: &Path, detail: &str) -> AppMessage {
+pub(crate) fn unreadable(path: &Path, detail: &str) -> AppMessage {
     AppMessage::new(
         MessageCode::ConfigUnreadable,
         [("file", &path.display().to_string()), ("detail", detail.trim())],

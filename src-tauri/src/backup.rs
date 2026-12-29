@@ -1,6 +1,7 @@
 //! Copies of the config files, made before the app changes them.
 
 use std::collections::BTreeMap;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -9,6 +10,7 @@ use time::OffsetDateTime;
 use time::macros::format_description;
 
 use crate::message::{AppMessage, MessageCode};
+use crate::save::write_private;
 
 /// Besides the very first, which shows the config before this app touched it.
 const KEEP: usize = 20;
@@ -47,7 +49,7 @@ pub fn create(
 fn new_folder(folder: &Path, name: &str) -> io::Result<PathBuf> {
     let mut path = folder.join(name);
     for number in 2.. {
-        match fs::create_dir(&path) {
+        match fs::DirBuilder::new().mode(0o700).create(&path) {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => path = folder.join(format!("{name}-{number}")),
             result => return result.map(|()| path),
         }
@@ -60,11 +62,11 @@ fn copy(backup: &Path, texts: &BTreeMap<PathBuf, String>, created: String) -> io
     for (index, (original, text)) in texts.iter().enumerate() {
         // Files from different folders can have the same name.
         let copy = format!("{index}-{}", original.file_name().unwrap_or_default().display());
-        fs::write(backup.join(&copy), text)?;
+        write_private(&backup.join(&copy), text)?;
         files.push(ManifestFile { original: original.display().to_string(), copy });
     }
     let manifest = serde_json::to_string_pretty(&Manifest { created, files })?;
-    fs::write(backup.join(MANIFEST), manifest + "\n")
+    write_private(&backup.join(MANIFEST), &(manifest + "\n"))
 }
 
 fn prune(folder: &Path) -> io::Result<()> {

@@ -176,6 +176,10 @@
       "title": "A config file was changed elsewhere",
       "body": "{file} was changed outside the app, so nothing was saved. The page now shows the new values. Make your change again."
     },
+    "save_old_settings": {
+      "title": "Old settings would come back",
+      "body": "{file} isn't in use, but it still has settings, and saving here would turn them on again. Delete that file or move it away, then try again."
+    },
     "save_disabled": {
       "title": "Saving is off",
       "body": "Fix the config problem first, then try again."

@@ -1,6 +1,8 @@
 mod common;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::setup::{GENERAL, MAIN, Setup, VALIDATE, change, gap, problem, radius, validation};
@@ -17,8 +19,8 @@ async fn a_save_writes_the_file_and_returns_the_new_state() {
     assert_eq!(state.undo, None);
     let result = setup.save(radius(20)).await.unwrap();
     assert!(result.applied);
-    assert_eq!(result.state.values["appearance"]["corner_radius"], 20);
-    assert_eq!(result.state.undo, Some(vec![vec!["appearance".into(), "corner_radius".into()]]));
+    assert_eq!(result.state.as_ref().unwrap().values["appearance"]["corner_radius"], 20);
+    assert_eq!(result.state.unwrap().undo, Some(vec![vec!["appearance".into(), "corner_radius".into()]]));
     assert_eq!(setup.read("general.toml"), GENERAL.replace("= 10", "= 20"));
 }
 
@@ -106,7 +108,7 @@ async fn undo_restores_the_exact_text() {
     for expected in [20, 20, 10] {
         let result = setup.session.undo().await.unwrap();
         assert!(result.applied);
-        assert_eq!(result.state.values["appearance"]["corner_radius"], expected);
+        assert_eq!(result.state.as_ref().unwrap().values["appearance"]["corner_radius"], expected);
     }
     setup.assert_untouched();
     assert_eq!(setup.session.undo().await.unwrap_err().code, MessageCode::NothingToUndo);
@@ -150,7 +152,7 @@ async fn a_value_umbriel_ignores_is_reported() {
     let setup = Setup::with(|fake| fake.follow("/nowhere".as_ref(), &[("layout", "gap", 8)]));
     let result = setup.save(gap(1)).await.unwrap();
     assert!(!result.applied);
-    assert_eq!(result.state.undo.unwrap().len(), 1);
+    assert_eq!(result.state.unwrap().undo.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -168,7 +170,7 @@ async fn a_change_without_effect_is_no_step_to_undo() {
     let setup = Setup::new();
     let result = setup.save(radius(10)).await.unwrap();
     assert!(result.applied);
-    assert_eq!(result.state.undo, None);
+    assert_eq!(result.state.unwrap().undo, None);
 }
 
 #[tokio::test]
@@ -207,4 +209,69 @@ async fn a_starting_config_never_replaces_a_file() {
     fs::remove_dir_all(setup.path("")).unwrap();
     setup.session.create_config().await.unwrap();
     assert_eq!(setup.read("config.toml"), "# packaged\n");
+}
+
+#[tokio::test]
+async fn a_save_counts_even_when_the_settings_cannot_be_read_afterwards() {
+    let setup = Setup::new();
+    setup.session.load().await.unwrap();
+    setup.unreadable_while("grep -q '= 20' general.toml");
+    let result = setup.save(radius(20)).await.unwrap();
+    assert!(result.applied && result.state.is_none());
+    assert_eq!(setup.read("general.toml"), GENERAL.replace("= 10", "= 20"));
+    // Nothing is loaded now, so any event may matter.
+    assert!(setup.session.changed_on_disk().await);
+}
+
+#[tokio::test]
+async fn an_undo_counts_even_when_the_settings_cannot_be_read_afterwards() {
+    let setup = Setup::new();
+    setup.save(radius(20)).await.unwrap();
+    setup.save(radius(21)).await.unwrap();
+    setup.unreadable_while("grep -q '= 20' general.toml");
+    assert!(setup.session.undo().await.unwrap().applied);
+    assert_eq!(setup.read("general.toml"), GENERAL.replace("= 10", "= 20"));
+}
+
+#[tokio::test]
+async fn old_settings_of_the_app_never_come_back_by_themselves() {
+    let setup = Setup::new();
+    let write = |name: &str, text: &str| fs::write(setup.path("umbriel-settings").join(name), text).unwrap();
+    fs::create_dir(setup.path("umbriel-settings")).unwrap();
+    write("index.toml", "include.files = [\"appearance.toml\"]\n");
+    write("appearance.toml", "[appearance]\nborder_width = 9\n");
+    let error = setup.save(gap(1)).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::SaveOldSettings);
+    assert!(error.params["file"].ends_with("umbriel-settings/appearance.toml"));
+    assert_eq!(setup.read("config.toml"), MAIN);
+    assert!(!setup.path("umbriel-settings/layout.toml").exists());
+
+    // The setting being saved may be there already.
+    write("appearance.toml", "");
+    write("layout.toml", "[layout]\ngap = 3\n");
+    assert!(setup.save(gap(1)).await.unwrap().applied);
+}
+
+#[tokio::test]
+async fn an_unreadable_file_of_the_app_is_not_replaced() {
+    let setup = Setup::new();
+    fs::create_dir(setup.path("umbriel-settings")).unwrap();
+    let file = setup.path("umbriel-settings/layout.toml");
+    fs::write(&file, b"# caf\xe9\n").unwrap();
+    let error = setup.save(gap(1)).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::ConfigUnreadable);
+    assert_eq!(fs::read(&file).unwrap(), b"# caf\xe9\n");
+}
+
+#[tokio::test]
+async fn copies_are_private() {
+    let setup = Setup::new();
+    setup.save(radius(20)).await.unwrap();
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let backup = setup.backups().remove(0);
+    assert_eq!(mode(&backup), 0o700);
+    for copy in fs::read_dir(&backup).unwrap() {
+        assert_eq!(mode(&copy.unwrap().path()), 0o600);
+    }
+    assert_eq!(mode(&setup.fake.staged_path(".umbriel-settings-staged-general.toml")), 0o600);
 }

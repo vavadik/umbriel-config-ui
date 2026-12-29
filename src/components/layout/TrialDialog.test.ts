@@ -142,3 +142,11 @@ test('offers to clear what a killed app left behind', async () => {
   expect(calls).toEqual([['clear_leftover', {}]])
   expect(app.find('[data-notice]').exists()).toBe(false)
 })
+
+test('closing the offer leaves the setting as it is', async () => {
+  const { app, calls } = await open({ leftover: path })
+  await app.find('[data-notice] [aria-label=Close]').trigger('click')
+  await settle()
+  expect(calls).toEqual([['forget_leftover', {}]])
+  expect(app.find('[data-notice]').exists()).toBe(false)
+})

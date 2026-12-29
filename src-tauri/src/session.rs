@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,13 +17,16 @@ use crate::backup;
 use crate::config_tree::LoadedConfig;
 use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
 use crate::message::{AppMessage, MessageCode};
-use crate::save::{Change, FileChange, check, is_risky, plan_changes, requested_value, reversed, write};
+use crate::save::{
+    Change, FileChange, check, create, is_risky, plan_changes, refuse_old_settings, requested_value, reversed, write,
+};
 use crate::state::{ConfigState, Loaded, load_state, same_value, user_config_path};
 use crate::umbriel::UmbrielCli;
 
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 const POLL: Duration = Duration::from_millis(50);
+const RETRY: Duration = Duration::from_millis(200);
 
 pub struct Session {
     pub(crate) cli: UmbrielCli,
@@ -45,7 +47,7 @@ pub(crate) struct Inner {
     /// How many there were.
     pub trials: u32,
     /// Made before the first save of this run.
-    backup: Option<PathBuf>,
+    pub backup: Option<PathBuf>,
 }
 
 pub(crate) struct UndoStep {
@@ -59,7 +61,8 @@ pub(crate) struct UndoStep {
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct SaveResult {
-    pub state: ConfigState,
+    /// Missing when the settings couldn't be read afterwards. They are saved all the same.
+    pub state: Option<ConfigState>,
     /// False when Umbriel still uses the old value.
     pub applied: bool,
 }
@@ -124,12 +127,12 @@ impl Session {
         }
         write(&step.changes, inner.backup.as_deref())?;
         let step = inner.undo.pop().expect("checked above");
-        let applied = self
+        let mut applied = self
             .confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path))))
             .await;
-        let state = self.reload(inner).await?;
+        let state = self.read_back(inner).await.ok();
         if let (Some(live), [(path, _)]) = (step.live, step.values.as_slice()) {
-            self.settle(inner, path, Some(live)).await?;
+            applied &= self.settle(inner, path, Some(live)).await.is_ok();
         }
         Ok(SaveResult { state, applied })
     }
@@ -166,13 +169,10 @@ impl Session {
             .map_err(|error| failed(state.config_path.clone(), error.to_string()))?;
         let created = target.parent().map_or(Ok(()), fs::create_dir_all);
         // Fails when there is a file, even one that Umbriel doesn't use yet.
-        let result = created
-            .and_then(|()| fs::OpenOptions::new().write(true).create_new(true).open(&target))
-            .and_then(|mut file| file.write_all(&text));
-        match result {
+        match created.and_then(|()| create(&target, &text)) {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(exists()),
             Err(error) => Err(failed(name, error.to_string())),
-            Ok(()) => self.reload(inner).await,
+            Ok(()) => self.read_back(inner).await,
         }
     }
 
@@ -184,7 +184,7 @@ impl Session {
     /// Waits for a running save, so the app's own changes don't count.
     pub async fn changed_on_disk(&self) -> bool {
         let inner = self.inner.lock().await;
-        let Some(loaded) = &inner.loaded else { return false };
+        let Some(loaded) = &inner.loaded else { return true };
         let new_config = || user_config_path(&*self.env).is_some_and(|path| path.exists());
         match &loaded.config {
             // The unreadable file isn't known, so any event may be the repair.
@@ -220,6 +220,15 @@ impl Session {
         Ok(inner.loaded.insert(loaded).state.clone())
     }
 
+    /// Reads the settings after a change. Umbriel can be busy right then, so it gets another try.
+    pub(crate) async fn read_back(&self, inner: &mut Inner) -> Result<ConfigState, AppMessage> {
+        if let Ok(state) = self.reload(inner).await {
+            return Ok(state);
+        }
+        sleep(RETRY).await;
+        self.reload(inner).await
+    }
+
     pub(crate) async fn save_locked(&self, inner: &mut Inner, changes: &[Change]) -> Result<SaveResult, AppMessage> {
         if inner.loaded.is_none() {
             self.reload(inner).await?;
@@ -235,18 +244,16 @@ impl Session {
         }
         let plan = plan_changes(config, &state.schema, changes)?;
         if plan.is_empty() {
-            return Ok(SaveResult { state: state.clone(), applied: true });
+            return Ok(SaveResult { state: Some(state.clone()), applied: true });
         }
+        refuse_old_settings(config, &*self.env, &plan, changes)?;
         if let Some(problem) = check(&self.cli, config, &state.diagnostics, &plan).await?.into_iter().next() {
             let line = problem.line.map(|line| line.to_string()).unwrap_or_default();
             let file = problem.file.unwrap_or_default();
             let params = [("file", file.as_str()), ("line", &line), ("detail", &problem.message)];
             return Err(AppMessage::new(MessageCode::SaveRejected, params));
         }
-        if inner.backup.is_none() {
-            let folder = self.state_folder.join("backups");
-            inner.backup = Some(backup::create(&folder, &config.texts, OffsetDateTime::now_utc())?);
-        }
+        self.back_up(&mut inner.backup, config)?;
         // Checking takes a moment, in which someone else may have saved.
         if let Some(file) = changed_file(config) {
             let _ = self.reload(inner).await;
@@ -267,10 +274,18 @@ impl Session {
                 })
             })
             .await;
-        Ok(SaveResult { state: self.reload(inner).await?, applied })
+        Ok(SaveResult { state: self.read_back(inner).await.ok(), applied })
     }
 
-    async fn confirm(&self, is_used: impl Fn(&Value) -> bool) -> bool {
+    pub(crate) fn back_up(&self, backup: &mut Option<PathBuf>, config: &LoadedConfig) -> Result<(), AppMessage> {
+        if backup.is_none() {
+            let folder = self.state_folder.join("backups");
+            *backup = Some(backup::create(&folder, &config.texts, OffsetDateTime::now_utc())?);
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn confirm(&self, is_used: impl Fn(&Value) -> bool) -> bool {
         let end = Instant::now() + self.confirm;
         loop {
             if self.cli.dump().await.is_ok_and(|dump| is_used(&dump.base)) {

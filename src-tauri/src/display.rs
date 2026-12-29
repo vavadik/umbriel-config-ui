@@ -14,8 +14,13 @@ use tokio::time::sleep;
 use toml_edit::Value;
 use ts_rs::TS;
 
+use crate::config_tree::unreadable;
 use crate::message::{AppMessage, MessageCode};
-use crate::save::{Action, Change, from_json, is_risky, new_value, parse_value, plan_changes};
+use crate::editor::{self, Edit};
+use crate::save::{
+    Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, write,
+    write_private,
+};
 use crate::session::{Inner, SaveResult, Session, value_at};
 use crate::state::{ConfigState, Loaded, same_value};
 use crate::umbriel::{Mode, Output};
@@ -65,14 +70,21 @@ pub struct RunningTrial {
 
 enum Kind {
     /// The value is only temporary so far.
-    Value { change: Change, note: Note },
-    /// The line is already gone from the files, and undo brings it back.
-    Reset,
+    Value { change: Change, note: TriedValue },
+    /// The line is already gone from the files.
+    Reset(ResetLine),
 }
 
-/// What is needed to go back. Also kept in a file, in case the app is killed.
+/// What is needed to go back, kept in a file in case the app is killed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Note {
+#[serde(rename_all = "snake_case", tag = "kind")]
+enum Note {
+    Value(TriedValue),
+    Reset(ResetLine),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TriedValue {
     path: Vec<String>,
     /// All values are written as TOML.
     tried: String,
@@ -80,6 +92,38 @@ struct Note {
     earlier: Option<String>,
     /// What the display used before the trial.
     live: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ResetLine {
+    path: Vec<String>,
+    /// What Umbriel used before.
+    old: Json,
+    files: Vec<FileChange>,
+}
+
+impl ResetLine {
+    /// The changes that bring the line back. A file that was edited since then only gets the line.
+    fn missing(&self) -> Result<Vec<FileChange>, AppMessage> {
+        let mut changes = Vec::new();
+        for change in &self.files {
+            let name = change.path.display().to_string();
+            let now = fs::read_to_string(&change.path).map_err(|error| unreadable(&change.path, &error.to_string()))?;
+            let before = change.before.as_deref().unwrap_or_default();
+            let after = if change.after.as_ref() == Some(&now) {
+                before.to_string()
+            } else if editor::is_set(&now, &self.path) {
+                continue;
+            } else {
+                let value = editor::value_in(before, &self.path);
+                let edit = value.map(|value| Edit::Set { path: self.path.clone(), value });
+                let text = edit.and_then(|edit| editor::apply(&now, &[edit]).ok());
+                text.ok_or_else(|| needs_manual_edit(&self.path, &name))?
+            };
+            changes.push(FileChange { path: change.path.clone(), before: Some(now), after: Some(after) });
+        }
+        Ok(changes)
+    }
 }
 
 impl Session {
@@ -104,16 +148,21 @@ impl Session {
             return Err(AppMessage::new(MessageCode::LastDisplay, []));
         }
         let kind = if matches!(change.action, Action::Reset) {
-            let steps = inner.undo.len();
-            let result = self.save_locked(inner, std::slice::from_ref(&change)).await?;
-            if inner.undo.len() == steps {
-                return Ok(TrialStart::Saved(result));
-            }
-            if let Err(error) = self.settle(inner, &change.path, default_of(output, &change.path)).await {
-                self.undo_locked(inner).await?;
+            let Some(line) = reset_line(inner, &change)? else {
+                return Ok(TrialStart::Saved(self.save_locked(inner, &[change]).await?));
+            };
+            self.write_note(&Note::Reset(line.clone()))?;
+            if let Err(error) = self.save_locked(inner, std::slice::from_ref(&change)).await {
+                if error.code != MessageCode::SaveWriteFailedPartly {
+                    self.remove_note();
+                }
                 return Err(error);
             }
-            Kind::Reset
+            if let Err(error) = self.settle(inner, &change.path, default_of(output, &change.path)).await {
+                self.take_back_reset(inner, &line).await?;
+                return Err(error);
+            }
+            Kind::Reset(line)
         } else {
             let note = self.try_value(inner, &change, output).await?;
             Kind::Value { change: change.clone(), note }
@@ -138,8 +187,9 @@ impl Session {
         let inner = &mut *self.inner.lock().await;
         let trial = take_trial(inner, id)?;
         let Kind::Value { change, note } = &trial.kind else {
+            self.remove_note();
             self.announce(id, TrialEnd::Kept);
-            return Ok(SaveResult { state: self.reload(inner).await?, applied: true });
+            return Ok(SaveResult { state: self.read_back(inner).await.ok(), applied: true });
         };
         let steps = inner.undo.len();
         let mut result = match self.save_locked(inner, std::slice::from_ref(change)).await {
@@ -158,7 +208,7 @@ impl Session {
         self.remove_note();
         self.announce(id, TrialEnd::Kept);
         if let Ok(state) = self.reload(inner).await {
-            result.state = state;
+            result.state = Some(state);
         }
         Ok(result)
     }
@@ -169,7 +219,7 @@ impl Session {
         let result = self.go_back(inner, trial).await;
         self.announce(id, result.clone().map_or_else(TrialEnd::Failed, |()| TrialEnd::Reverted));
         result?;
-        self.reload(inner).await
+        self.read_back(inner).await
     }
 
     /// Goes back at once if a trial is running, for when the app closes.
@@ -180,13 +230,20 @@ impl Session {
         }
     }
 
-    /// The setting that a killed app was trying, if Umbriel still uses the tried value.
+    /// The setting that a killed app was trying, if it still has the tried value.
     pub async fn leftover_trial(&self) -> Option<Vec<String>> {
         let inner = self.inner.lock().await;
         if inner.trial.is_some() {
             return None;
         }
-        let note = self.read_note()?;
+        let note = match self.read_note()? {
+            Note::Value(note) => note,
+            Note::Reset(line) if line.missing().is_ok_and(|missing| missing.is_empty()) => {
+                self.remove_note();
+                return None;
+            }
+            Note::Reset(line) => return Some(line.path),
+        };
         let used = self.cli.dump().await.ok()?.runtime_overrides;
         let tried = parse_value(&note.tried).ok().map(|value| crate::config_tree::value_json(&value));
         if tried.is_some_and(|tried| same_value(&tried, value_at(&used, &note.path))) {
@@ -200,14 +257,29 @@ impl Session {
         let inner = &mut *self.inner.lock().await;
         refuse_during_trial(inner)?;
         self.reload(inner).await?;
-        if let Some(note) = self.read_note() {
-            self.restore(inner, &note).await?;
+        match self.read_note() {
+            Some(Note::Value(note)) => self.restore(inner, &note).await?,
+            Some(Note::Reset(line)) => {
+                if let Some(config) = inner.loaded.as_ref().and_then(|loaded| loaded.config.as_ref()) {
+                    self.back_up(&mut inner.backup, config)?;
+                }
+                self.bring_back(inner, &line).await?;
+            }
+            None => {}
         }
-        self.reload(inner).await
+        self.read_back(inner).await
+    }
+
+    /// The user wants to leave the setting as it is.
+    pub async fn forget_leftover(&self) {
+        let inner = self.inner.lock().await;
+        if inner.trial.is_none() {
+            self.remove_note();
+        }
     }
 
     /// Sets the value for this session only.
-    async fn try_value(&self, inner: &Inner, change: &Change, output: &Output) -> Result<Note, AppMessage> {
+    async fn try_value(&self, inner: &Inner, change: &Change, output: &Output) -> Result<TriedValue, AppMessage> {
         let Some(Loaded { state, config: Some(config) }) = inner.loaded.as_ref().filter(|loaded| loaded.state.can_save)
         else {
             return Err(AppMessage::new(MessageCode::SaveDisabled, []));
@@ -217,13 +289,13 @@ impl Session {
         let option = state.schema.find(&change.path).expect("planned above");
         let value = new_value(option, &change.path, &change.action)?.expect("not a reset");
         let earlier = from_json(value_at(&self.cli.dump().await?.runtime_overrides, &change.path));
-        let note = Note {
+        let note = TriedValue {
             path: change.path.clone(),
             tried: text_of(&value),
             earlier: earlier.as_ref().map(text_of),
             live: live_value(output, &change.path),
         };
-        self.write_note(&note)?;
+        self.write_note(&Note::Value(note.clone()))?;
         if let Err(error) = self.cli.set_override(&change.path, &note.tried).await {
             // It may have arrived even if there was no answer.
             self.restore(inner, &note).await?;
@@ -235,11 +307,33 @@ impl Session {
     async fn go_back(&self, inner: &mut Inner, trial: RunningTrial) -> Result<(), AppMessage> {
         match trial.kind {
             Kind::Value { note, .. } => self.restore(inner, &note).await,
-            Kind::Reset => self.undo_locked(inner).await.map(drop),
+            Kind::Reset(line) => self.take_back_reset(inner, &line).await,
         }
     }
 
-    async fn restore(&self, inner: &Inner, note: &Note) -> Result<(), AppMessage> {
+    async fn take_back_reset(&self, inner: &mut Inner, line: &ResetLine) -> Result<(), AppMessage> {
+        self.bring_back(inner, line).await?;
+        // Nothing else is saved during a trial, so the last step is the reset.
+        inner.undo.pop();
+        // So the watcher doesn't take this for someone else's edit.
+        let _ = self.reload(inner).await;
+        Ok(())
+    }
+
+    async fn bring_back(&self, inner: &Inner, line: &ResetLine) -> Result<(), AppMessage> {
+        if let Err(error) = line.missing().and_then(|files| write(&files, inner.backup.as_deref())) {
+            // The display matters most, so it gets the old value for now. The note stays.
+            if let Some(old) = from_json(&line.old).map(|old| text_of(&old)) {
+                let _ = self.persist(|| self.cli.set_override(&line.path, &old)).await;
+            }
+            return Err(error);
+        }
+        self.remove_note();
+        self.confirm(|values| same_value(&line.old, value_at(values, &line.path))).await;
+        Ok(())
+    }
+
+    async fn restore(&self, inner: &Inner, note: &TriedValue) -> Result<(), AppMessage> {
         let result = match &note.earlier {
             Some(earlier) => self.persist(|| self.cli.set_override(&note.path, earlier)).await,
             None => self.settle(inner, &note.path, note.live.clone()).await,
@@ -302,7 +396,7 @@ impl Session {
 
     fn write_note(&self, note: &Note) -> Result<(), AppMessage> {
         let text = serde_json::to_string(note).expect("a note is plain text");
-        fs::create_dir_all(&self.state_folder).and_then(|()| fs::write(self.note_path(), text)).map_err(|error| {
+        fs::create_dir_all(&self.state_folder).and_then(|()| write_private(&self.note_path(), &text)).map_err(|error| {
             let file = self.note_path().display().to_string();
             AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &error.to_string())])
         })
@@ -318,6 +412,14 @@ pub(crate) fn refuse_during_trial(inner: &Inner) -> Result<(), AppMessage> {
         Some(_) => Err(AppMessage::new(MessageCode::TrialRunning, [])),
         None => Ok(()),
     }
+}
+
+/// None when no file sets the value.
+fn reset_line(inner: &Inner, change: &Change) -> Result<Option<ResetLine>, AppMessage> {
+    let Some(Loaded { state, config: Some(config) }) = &inner.loaded else { return Ok(None) };
+    let files = plan_changes(config, &state.schema, std::slice::from_ref(change))?;
+    let old = value_at(&state.values, &change.path).clone();
+    Ok((!files.is_empty()).then(|| ResetLine { path: change.path.clone(), old, files }))
 }
 
 fn take_trial(inner: &mut Inner, id: u32) -> Result<RunningTrial, AppMessage> {

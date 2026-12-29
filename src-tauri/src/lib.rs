@@ -82,6 +82,12 @@ async fn clear_leftover(session: State<'_, Arc<Session>>) -> Result<ConfigState,
     session.clear_leftover().await
 }
 
+#[tauri::command]
+async fn forget_leftover(session: State<'_, Arc<Session>>) -> Result<(), ()> {
+    session.forget_leftover().await;
+    Ok(())
+}
+
 fn new_session() -> Session {
     let env: Env = Arc::new(|name| std::env::var(name).ok());
     let cli = UmbrielCli::new(UMBRIEL, COMMAND_TIMEOUT);
@@ -186,6 +192,7 @@ pub fn run() {
             revert_trial,
             leftover_trial,
             clear_leftover,
+            forget_leftover,
             current_theme,
             smooth_scrolling,
             set_smooth_scrolling,

@@ -20,6 +20,7 @@ const codes: Record<MessageCode, true> = {
   save_write_failed_partly: true,
   backup_failed: true,
   save_file_changed: true,
+  save_old_settings: true,
   save_disabled: true,
   save_needs_trial: true,
   undo_file_changed: true,

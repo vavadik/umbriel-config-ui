@@ -54,6 +54,10 @@ impl FakeUmbriel {
         fs::read_to_string(self.dir.path().join("staged").join(name.unwrap_or(main.trim()))).unwrap()
     }
 
+    pub fn staged_path(&self, name: &str) -> PathBuf {
+        self.dir.path().join("staged").join(name)
+    }
+
     /// Answers `config dump` from the files in a config folder, for numbers written as
     /// `key = 1`. Each setting is a section, a key and its default.
     pub fn follow(self, folder: &Path, settings: &[(&str, &str, i64)]) -> Self {

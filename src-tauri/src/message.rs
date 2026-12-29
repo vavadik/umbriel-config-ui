@@ -25,6 +25,7 @@ pub enum MessageCode {
     SaveWriteFailedPartly,
     BackupFailed,
     SaveFileChanged,
+    SaveOldSettings,
     SaveDisabled,
     SaveNeedsTrial,
     UndoFileChanged,

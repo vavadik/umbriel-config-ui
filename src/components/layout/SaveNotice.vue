@@ -22,7 +22,7 @@ watch([() => config.notice, isHovered, isFocused], ([notice]) => {
 })
 
 function close() {
-  config.notice = null
+  config.closeNotice()
   isHovered.value = false
   isFocused.value = false
 }

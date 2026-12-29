@@ -197,6 +197,6 @@ async fn every_plain_setting_accepts_its_own_default() {
     assert!(sections.len() > 10);
     for (section, changes) in sections {
         let result = umbriel.session.save(changes).await.unwrap_or_else(|error| panic!("{section}: {error:?}"));
-        assert_eq!(result.state.diagnostics, [], "{section}");
+        assert_eq!(result.state.unwrap().diagnostics, [], "{section}");
     }
 }

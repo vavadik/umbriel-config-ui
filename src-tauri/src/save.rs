@@ -2,15 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Value};
 use ts_rs::TS;
 
-use crate::config_tree::{LoadedConfig, Origin, value_json};
+use crate::config_tree::{LoadedConfig, Origin, load_config_with, unreadable, value_json};
 use crate::editor::{self, Edit, EditError};
 use crate::message::{AppMessage, MessageCode};
 use crate::schema::{NAME, Schema, SchemaOption};
@@ -38,7 +39,7 @@ pub enum Action {
     Reset,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileChange {
     pub path: PathBuf,
     /// None when there is no file.
@@ -85,6 +86,24 @@ pub fn plan_changes(
         }
     }
     Ok(plan.finish())
+}
+
+/// Files that nothing included until now, such as old ones in the app's folder, must not bring
+/// other settings back.
+pub fn refuse_old_settings(
+    config: &LoadedConfig,
+    env: &dyn Fn(&str) -> Option<String>,
+    plan: &[FileChange],
+    changes: &[Change],
+) -> Result<(), AppMessage> {
+    let texts = plan.iter().filter_map(|change| Some((change.path.as_path(), change.after.as_deref()?))).collect();
+    let after = load_config_with(&config.root, env, &texts)?.tree;
+    let is_new = |file: &&String| !config.texts.contains_key(Path::new(file));
+    let requested = |path: &[String]| changes.iter().any(|change| path.starts_with(&change.path));
+    let values = after.origins.iter().filter(|origin| !requested(&origin.path));
+    let mut files = values.flat_map(|origin| origin.also_in.iter().chain([&origin.file]));
+    let old = files.find(is_new).or_else(|| after.entries.iter().map(|entry| &entry.file).find(is_new));
+    old.map_or(Ok(()), |file| Err(message(MessageCode::SaveOldSettings, [("file", file)])))
 }
 
 /// Lists, keybinds and values whose name the user chose need their own editors.
@@ -167,9 +186,15 @@ impl Plan<'_> {
         let (before, text) = match self.files.remove(file) {
             Some(entry) => entry,
             None => {
-                let known = self.config.texts.get(file).cloned();
-                // The app's own file may exist without being included.
-                let before = known.or_else(|| fs::read_to_string(file).ok());
+                let before = match self.config.texts.get(file) {
+                    Some(text) => Some(text.clone()),
+                    // The app's own file may exist without being included.
+                    None => match fs::read_to_string(file) {
+                        Ok(text) => Some(text),
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                        Err(error) => return Err(unreadable(file, &error.to_string())),
+                    },
+                };
                 (before.clone(), before.unwrap_or_default())
             }
         };
@@ -338,24 +363,32 @@ impl Staged {
             self.folders.push(folder.to_path_buf());
         }
         self.files.push(copy.to_path_buf());
-        fs::write(copy, text)
+        write_private(copy, text)
     }
+}
+
+/// Config files can hold secrets, for example in environment variables, so nobody else may read
+/// a copy.
+pub(crate) fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+    file.write_all(text.as_bytes())
 }
 
 /// All or nothing: when one file can't be written, the ones before it get their old text back.
 pub fn write(changes: &[FileChange], backup: Option<&Path>) -> Result<(), AppMessage> {
     for (index, change) in changes.iter().enumerate() {
         let Err(error) = replace(&change.path, change.after.as_deref()) else { continue };
-        for done in changes[..index].iter().rev() {
-            if let Err(error) = replace(&done.path, done.before.as_deref()) {
-                let backup = backup.map(|path| path.display().to_string()).unwrap_or_default();
-                let mut message = write_failed(&done.path, &error);
-                message.code = MessageCode::SaveWriteFailedPartly;
-                message.params.insert("backup".into(), backup);
-                return Err(message);
-            }
-        }
-        return Err(write_failed(&change.path, &error));
+        // Every file gets its chance, even when another one can't be restored.
+        let failed = changes[..index].iter().rev().filter_map(|done| {
+            replace(&done.path, done.before.as_deref()).err().map(|error| (done, error))
+        });
+        let left: Vec<_> = failed.collect();
+        let Some((_, last)) = left.last() else { return Err(write_failed(&change.path, &error)) };
+        let files: Vec<_> = left.iter().map(|(done, _)| done.path.display().to_string()).collect();
+        let backup = backup.map(|path| path.display().to_string()).unwrap_or_default();
+        let params = [("file", files.join(", ")), ("detail", last.to_string()), ("backup", backup)];
+        let params = params.each_ref().map(|(key, value)| (*key, value.as_str()));
+        return Err(message(MessageCode::SaveWriteFailedPartly, params));
     }
     Ok(())
 }
@@ -372,11 +405,14 @@ fn replace(path: &Path, text: Option<&str>) -> io::Result<()> {
     let created = !folder.exists();
     fs::create_dir_all(folder)?;
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let new = target.with_file_name(format!("{NEW}{}", target.file_name().unwrap_or_default().display()));
+    let new = new_path(&target);
+    let old = fs::metadata(&target).ok();
     let result = (|| {
-        let mut file = fs::File::create(&new)?;
+        // Private until it has the permissions of the old file.
+        let mode = if old.is_some() { 0o600 } else { 0o666 };
+        let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(&new)?;
         file.write_all(text.as_bytes())?;
-        if let Ok(old) = fs::metadata(&target) {
+        if let Some(old) = &old {
             file.set_permissions(old.permissions())?;
         }
         file.sync_all()?;
@@ -391,6 +427,24 @@ fn replace(path: &Path, text: Option<&str>) -> io::Result<()> {
     result
 }
 
+fn new_path(target: &Path) -> PathBuf {
+    target.with_file_name(format!("{NEW}{}", target.file_name().unwrap_or_default().display()))
+}
+
+/// Makes a complete file, and fails when there is one already.
+pub(crate) fn create(path: &Path, text: &[u8]) -> io::Result<()> {
+    let new = new_path(path);
+    let result = (|| {
+        let mut file = fs::File::create(&new)?;
+        file.write_all(text)?;
+        file.sync_all()?;
+        // Unlike renaming, this never replaces anything.
+        fs::hard_link(&new, path)
+    })();
+    let _ = fs::remove_file(&new);
+    result
+}
+
 fn write_failed(file: &Path, error: &io::Error) -> AppMessage {
     message(
         MessageCode::SaveWriteFailed,
@@ -398,7 +452,7 @@ fn write_failed(file: &Path, error: &io::Error) -> AppMessage {
     )
 }
 
-fn needs_manual_edit(path: &[String], file: &str) -> AppMessage {
+pub(crate) fn needs_manual_edit(path: &[String], file: &str) -> AppMessage {
     message(MessageCode::SaveNeedsManualEdit, [("path", &path.join(".")), ("file", file)])
 }
 

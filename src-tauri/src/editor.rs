@@ -42,6 +42,14 @@ pub fn is_set(text: &str, path: &[String]) -> bool {
     parse(text).is_ok_and(|document| matches!(find(&document, path), Found::Value(_) | Found::Table))
 }
 
+/// Without the comments around it. None for a table with a header of its own.
+pub fn value_in(text: &str, path: &[String]) -> Option<Value> {
+    match find(&parse(text).ok()?, path) {
+        Found::Value(value) => Some(value.clone().decorated("", "")),
+        _ => None,
+    }
+}
+
 /// Adds `entry` to `include.files` or `include.optional.files`, before `before` if that is listed.
 pub fn add_include(text: &str, optional: bool, entry: &str, before: Option<&str>) -> Result<String, EditError> {
     let path = include_path(optional);

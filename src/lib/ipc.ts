@@ -27,6 +27,8 @@ export const ipc = {
   /** The display setting that a killed app was still trying. */
   leftoverTrial: () => invoke<string[] | null>('leftover_trial'),
   clearLeftover: () => invoke<ConfigState>('clear_leftover'),
+  /** Leaves the setting as it is, and doesn't ask again. */
+  forgetLeftover: () => invoke<void>('forget_leftover'),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>
     listen<Theme>('theme-changed', (event) => callback(event.payload)),

@@ -414,3 +414,15 @@ test('a value Umbriel leaves out shows its default', async () => {
   await flushPromises()
   expect(saves).toEqual(one('on', false))
 })
+
+test('a save that could not be read back reads the settings again', async () => {
+  const { app, set, answer } = await open({}, (changes) => {
+    const { state } = answer(changes) as SaveResult
+    set(state!)
+    return { state: null, applied: true }
+  })
+  await toggle(app, 'On').trigger('click')
+  await flushPromises()
+  expect(app.find('[data-notice]').text()).toContain('Saved: On')
+  expect(toggle(app, 'On').attributes('aria-checked')).toBe('false')
+})

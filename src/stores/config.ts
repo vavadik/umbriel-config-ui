@@ -98,7 +98,7 @@ export const useConfigStore = defineStore('config', () => {
           trial.value = { ...start.value, setting }
           return
         }
-        show(start.value, 'saved', [setting.description.label])
+        await show(start.value, 'saved', [setting.description.label])
       } catch (reason) {
         const failure = toFailure(reason)
         if (isLatest()) errors.set(key, failure)
@@ -114,7 +114,7 @@ export const useConfigStore = defineStore('config', () => {
     try {
       const result = await ipc.keepTrial(current.id)
       endTrial(current.id)
-      show(result, 'saved', [current.setting.description.label])
+      await show(result, 'saved', [current.setting.description.label])
     } catch (reason) {
       endTrial(current.id)
       errors.set(keyOf(current.path), toFailure(reason))
@@ -149,6 +149,12 @@ export const useConfigStore = defineStore('config', () => {
     // When this fails, loading the settings fails too and says why.
     const path = await ipc.leftoverTrial().catch(() => null)
     if (path) notice.value = { kind: 'leftover', path }
+  }
+
+  function closeNotice() {
+    // Otherwise the next start would offer it again.
+    if (notice.value?.kind === 'leftover') void ipc.forgetLeftover()
+    notice.value = null
   }
 
   function clearLeftover(): Promise<void> {
@@ -188,9 +194,11 @@ export const useConfigStore = defineStore('config', () => {
     }
   }
 
-  function show(result: SaveResult, kind: 'saved' | 'undone', labels: string[]) {
-    state.value = result.state
+  async function show(result: SaveResult, kind: 'saved' | 'undone', labels: string[]) {
     notice.value = { kind: result.applied ? kind : 'not_applied', labels }
+    if (result.state) state.value = result.state
+    // It is saved, but reading the settings failed.
+    else await load()
   }
 
   function labelOf(path: string[]): string {
@@ -215,6 +223,7 @@ export const useConfigStore = defineStore('config', () => {
     revertTrial,
     onTrialEnded,
     findLeftover,
+    closeNotice,
     clearLeftover,
     undo,
     createConfig,

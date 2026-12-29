@@ -65,6 +65,14 @@ impl Setup {
         self.fake.set_reply(VALIDATE, &validation(&self.path("config.toml"), diagnostics), "", 1);
     }
 
+    /// From now on the settings can't be read while this shell test is true in the config folder.
+    pub fn unreadable_while(&self, test: &str) {
+        let folder = self.path("");
+        let reply = validation(&self.path("config.toml"), json!([]));
+        let script = format!("cd '{}'\nif {test}; then exit 1; fi\ncat <<'END'\n{reply}\nEND\n", folder.display());
+        self.fake.script(VALIDATE, &script);
+    }
+
     pub fn backups(&self) -> Vec<PathBuf> {
         let Ok(entries) = fs::read_dir(self.home.path().join("state/backups")) else { return Vec::new() };
         entries.map(|entry| entry.unwrap().path()).collect()

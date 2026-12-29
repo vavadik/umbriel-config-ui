@@ -141,7 +141,7 @@ async fn keeping_saves_first_and_then_clears() {
     assert!(display.saved().contains("scale = 1.5"));
     assert_eq!(display.calls(), ["set scale 1.5", "unset scale"]);
     assert!(display.0.fake.copied().contains("scale = 1.5"));
-    assert_eq!(result.state.undo.unwrap(), [["output", NAME, "scale"]]);
+    assert_eq!(result.state.unwrap().undo.unwrap(), [["output", NAME, "scale"]]);
     assert!(matches!(end(events).await, TrialEnd::Kept));
     assert!(!display.note());
 }
@@ -324,4 +324,76 @@ async fn other_settings_are_saved_at_once() {
         assert!(!matches!(result, Ok(TrialStart::Trial(_))));
     }
     assert!(display.calls().is_empty());
+}
+
+const ROTATED: &str = "transform = \"90\"\n";
+
+#[tokio::test]
+async fn a_reset_counts_down_even_when_the_settings_cannot_be_read() {
+    let display = Display::new(SHORT, ROTATED, json!({}));
+    let before = display.text();
+    display.0.session.load().await.unwrap();
+    display.0.unreadable_while("! grep -q transform general.toml");
+    let events = display.0.session.trial_events();
+    assert!(matches!(display.start("transform", Action::Reset).await.unwrap(), TrialStart::Trial(_)));
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!(display.text(), before);
+}
+
+#[tokio::test]
+async fn keeping_counts_even_when_the_settings_cannot_be_read() {
+    let display = Display::plain(LONG);
+    let events = display.0.session.trial_events();
+    let trial = display.try_value("scale", json!(1.5)).await;
+    display.0.unreadable_while("[ -e umbriel-settings/output.toml ]");
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    assert!(display.saved().contains("scale = 1.5"));
+    assert!(matches!(end(events).await, TrialEnd::Kept));
+}
+
+#[tokio::test]
+async fn a_reset_goes_back_even_when_its_file_was_edited() {
+    let display = Display::new(SHORT, ROTATED, json!({}));
+    let events = display.0.session.trial_events();
+    display.start("transform", Action::Reset).await.unwrap();
+    let edited = display.text() + "tearing = true\n";
+    fs::write(display.0.path("general.toml"), &edited).unwrap();
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    assert_eq!(display.text(), edited + ROTATED);
+    assert!(!display.note());
+    // Nothing is left to undo.
+    assert_eq!(display.0.session.undo().await.unwrap_err().code, MessageCode::NothingToUndo);
+}
+
+#[tokio::test]
+async fn a_killed_app_can_take_back_a_reset() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    let before = display.text();
+    display.start("transform", Action::Reset).await.unwrap();
+    assert!(display.note());
+    let restarted = display.0.another_session();
+    assert_eq!(restarted.leftover_trial().await, Some(setting("transform", Action::Reset).path));
+    restarted.clear_leftover().await.unwrap();
+    assert_eq!(display.text(), before);
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_kept_reset_leaves_no_note() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    let TrialStart::Trial(trial) = display.start("transform", Action::Reset).await.unwrap() else { panic!() };
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    assert!(!display.note());
+}
+
+#[tokio::test]
+async fn a_forgotten_leftover_is_not_offered_again() {
+    let display = Display::new(LONG, ROTATED, json!({}));
+    display.start("transform", Action::Reset).await.unwrap();
+    // Not while the trial still needs it.
+    display.0.session.forget_leftover().await;
+    assert!(display.note());
+    display.0.another_session().forget_leftover().await;
+    assert!(!display.note());
+    assert!(!display.text().contains("transform"));
 }
