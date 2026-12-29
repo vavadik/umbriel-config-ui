@@ -13,6 +13,7 @@ use tokio::sync::{Mutex, Notify, broadcast};
 use tokio::time::{Instant, sleep};
 use ts_rs::TS;
 
+use crate::actions::ActionInfo;
 use crate::backup;
 use crate::config_tree::{ConfigTree, LoadedConfig};
 use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
@@ -76,6 +77,14 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 impl Session {
     pub async fn displays(&self) -> Result<Vec<Display>, AppMessage> {
         Ok(self.cli.outputs().await?.iter().map(Display::from).collect())
+    }
+
+    pub async fn actions(&self) -> Result<Vec<ActionInfo>, AppMessage> {
+        self.cli.actions().await
+    }
+
+    pub async fn suggest_arguments(&self, words: &[String]) -> Result<Vec<String>, AppMessage> {
+        self.cli.suggest_arguments(words).await
     }
 
     pub async fn windows(&self) -> Result<Vec<OpenWindow>, AppMessage> {

@@ -86,6 +86,10 @@
       "none": "None",
       "own": "Yours",
       "builtin": "Built in"
+    },
+    "action": {
+      "arguments": "{setting}: arguments",
+      "suggestions": "Suggestions"
     }
   },
   "list": {

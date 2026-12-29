@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod backup;
 pub mod config_tree;
 pub mod display;
@@ -15,6 +16,7 @@ pub mod theme;
 pub mod umbriel;
 pub mod watcher;
 
+use crate::actions::ActionInfo;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -96,6 +98,16 @@ async fn forget_leftover(session: State<'_, Arc<Session>>) -> Result<(), ()> {
 #[tauri::command]
 async fn list_displays(session: State<'_, Arc<Session>>) -> Result<Vec<Display>, AppMessage> {
     session.displays().await
+}
+
+#[tauri::command]
+async fn list_actions(session: State<'_, Arc<Session>>) -> Result<Vec<ActionInfo>, AppMessage> {
+    session.actions().await
+}
+
+#[tauri::command]
+async fn suggest_arguments(session: State<'_, Arc<Session>>, words: Vec<String>) -> Result<Vec<String>, AppMessage> {
+    session.suggest_arguments(&words).await
 }
 
 #[tauri::command]
@@ -217,6 +229,8 @@ pub fn run() {
             current_theme,
             list_displays,
             list_windows,
+            list_actions,
+            suggest_arguments,
             choose_file,
             smooth_scrolling,
             set_smooth_scrolling,

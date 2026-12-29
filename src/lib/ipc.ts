@@ -2,6 +2,7 @@ import type { AppMessage } from '@/bindings/AppMessage'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { Display } from '@/bindings/Display'
+import type { ActionInfo } from '@/bindings/ActionInfo'
 import type { OpenWindow } from '@/bindings/OpenWindow'
 import type { Request } from '@/bindings/Request'
 import type { SaveResult } from '@/bindings/SaveResult'
@@ -35,6 +36,9 @@ export const ipc = {
   forgetLeftover: () => invoke<void>('forget_leftover'),
   /** The connected displays. */
   listDisplays: () => invoke<Display[]>('list_displays'),
+  listActions: () => invoke<ActionInfo[]>('list_actions'),
+  /** The last word may be empty. */
+  suggestArguments: (words: string[]) => invoke<string[]>('suggest_arguments', { words }),
   listWindows: () => invoke<OpenWindow[]>('list_windows'),
   /** Null when the user cancels. */
   chooseFile: (title: string, current: string | null) => invoke<string | null>('choose_file', { title, current }),

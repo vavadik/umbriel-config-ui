@@ -20,6 +20,7 @@ const values: Record<ControlKind, unknown> = {
   path: '/x',
   mode: '800x600',
   name: 'x',
+  action: 'spawn x',
 }
 
 // People scroll the page with the pointer over the controls. That must never change a setting.

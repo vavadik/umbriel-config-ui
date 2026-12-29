@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::process::Command;
 use ts_rs::TS;
 
+use crate::actions::{ActionInfo, parse_completions, parse_help};
 use crate::editor::dotted;
 use crate::message::{AppMessage, MessageCode};
 use crate::schema::Schema;
@@ -214,6 +215,30 @@ impl UmbrielCli {
         }
         let windows: Vec<Value> = parse(&args, &output)?;
         Ok(windows.iter().map(OpenWindow::from).collect())
+    }
+
+    pub async fn actions(&self) -> Result<Vec<ActionInfo>, AppMessage> {
+        let help = self.text(&["msg", "--help"]).await.unwrap_or_default();
+        let actions = parse_help(&help);
+        if !actions.is_empty() {
+            return Ok(actions);
+        }
+        Ok(parse_completions(&self.text(&["complete", "--", "msg", ""]).await?))
+    }
+
+    /// What can follow these words of an action. The last word may be empty.
+    pub async fn suggest_arguments(&self, words: &[String]) -> Result<Vec<String>, AppMessage> {
+        let args: Vec<_> = ["complete", "--", "msg"].into_iter().chain(words.iter().map(String::as_str)).collect();
+        let text = self.text(&args).await?;
+        Ok(parse_completions(&text).into_iter().map(|word| word.name).collect())
+    }
+
+    async fn text(&self, args: &[&str]) -> Result<String, AppMessage> {
+        let output = self.run(args).await?;
+        if !output.status.success() {
+            return Err(failure(args, &output));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
     /// Changes a setting until Umbriel stops. `value` is TOML.

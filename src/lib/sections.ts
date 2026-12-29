@@ -19,6 +19,7 @@ export type ControlKind =
   | 'kind'
   | 'form'
   | 'name'
+  | 'action'
   | 'toml'
 
 export interface Setting {
@@ -359,6 +360,7 @@ export function controlFor({ path, type, values, format }: SchemaOption): Contro
     case 'string':
       if (format === 'path') return 'path'
       if (format === 'output_mode') return 'mode'
+      if (format === 'action') return 'action'
       if (format === 'curve' || format === 'effect') return 'name'
       return values ? 'menu' : 'text'
     case 'color':
