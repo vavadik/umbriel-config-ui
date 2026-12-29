@@ -57,7 +57,7 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
       if (command === 'current_theme' || command === 'leftover_trial') return null
       calls.push([command, payload])
       if (command === 'save_changes') {
-        const { changes } = payload as { changes: Change[] }
+        const changes = (payload as { request: { value: Change[] } }).request.value
         saves.push(changes)
         return (replace ?? answer)(changes)
       }

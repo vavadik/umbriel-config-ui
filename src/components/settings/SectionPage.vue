@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import FilesPage from './FilesPage.vue'
 import SettingsCard from './SettingsCard.vue'
 
-const props = defineProps<{ section: Section; mismatchedLists: string[]; onlyChanged: boolean }>()
+const props = defineProps<{ section: Section; mismatchedLists: string[][]; onlyChanged: boolean }>()
 const { t } = useI18n()
 const config = useConfigStore()
 const motion = usePreferredReducedMotion()
@@ -19,7 +19,7 @@ const groups = computed(() => {
   return cards.length > 1 ? cards : []
 })
 const isMismatched = computed(() =>
-  props.mismatchedLists.some((list) => props.section.topLevel.includes(list.split('.')[0]!)),
+  props.mismatchedLists.some((list) => props.section.topLevel.includes(list[0]!)),
 )
 
 const hasLater = computed(() => {

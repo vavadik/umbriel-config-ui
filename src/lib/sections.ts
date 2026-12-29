@@ -3,7 +3,7 @@ import type { ListEntry } from '@/bindings/ListEntry'
 import type { Origin } from '@/bindings/Origin'
 import type { SchemaOption } from '@/bindings/SchemaOption'
 import { describe, humanize, type Description } from './descriptions'
-import { ENTRY, isContainer, NAME, splitSchemaPath } from './schema-path'
+import { ENTRY, isContainer, isSamePath, NAME, splitSchemaPath } from './schema-path'
 
 export type ControlKind = 'switch' | 'number' | 'menu' | 'text' | 'color' | 'toml'
 
@@ -185,8 +185,7 @@ class CardBuilder {
   private addEntries({ node, path, value, card }: Place) {
     const fields = node.children.get(ENTRY)
     if (!fields) return
-    const list = path.join('.')
-    const fromFiles = this.state.tree?.entries.filter((entry) => entry.list === list) ?? []
+    const fromFiles = this.state.tree?.entries.filter((entry) => isSamePath(entry.list, path)) ?? []
     const fromUmbriel = Array.isArray(value) ? value.map((item: unknown) => ({ item, entry: null })) : []
     const entries = fromFiles.length ? fromFiles.map((entry) => ({ item: entry.value, entry })) : fromUmbriel
     // A list inside a section, like input devices, says what it lists.
@@ -234,7 +233,7 @@ class CardBuilder {
     // A value made of several keys, like a keybind, has an origin for each key.
     const origin = tree?.origins.find((origin) => startsWith(origin.path, path))
     if (origin) return origin
-    const entry = tree?.entries.find((entry) => entry.list === path.join('.'))
+    const entry = tree?.entries.find((entry) => isSamePath(entry.list, path))
     return entry ? { path, file: entry.file, line: entry.line, also_in: [] } : null
   }
 

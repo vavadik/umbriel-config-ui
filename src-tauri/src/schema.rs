@@ -25,6 +25,13 @@ impl Schema {
         let find = |names| self.options.iter().find(|option| matches(option, names));
         find(false).or_else(|| find(true))
     }
+
+    /// The option for a field of the entries of a list.
+    pub fn find_in_list(&self, list: &[String], field: &[String]) -> Option<&SchemaOption> {
+        let list = self.find(list).filter(|option| option.kind == "array_of_tables")?;
+        let fields = format!("{}[].", list.path);
+        self.options.iter().find(|option| option.path.strip_prefix(&fields).is_some_and(|rest| rest.split('.').eq(field)))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

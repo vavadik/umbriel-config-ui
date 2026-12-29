@@ -1,6 +1,7 @@
 import type { AppMessage } from '@/bindings/AppMessage'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
+import type { Request } from '@/bindings/Request'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import type { Theme } from '@/bindings/Theme'
@@ -13,7 +14,7 @@ export const ipc = {
   /** Rejects with an `AppMessage`. */
   loadConfig: () => invoke<ConfigState>('load_config'),
   /** Rejects with an `AppMessage`, and then no file was changed. */
-  saveChanges: (changes: Change[]) => invoke<SaveResult>('save_changes', { changes }),
+  save: (request: Request) => invoke<SaveResult>('save_changes', { request }),
   undoSave: () => invoke<SaveResult>('undo_save'),
   /** Copies Umbriel's packaged config when the user has none. */
   createConfig: () => invoke<ConfigState>('create_config'),

@@ -17,10 +17,9 @@ use crate::backup;
 use crate::config_tree::LoadedConfig;
 use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
 use crate::message::{AppMessage, MessageCode};
-use crate::save::{
-    Change, FileChange, check, create, is_risky, plan_changes, refuse_old_settings, requested_value, reversed, write,
-};
-use crate::state::{ConfigState, Loaded, load_state, same_value, user_config_path};
+use crate::request::Request;
+use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
+use crate::state::{ConfigState, Loaded, list_in, load_state, same_value, user_config_path, value_at};
 use crate::umbriel::UmbrielCli;
 
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -102,13 +101,16 @@ impl Session {
         self.reload(&mut *self.inner.lock().await).await
     }
 
-    pub async fn save(&self, changes: Vec<Change>) -> Result<SaveResult, AppMessage> {
-        if let Some(change) = changes.iter().find(|change| is_risky(&change.path)) {
+    pub async fn save(&self, request: impl Into<Request>) -> Result<SaveResult, AppMessage> {
+        let request = request.into();
+        if let Request::Values(changes) = &request
+            && let Some(change) = changes.iter().find(|change| is_risky(&change.path))
+        {
             return Err(AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &change.path.join("."))]));
         }
         let inner = &mut *self.inner.lock().await;
         refuse_during_trial(inner)?;
-        self.save_locked(inner, &changes).await
+        self.save_locked(inner, &request).await
     }
 
     /// Takes back the last save, if nobody changed its files since.
@@ -229,7 +231,7 @@ impl Session {
         self.reload(inner).await
     }
 
-    pub(crate) async fn save_locked(&self, inner: &mut Inner, changes: &[Change]) -> Result<SaveResult, AppMessage> {
+    pub(crate) async fn save_locked(&self, inner: &mut Inner, request: &Request) -> Result<SaveResult, AppMessage> {
         if inner.loaded.is_none() {
             self.reload(inner).await?;
         }
@@ -242,11 +244,17 @@ impl Session {
             let _ = self.reload(inner).await;
             return Err(AppMessage::new(MessageCode::SaveFileChanged, [("file", &file)]));
         }
-        let plan = plan_changes(config, &state.schema, changes)?;
+        if let Request::List(change) = request
+            && state.mismatched_lists.iter().any(|list| list == change.list())
+        {
+            let list = change.list().join(".");
+            return Err(AppMessage::new(MessageCode::ListReadOnly, [("list", &list), ("file", &state.config_path)]));
+        }
+        let plan = plan_request(config, &state.schema, request)?;
         if plan.is_empty() {
             return Ok(SaveResult { state: Some(state.clone()), applied: true });
         }
-        refuse_old_settings(config, &*self.env, &plan, changes)?;
+        let after = read_planned(config, &*self.env, &plan, request)?;
         if let Some(problem) = check(&self.cli, config, &state.diagnostics, &plan).await?.into_iter().next() {
             let line = problem.line.map(|line| line.to_string()).unwrap_or_default();
             let file = problem.file.unwrap_or_default();
@@ -261,9 +269,18 @@ impl Session {
         }
         write(&plan, inner.backup.as_deref())?;
 
-        let expected: Vec<_> = changes.iter().map(|change| requested_value(&state.schema, change)).collect();
+        let (paths, expected): (Vec<_>, Vec<_>) = match request {
+            Request::Values(changes) => {
+                changes.iter().map(|change| (change.path.clone(), requested_value(&state.schema, change))).unzip()
+            }
+            Request::List(change) => {
+                let list = change.list().to_vec();
+                let expected = list_in(&after, &list);
+                (vec![list], vec![expected])
+            }
+        };
         let values: Vec<_> =
-            changes.iter().map(|change| (change.path.clone(), value_at(&state.values, &change.path).clone())).collect();
+            paths.into_iter().map(|path| (path.clone(), value_at(&state.values, &path).clone())).collect();
         inner.undo.push(UndoStep { changes: reversed(plan), values: values.clone(), live: None });
         let applied = self
             .confirm(|now| {
@@ -308,8 +325,4 @@ fn changed_file(config: &LoadedConfig) -> Option<String> {
         missing.map(|file| file.path.clone()).find(|path| fs::exists(path).unwrap_or(false))
     };
     edited.or_else(appeared)
-}
-
-pub(crate) fn value_at<'a>(values: &'a Value, path: &[String]) -> &'a Value {
-    path.iter().fold(values, |value, key| &value[key.as_str()])
 }

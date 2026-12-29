@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -26,7 +27,7 @@ pub struct ConfigState {
     pub tree: Option<ConfigTree>,
     pub tree_error: Option<AppMessage>,
     /// Lists whose entries in the files differ from what Umbriel uses.
-    pub mismatched_lists: Vec<String>,
+    pub mismatched_lists: Vec<Vec<String>>,
     /// False while the config has errors, can't be read, or isn't the user's own.
     pub can_save: bool,
     /// The settings that undo would take back.
@@ -60,7 +61,7 @@ pub async fn load_state(
         is_user_config,
         can_save: is_user_config && tree.is_some() && !has_errors,
         undo: None,
-        mismatched_lists: tree.as_ref().map(|tree| mismatches(&schema, tree, &dump.base)).unwrap_or_default(),
+        mismatched_lists: tree.as_ref().map(|tree| mismatches(tree, &dump.base)).unwrap_or_default(),
         schema,
         config_path: validation.path,
         diagnostics: validation.diagnostics,
@@ -94,19 +95,19 @@ fn differences(base: &Value, effective: &Value, path: &mut Vec<String>, found: &
 
 /// Lists that Umbriel uses differently from what the files say, for example because it
 /// rejected the newest version of the files.
-fn mismatches(schema: &Schema, tree: &ConfigTree, values: &Value) -> Vec<String> {
-    let lists = schema.options.iter().filter(|option| option.kind == "array_of_tables" && !option.path.contains('<'));
-    lists
-        .filter(|option| {
-            let in_files: Vec<_> = tree.entries.iter().filter(|entry| entry.list == option.path).collect();
-            let used = option.path.split('.').fold(values, |value, key| &value[key]);
-            let used = used.as_array().map_or(&[][..], Vec::as_slice);
-            let same = in_files.len() == used.len()
-                && in_files.iter().zip(used).all(|(entry, used)| same_value(&entry.value, used));
-            !in_files.is_empty() && !same
-        })
-        .map(|option| option.path.clone())
-        .collect()
+fn mismatches(tree: &ConfigTree, values: &Value) -> Vec<Vec<String>> {
+    let lists: BTreeSet<&Vec<String>> = tree.entries.iter().map(|entry| &entry.list).collect();
+    let differs = |list: &&Vec<String>| !same_value(&list_in(tree, list), value_at(values, list));
+    lists.into_iter().filter(differs).cloned().collect()
+}
+
+/// The whole list as the files say it, in the order Umbriel applies it.
+pub fn list_in(tree: &ConfigTree, list: &[String]) -> Value {
+    tree.entries.iter().filter(|entry| entry.list == list).map(|entry| entry.value.clone()).collect()
+}
+
+pub(crate) fn value_at<'a>(values: &'a Value, path: &[String]) -> &'a Value {
+    path.iter().fold(values, |value, key| &value[key.as_str()])
 }
 
 /// Umbriel may write 1.0 as 1, and stores some fractions in 32 bits.

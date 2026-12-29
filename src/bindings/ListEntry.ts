@@ -4,4 +4,16 @@ import type { JsonValue } from "./serde_json/JsonValue";
 /**
  * One `[[window_rule]]` or similar.
  */
-export type ListEntry = { list: string, file: string, line: number, value: JsonValue, };
+export type ListEntry = { 
+/**
+ * Key names, as in `Origin`.
+ */
+list: Array<string>, file: string, 
+/**
+ * Its place among the entries of that list in that file.
+ */
+index: number, line: number, value: JsonValue, 
+/**
+ * Written as `list = [{ ... }]`, which the app can't edit.
+ */
+inline: boolean, };

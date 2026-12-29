@@ -52,7 +52,7 @@ impl Folder {
 
     /// `file:line` and app_id of each window rule, in order.
     fn rules(&self) -> Vec<String> {
-        let rules = self.load().entries.into_iter().filter(|e| e.list == "window_rule");
+        let rules = self.load().entries.into_iter().filter(|e| e.list == ["window_rule"]);
         rules
             .map(|e| {
                 let id = e.value["match"]["app_id"].as_str().unwrap().to_string();
@@ -183,7 +183,7 @@ fn dotted_keys() {
 fn nested_list() {
     let folder = Folder::new().file("config.toml", "[input]\n[[input.device]]\nname = \"mouse\"\n");
     let entries = folder.load().entries;
-    assert_eq!(entries[0].list, "input.device");
+    assert_eq!(entries[0].list, ["input", "device"]);
     assert_eq!(entries[0].line, 2);
 }
 

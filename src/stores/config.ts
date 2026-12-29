@@ -93,7 +93,7 @@ export const useConfigStore = defineStore('config', () => {
         const change = { path: setting.path, action }
         const start: TrialStart = isRisky(setting)
           ? await ipc.startTrial(change)
-          : { kind: 'saved', value: await ipc.saveChanges([change]) }
+          : { kind: 'saved', value: await ipc.save({ kind: 'values', value: [change] }) }
         if (start.kind === 'trial') {
           trial.value = { ...start.value, setting }
           return

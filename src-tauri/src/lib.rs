@@ -3,6 +3,7 @@ pub mod config_tree;
 pub mod display;
 pub mod editor;
 pub mod message;
+pub mod request;
 pub mod save;
 pub mod schema;
 pub mod session;
@@ -20,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use display::TrialStart;
 use message::{AppMessage, MessageCode};
+use request::Request;
 use save::Change;
 use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
@@ -37,8 +39,8 @@ async fn load_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, Ap
 }
 
 #[tauri::command]
-async fn save_changes(changes: Vec<Change>, session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
-    session.save(changes).await
+async fn save_changes(request: Request, session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+    session.save(request).await
 }
 
 #[tauri::command]

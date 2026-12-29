@@ -101,14 +101,14 @@ async fn list_mismatch_is_reported() {
         &[("config.toml", &RULE.repeat(2))],
         json!({"window_rule": [{"match": {"app_id": "a"}}]}),
     );
-    assert_eq!(setup.load().await.unwrap().mismatched_lists, ["window_rule"]);
+    assert_eq!(setup.load().await.unwrap().mismatched_lists, [["window_rule"]]);
 }
 
 #[tokio::test]
 async fn changed_list_entry_is_reported() {
     // Umbriel keeps its old rules while any config file has an error.
     let setup = Setup::new(&[("config.toml", RULE)], json!({"window_rule": [{"match": {"app_id": "old"}}]}));
-    assert_eq!(setup.load().await.unwrap().mismatched_lists, ["window_rule"]);
+    assert_eq!(setup.load().await.unwrap().mismatched_lists, [["window_rule"]]);
 }
 
 #[tokio::test]
@@ -121,7 +121,7 @@ async fn numbers_written_differently_are_not_a_mismatch() {
 #[tokio::test]
 async fn list_missing_from_the_dump_is_a_mismatch() {
     let setup = Setup::new(&[("config.toml", "[[input.device]]\nname = \"m\"\n")], json!({"input": {}}));
-    assert_eq!(setup.load().await.unwrap().mismatched_lists, ["input.device"]);
+    assert_eq!(setup.load().await.unwrap().mismatched_lists, [["input", "device"]]);
 }
 
 #[tokio::test]

@@ -63,10 +63,15 @@ pub struct Origin {
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct ListEntry {
-    pub list: String,
+    /// Key names, as in `Origin`.
+    pub list: Vec<String>,
     pub file: String,
+    /// Its place among the entries of that list in that file.
+    pub index: u32,
     pub line: u32,
     pub value: Json,
+    /// Written as `list = [{ ... }]`, which the app can't edit.
+    pub inline: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, TS)]
@@ -140,6 +145,7 @@ enum Node {
 struct Entry {
     place: Place,
     value: Json,
+    inline: bool,
 }
 
 struct Place {
@@ -304,14 +310,19 @@ impl Source<'_> {
             return Node::Table(self.table(table));
         }
         if let Some(tables) = item.as_array_of_tables() {
-            let entry = |table: &toml_edit::Table| Entry { place: self.place(table.span()), value: table_json(table) };
+            let entry = |table: &toml_edit::Table| Entry {
+                place: self.place(table.span()),
+                value: table_json(table),
+                inline: false,
+            };
             return Node::List(tables.iter().map(entry).collect());
         }
         if let Some(array) = item.as_array()
             && !array.is_empty()
             && array.iter().all(Value::is_inline_table)
         {
-            let entry = |value: &Value| Entry { place: self.place(value.span()), value: value_json(value) };
+            let entry =
+                |value: &Value| Entry { place: self.place(value.span()), value: value_json(value), inline: true };
             return Node::List(array.iter().map(entry).collect());
         }
         Node::Value(self.place(item.span()))
@@ -330,16 +341,21 @@ fn collect(table: Table, path: &mut Vec<String>, tree: &mut ConfigTree) {
         match node {
             Node::Table(table) => collect(table, path, tree),
             Node::Value(place) => {
-                tree.origins.push(Origin { path: path.clone(), file: place.file, line: place.line, also_in: Vec::new() });
+                tree.origins.push(Origin {
+                    path: path.clone(),
+                    file: place.file,
+                    line: place.line,
+                    also_in: Vec::new(),
+                });
             }
             Node::List(entries) => {
-                let list = path.join(".");
-                tree.entries.extend(entries.into_iter().map(|entry| ListEntry {
-                    list: list.clone(),
-                    file: entry.place.file,
-                    line: entry.place.line,
-                    value: entry.value,
-                }));
+                let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+                for Entry { place, value, inline } in entries {
+                    let count = counts.entry(place.file.clone()).or_default();
+                    let index = std::mem::replace(count, *count + 1);
+                    let Place { file, line } = place;
+                    tree.entries.push(ListEntry { list: path.clone(), file, index, line, value, inline });
+                }
             }
         }
         path.pop();
@@ -407,8 +423,5 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 pub(crate) fn unreadable(path: &Path, detail: &str) -> AppMessage {
-    AppMessage::new(
-        MessageCode::ConfigUnreadable,
-        [("file", &path.display().to_string()), ("detail", detail.trim())],
-    )
+    AppMessage::new(MessageCode::ConfigUnreadable, [("file", &path.display().to_string()), ("detail", detail.trim())])
 }

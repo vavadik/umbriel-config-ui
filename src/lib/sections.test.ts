@@ -32,7 +32,14 @@ test('every schema option is shown or reachable', () => {
     else if (option.path.includes('<')) setValue(values, option.path.replaceAll('<name>', 'x').split('.'), 1)
   }
   const tree = makeTree({
-    entries: Object.entries(entries).map(([list, value]) => ({ list, file, line: 1, value })),
+    entries: Object.entries(entries).map(([list, value], index) => ({
+      list: list.split('.'),
+      file,
+      index,
+      line: 1,
+      value,
+      inline: false,
+    })),
   })
 
   const shown = buildSections(makeState({ values, tree }), 'en')
@@ -110,7 +117,7 @@ test('keybinds are rows named by their keys', () => {
 })
 
 test('list entries are cards in merge order', () => {
-  const entry = (value: JsonValue, line: number) => ({ list: 'window_rule', file, line, value })
+  const entry = (value: JsonValue, line: number) => ({ list: ['window_rule'], index: 0, inline: false, file, line, value })
   const tree = makeTree({
     entries: [
       entry({ name: 'Terminals', match: { app_id: 'kitty' }, blur: true }, 1),
@@ -158,7 +165,7 @@ test('a session override marks the setting', () => {
 test('onlyChanged keeps settings with an origin, and all list entries', () => {
   const tree = makeTree({
     origins: [{ path: ['appearance', 'border_width'], file, line: 1, also_in: [] }],
-    entries: [{ list: 'window_rule', file, line: 2, value: { blur: true } }],
+    entries: [{ list: ['window_rule'], index: 0, inline: false, file, line: 2, value: { blur: true } }],
   })
   const changed = onlyChanged(buildSections(makeState({ tree }), 'en'))
   const shown = changed.filter((s) => s.cards.length).map((s) => [s.id, s.cards.flatMap((c) => c.settings).length])

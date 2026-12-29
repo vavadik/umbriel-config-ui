@@ -21,8 +21,8 @@ use crate::save::{
     Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, write,
     write_private,
 };
-use crate::session::{Inner, SaveResult, Session, value_at};
-use crate::state::{ConfigState, Loaded, same_value};
+use crate::session::{Inner, SaveResult, Session};
+use crate::state::{ConfigState, Loaded, same_value, value_at};
 use crate::umbriel::{Mode, Output};
 
 const NOTE: &str = "trial.json";
@@ -141,7 +141,7 @@ impl Session {
         let outputs = self.cli.outputs().await?;
         let output = find_output(&outputs, &change.path).filter(|_| is_risky(&change.path));
         let Some(output) = output else {
-            return Ok(TrialStart::Saved(self.save_locked(inner, &[change]).await?));
+            return Ok(TrialStart::Saved(self.save_locked(inner, &vec![change].into()).await?));
         };
         let turns_off = change.path[2] == "enabled" && matches!(change.action, Action::Set(Json::Bool(false)));
         if turns_off && !outputs.iter().any(|other| other.enabled && other.name != output.name) {
@@ -149,10 +149,10 @@ impl Session {
         }
         let kind = if matches!(change.action, Action::Reset) {
             let Some(line) = reset_line(inner, &change)? else {
-                return Ok(TrialStart::Saved(self.save_locked(inner, &[change]).await?));
+                return Ok(TrialStart::Saved(self.save_locked(inner, &vec![change].into()).await?));
             };
             self.write_note(&Note::Reset(line.clone()))?;
-            if let Err(error) = self.save_locked(inner, std::slice::from_ref(&change)).await {
+            if let Err(error) = self.save_locked(inner, &vec![change.clone()].into()).await {
                 if error.code != MessageCode::SaveWriteFailedPartly {
                     self.remove_note();
                 }
@@ -192,7 +192,7 @@ impl Session {
             return Ok(SaveResult { state: self.read_back(inner).await.ok(), applied: true });
         };
         let steps = inner.undo.len();
-        let mut result = match self.save_locked(inner, std::slice::from_ref(change)).await {
+        let mut result = match self.save_locked(inner, &vec![change.clone()].into()).await {
             Ok(result) => result,
             Err(error) => {
                 let end = self.go_back(inner, trial).await.map_or_else(TrialEnd::Failed, |()| TrialEnd::Reverted);

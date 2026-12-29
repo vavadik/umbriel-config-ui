@@ -37,7 +37,7 @@ const changedState = () =>
   makeState({
     tree: makeTree({
       origins: [{ path: ['appearance', 'border_width'], file: `${folder}/general.toml`, line: 3, also_in: [] }],
-      entries: [{ list: 'window_rule', file: `${folder}/rules.toml`, line: 1, value: { name: 'Games', blur: true } }],
+      entries: [{ list: ['window_rule'], index: 0, inline: false, file: `${folder}/rules.toml`, line: 1, value: { name: 'Games', blur: true } }],
     }),
   })
 
@@ -166,7 +166,7 @@ test('explains that there is no personal config yet', async () => {
 })
 
 test('a mismatched list says so', async () => {
-  const app = await open(makeState({ mismatched_lists: ['window_rule'] }))
+  const app = await open(makeState({ mismatched_lists: [['window_rule']] }))
   expect(app.text()).not.toContain('differ from what Umbriel is using')
   await button(app, 'Window Rules').trigger('click')
   expect(app.text()).toContain('differ from what Umbriel is using')

@@ -148,6 +148,26 @@
       "title": "This file can't be changed",
       "body": "The value is set in {file}, which the app can't write to."
     },
+    "save_entry_split": {
+      "title": "This one needs a text editor",
+      "body": "The entry in {file}, line {line}, is spread over several places in the file. Bring its parts together there, and the app can change it."
+    },
+    "save_list_inline": {
+      "title": "This one needs a text editor",
+      "body": "{file}, line {line}, holds this list on one line, which the app can't change. Edit it there, or write each entry under a heading of its own."
+    },
+    "list_changed": {
+      "title": "The list has changed",
+      "body": "This entry isn't what you saw any more. The app has read the files again; repeat your change if it still makes sense."
+    },
+    "list_read_only": {
+      "title": "This list can't be changed",
+      "body": "The entry is in {file}, which the app doesn't change, or the files differ from what Umbriel is using."
+    },
+    "rule_field_unknown": {
+      "title": "Umbriel doesn't know this setting",
+      "body": "{path} isn't in the installed version of Umbriel."
+    },
     "save_unknown_setting": {
       "title": "This can't be changed here yet",
       "body": "{path}"
