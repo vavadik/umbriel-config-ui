@@ -60,6 +60,9 @@ function close() {
       <span v-else-if="config.notice.kind === 'timed_out'">
         {{ t(config.notice.subject === 'setting' ? 'notices.timed_out' : 'notices.all_timed_out') }}
       </span>
+      <span v-else-if="config.notice.kind === 'exported'" class="wrap-anywhere">
+        {{ t('notices.exported', { target: config.notice.target }) }}
+      </span>
       <template v-else-if="config.notice.kind === 'leftover'">
         <span class="wrap-anywhere">{{ leftover }}</span>
         <Button size="sm" variant="outline" @click="config.clearLeftover()">{{ t('trial.back') }}</Button>

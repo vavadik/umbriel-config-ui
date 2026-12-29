@@ -280,6 +280,21 @@
   "files": {
     "help": "Umbriel reads these files from top to bottom. When two files set the same thing, the lower one wins.",
     "unknown": "The list of files isn't available until the config error above is fixed.",
+    "title": "Files",
+    "open": "Open",
+    "openFile": "Open {file}",
+    "export": "Export...",
+    "exportHelp": "Save your config in one file, to move it to another computer or to share it.",
+    "import": "Import...",
+    "importHelp": "Use an exported config. You see every change before anything happens.",
+    "backups": "Backups",
+    "backupsHelp": "Made before the first change each time you use this app, and before every import and restore. The 20 newest and the very first one are kept.",
+    "noBackups": "There are none yet.",
+    "count": "{n} file | {n} files",
+    "first": "First",
+    "firstHelp": "Your config before this app changed anything",
+    "restore": "Restore...",
+    "restoreFrom": "Restore the backup from {time}",
     "missing": "Missing",
     "optional": "Optional",
     "owner": {
@@ -300,6 +315,7 @@
     "saved": "Saved: {settings}",
     "undone": "Undone: {settings}",
     "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
+    "exported": "Exported to {target}",
     "timed_out": "The old setting is back.",
     "all_timed_out": "The old settings are back.",
     "leftover_files": "The app was closed while trying {name}, and it is still in use.",
@@ -520,7 +536,22 @@
     "name": {
       "import": "the imported config",
       "restore": "the restored backup"
-    }
+    },
+    "exportTitle": "Export your config",
+    "exportHelp": "Look through the list before you share the file with others.",
+    "files": "Files",
+    "outside": "from another folder",
+    "unusable": "These can't go in, because they are in another folder, too big or not text:",
+    "environment": "Environment variables",
+    "command": "Commands",
+    "leaveOutAll": "Leave out all",
+    "takeAll": "Take all",
+    "show": "Show",
+    "showValue": "Show the value of {name}",
+    "comments": "Comments in the files are exported as they are.",
+    "saveAs": "Save as...",
+    "leak": "Saved to {target}, but a value you left out is still in it",
+    "leakPlace": "{file}, line {line}"
   },
   "trial": {
     "title": {

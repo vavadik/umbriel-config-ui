@@ -19,13 +19,16 @@ import { allCards, buildSections, type Setting } from '@/lib/sections'
 import { isSame } from '@/lib/json'
 import { modKeyOf } from '@/lib/keybinds'
 import type { Use } from '@/lib/uses'
+import { placeOf as findPlace, type Place } from '@/lib/places'
 import { isSamePath } from '@/lib/schema-path'
 import { defineStore } from 'pinia'
+import { useI18n } from 'vue-i18n'
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 
 export type Notice =
   /** The labels of the settings, or a key of `transfer.name`. */
   | { kind: 'saved' | 'undone' | 'not_applied'; labels: string[] | 'import' | 'restore' }
+  | { kind: 'exported'; target: string }
   | { kind: 'timed_out'; subject: TrialSubject['kind'] }
   /** A killed app left something behind that it was trying. */
   | { kind: 'leftover'; subject: TrialSubject }
@@ -33,6 +36,7 @@ export type Notice =
   | { kind: 'failed'; failure: Failure }
 
 export const useConfigStore = defineStore('config', () => {
+  const i18n = useI18n()
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
   /** True while newer settings are being read; the current ones stay visible. */
   const reloading = ref(false)
@@ -93,6 +97,19 @@ export const useConfigStore = defineStore('config', () => {
     const done = queue.then(work)
     queue = done
     return done
+  }
+
+  /** Asks Rust for something after all waiting changes. Rejects like the question itself. */
+  function ask<T>(question: () => Promise<T>): Promise<T> {
+    const done = queue.then(question)
+    queue = done.catch(() => {})
+    return done
+  }
+
+  /** A readable name for any setting. */
+  function placeOf(path: string[]): Place {
+    const options = state.value?.schema.options ?? []
+    return findPlace(path, { options, sections: sections.value, locale: locale.value, t: i18n.t })
   }
 
   /** Umbriel leaves out some values that no file sets, such as those of a display. */
@@ -417,7 +434,8 @@ export const useConfigStore = defineStore('config', () => {
     valueOf,
     errorOf,
     save,
-    enqueue,
+    ask,
+    placeOf,
     applyImport,
     keepTrial,
     revertTrial,
