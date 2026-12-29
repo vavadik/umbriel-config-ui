@@ -1,5 +1,6 @@
 import type { Action } from '@/bindings/Action'
 import type { ConfigState } from '@/bindings/ConfigState'
+import type { Display } from '@/bindings/Display'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { Trial } from '@/bindings/Trial'
 import type { TrialEnded } from '@/bindings/TrialEnded'
@@ -60,6 +61,18 @@ export const useConfigStore = defineStore('config', () => {
         void load()
       }
     }
+  }
+
+  const displays = shallowRef<Display[]>([])
+
+  /** Without them, a display's mode is just typed. */
+  async function readDisplays() {
+    displays.value = await ipc.listDisplays().catch(() => null) ?? []
+  }
+
+  function displayNamed(name: string): Display | undefined {
+    const byConfig = displays.value.find((display) => display.config_name === name)
+    return byConfig ?? displays.value.find((display) => display.name === name)
   }
 
   /** Runs one change at a time, in order. */
@@ -207,6 +220,9 @@ export const useConfigStore = defineStore('config', () => {
   }
 
   return {
+    displays,
+    readDisplays,
+    displayNamed,
     status,
     reloading,
     state,

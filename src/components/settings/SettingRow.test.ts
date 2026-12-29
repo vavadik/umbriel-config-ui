@@ -64,9 +64,11 @@ test('a value of an unexpected type is still shown', () => {
 })
 
 test('lists and tables are readable text', () => {
-  expect(row('appearance.title_bar.buttons', { value: ['a', 'b'] }).text()).toContain('a, b')
-  expect(row('appearance.title_bar.buttons', { value: [] }).text()).toContain('Empty list')
-  const table = row('appearance.title_bar.buttons', { value: { action: 'spawn x', repeat: false } }).text()
+  // Curves are the only setting without a control of their own.
+  const control = 'toml'
+  expect(row('appearance.title_bar.buttons', { control, value: ['a', 'b'] }).text()).toContain('a, b')
+  expect(row('appearance.title_bar.buttons', { control, value: [] }).text()).toContain('Empty list')
+  const table = row('appearance.title_bar.buttons', { control, value: { action: 'spawn x', repeat: false } }).text()
   expect(table).toContain('action = spawn x')
   expect(table).toContain('repeat = false')
 })

@@ -19,17 +19,13 @@ struct Display(Setup);
 impl Display {
     /// `config` is what general.toml says about the display.
     fn new(trial: Duration, config: &str, overrides: Value) -> Self {
-        let mode = |refresh: u32, current: bool, preferred: bool| {
-            json!({"width": 2560, "height": 1440, "refresh_mhz": refresh, "current": current, "preferred": preferred})
-        };
+        let mode = |refresh: u32, current: bool, preferred: bool| json!({"width": 2560, "height": 1440, "refresh_mhz": refresh, "current": current, "preferred": preferred});
         let outputs = json!([{
             "name": "DP-1", "config_name": NAME, "enabled": true, "transform": "normal",
             "modes": [mode(143855, true, false), mode(60000, false, true)],
         }]);
         let used = json!({"base": {"output": {NAME: {}}}, "effective": {"output": {NAME: {}}}, "runtime_overrides": overrides});
-        let setup = Setup::with_trials_of(trial, |fake| {
-            fake.reply("outputs --json", &outputs.to_string(), "", 0)
-        });
+        let setup = Setup::with_trials_of(trial, |fake| fake.reply("outputs --json", &outputs.to_string(), "", 0));
         setup.fake.script("config dump", &format!("cat <<'END'\n{used}\nEND\n"));
         setup.fake.accept_overrides(0);
         let text = format!("[output.\"{NAME}\"]\nvrr = \"on\"\n{config}");
@@ -103,10 +99,9 @@ async fn doing_nothing_goes_back() {
 
 #[tokio::test]
 async fn rotation_and_resolution_go_back_when_no_file_sets_them() {
-    for (key, value, back) in [
-        ("transform", "90", "set transform \"normal\""),
-        ("mode", "1920x1080", "set mode \"2560x1440@143.855\""),
-    ] {
+    for (key, value, back) in
+        [("transform", "90", "set transform \"normal\""), ("mode", "1920x1080", "set mode \"2560x1440@143.855\"")]
+    {
         let display = Display::plain(LONG);
         let trial = display.try_value(key, json!(value)).await;
         display.0.session.revert_trial(trial.id).await.unwrap();
@@ -396,4 +391,22 @@ async fn a_forgotten_leftover_is_not_offered_again() {
     display.0.another_session().forget_leftover().await;
     assert!(!display.note());
     assert!(!display.text().contains("transform"));
+}
+
+#[tokio::test]
+async fn displays_are_listed_with_their_modes() {
+    let display = Display::plain(LONG);
+    let output = json!([{
+        "name": "DP-1", "config_name": null, "enabled": false, "transform": "normal",
+        "make": "Acme", "model": "Wide 27", "serial": "",
+        "modes": [
+            { "width": 2560, "height": 1440, "refresh_mhz": 143855, "current": true, "preferred": true },
+            { "width": 800, "height": 600, "refresh_mhz": 0, "current": false, "preferred": false },
+        ],
+    }]);
+    display.0.fake.set_reply("outputs --json", &output.to_string(), "", 0);
+    let displays = serde_json::to_value(display.0.session.displays().await.unwrap()).unwrap();
+    let modes = ["2560x1440@143.855", "800x600"];
+    let expected = json!([{ "name": "DP-1", "config_name": null, "description": "Acme Wide 27", "modes": modes }]);
+    assert_eq!(displays, expected);
 }

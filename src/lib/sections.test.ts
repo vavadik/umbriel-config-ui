@@ -1,7 +1,8 @@
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import { isContainer } from '@/lib/schema-path'
-import { buildSections, onlyChanged, type Section } from '@/lib/sections'
+import type { SchemaOption } from '@/bindings/SchemaOption'
+import { buildSections, controlFor, onlyChanged, type Section } from '@/lib/sections'
 import { defaultValues, makeOption, makeState, makeTree, schema, setValue } from '@/test/state'
 
 const file = '/home/me/.config/umbriel/a.toml'
@@ -79,7 +80,16 @@ test('controls follow the schema type', () => {
   expect(control('input.mouse.accel_profile')).toBe('menu')
   expect(control('appearance.title_bar.font')).toBe('text')
   expect(control('colors.background')).toBe('color')
-  expect(control('appearance.title_bar.buttons')).toBe('toml')
+  expect(control('appearance.title_bar.buttons')).toBe('checks')
+  expect(control('general.autostart')).toBe('list')
+  expect(control('layout.new_exits_fullscreen')).toBe('checks')
+  expect(control('input.mouse.scroll_factor')).toBe('form')
+})
+
+test('only curves are still written as TOML', () => {
+  const isGroup = (option: SchemaOption) => isContainer(option) || option.type === 'array_of_tables'
+  const toml = schema.options.filter((option) => !isGroup(option) && controlFor(option) === 'toml')
+  expect(toml.map((option) => option.path)).toEqual(['animation.beziers.<name>'])
 })
 
 test('second-level tables become cards', () => {
@@ -110,7 +120,7 @@ test('keybinds are rows named by their keys', () => {
   expect(cards).toHaveLength(1)
   expect(cards[0]!.settings).toHaveLength(1)
   expect(cards[0]!.settings[0]).toMatchObject({
-    control: 'toml',
+    control: 'form',
     description: { label: 'Mod+T' },
     origin: { line: 3 },
   })

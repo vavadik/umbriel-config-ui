@@ -15,8 +15,8 @@ use toml_edit::Value;
 use ts_rs::TS;
 
 use crate::config_tree::unreadable;
-use crate::message::{AppMessage, MessageCode};
 use crate::editor::{self, Edit};
+use crate::message::{AppMessage, MessageCode};
 use crate::request::NameChange;
 use crate::save::{
     Action, Change, FileChange, from_json, is_risky, needs_manual_edit, new_value, parse_value, plan_changes, write,
@@ -24,7 +24,7 @@ use crate::save::{
 };
 use crate::session::{Inner, SaveResult, Session};
 use crate::state::{ConfigState, Loaded, same_value, value_at};
-use crate::umbriel::{Mode, Output};
+use crate::umbriel::Output;
 
 const NOTE: &str = "trial.json";
 const ATTEMPTS: u32 = 5;
@@ -347,12 +347,7 @@ impl Session {
 
     /// Drops the temporary value. Umbriel applies a rotation or resolution only when something
     /// sets it, so without one in the files the old value is set first.
-    pub(crate) async fn settle(
-        &self,
-        inner: &Inner,
-        path: &[String],
-        old: Option<String>,
-    ) -> Result<(), AppMessage> {
+    pub(crate) async fn settle(&self, inner: &Inner, path: &[String], old: Option<String>) -> Result<(), AppMessage> {
         if let Some(old) = old.filter(|_| stays_as_it_is(path) && !is_in_files(inner, path)) {
             self.persist(|| self.cli.set_override(path, &old)).await?;
         }
@@ -473,7 +468,7 @@ fn is_in_files(inner: &Inner, path: &[String]) -> bool {
 fn live_value(output: &Output, path: &[String]) -> Option<String> {
     match path.last()?.as_str() {
         "transform" => Some(text_of(&output.transform.as_str().into())),
-        "mode" => output.modes.iter().find(|mode| mode.current).map(mode_text),
+        "mode" => output.modes.iter().find(|mode| mode.current).map(|mode| text_of(&mode.text().into())),
         _ => None,
     }
 }
@@ -481,16 +476,9 @@ fn live_value(output: &Output, path: &[String]) -> Option<String> {
 fn default_of(output: &Output, path: &[String]) -> Option<String> {
     match path.last()?.as_str() {
         "transform" => Some(text_of(&"normal".into())),
-        "mode" => output.modes.iter().find(|mode| mode.preferred).map(mode_text),
+        "mode" => output.modes.iter().find(|mode| mode.preferred).map(|mode| text_of(&mode.text().into())),
         _ => None,
     }
-}
-
-fn mode_text(mode: &Mode) -> String {
-    let Mode { width, height, refresh_mhz, .. } = mode;
-    let size = format!("{width}x{height}");
-    let mode = if *refresh_mhz == 0 { size } else { format!("{size}@{}", f64::from(*refresh_mhz) / 1000.0) };
-    text_of(&mode.into())
 }
 
 fn text_of(value: &Value) -> String {

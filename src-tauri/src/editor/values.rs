@@ -1,6 +1,6 @@
 //! Setting and removing single values, and the include lists.
 
-use toml_edit::{Array, Document, DocumentMut, Item, Key, TableLike, Value};
+use toml_edit::{Array, Document, DocumentMut, InlineTable, Item, Key, TableLike, Value};
 
 use super::{Edit, EditError, Found, apply, comments, dotted, find, line_end, line_start, newline, parse, splice};
 
@@ -72,10 +72,29 @@ pub(super) fn set(text: &str, path: &[String], value: &Value) -> Result<String, 
             }
             Ok(splice(text, span, &new))
         }
-        Found::Table => Err(EditError::NotATable(path.to_vec())),
+        Found::Table => match value {
+            Value::InlineTable(fields) => replace_fields(text, &document, path, fields),
+            _ => Err(EditError::NotATable(path.to_vec())),
+        },
         Found::Blocked(depth) => Err(EditError::NotATable(path[..depth].to_vec())),
         Found::Missing(depth) => Ok(insert(text, &document, path, depth, &new)),
     }
+}
+
+/// Gives a table with lines of its own exactly these fields.
+fn replace_fields(
+    text: &str,
+    document: &Document<&str>,
+    path: &[String],
+    fields: &InlineTable,
+) -> Result<String, EditError> {
+    let old = path.iter().try_fold(document.as_item(), |item, key| item.as_table_like()?.get(key));
+    let old = old.and_then(Item::as_table_like).ok_or(EditError::Unexpected)?;
+    let field = |key: &str| [path, &[key.to_string()]].concat();
+    let gone = old.iter().map(|(key, _)| key).filter(|key| !fields.contains_key(key));
+    // New fields first, because a table made of dotted keys ends with its last one.
+    let text = fields.iter().try_fold(text.to_string(), |text, (key, value)| set(&text, &field(key), value))?;
+    gone.map(field).try_fold(text, |text, path| remove(&text, &path))
 }
 
 pub(super) fn remove(text: &str, path: &[String]) -> Result<String, EditError> {

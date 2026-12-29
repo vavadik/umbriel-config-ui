@@ -26,7 +26,7 @@ const schema = {
     makeOption({ path: 'appearance.count', type: 'int', min: 1 }),
     makeOption({ path: 'appearance.font', type: 'string', default: 'Sans' }),
     makeOption({ path: 'appearance.note', type: 'string' }),
-    makeOption({ path: 'appearance.list', type: 'string_array', default: ['a', 'b'] }),
+    makeOption({ path: 'appearance.list', type: 'string_array', format: 'bezier', default: ['a', 'b'] }),
   ],
 } as unknown as ConfigState['schema']
 
@@ -380,7 +380,7 @@ test('says why a value can not be changed', async () => {
   expect(broken.app.text()).toContain("can't change anything until this is fixed")
 })
 
-test('a list is edited as TOML', async () => {
+test('a curve is edited as TOML', async () => {
   let fail = true
   const next = makeState({ schema, values: setValue(defaultValues(schema.options), ['appearance', 'list'], ['c']) })
   const { app, saves } = await open({}, () => {

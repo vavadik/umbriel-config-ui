@@ -1,6 +1,6 @@
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { Setting } from './sections'
-import { ENTRY, isContainer, NAME } from './schema-path'
+import { ENTRY, isContainer } from './schema-path'
 
 /** The menu entry for a setting without a value. No real value can be this. */
 export const UNSET = '\0'
@@ -18,9 +18,8 @@ export function isRisky({ path }: Setting): boolean {
 export function blockedReason(setting: Setting, state: ConfigState): Blocked | null {
   const { path, schemaPath, option, origin } = setting
   if (!state.can_save) return 'saving_off'
-  const isNamed = schemaPath.endsWith(NAME) || ['include', 'keybinds', 'global_shortcuts'].includes(path[0]!)
   const isGroup = isContainer(option) || option.type === 'array_of_tables'
-  if (schemaPath.includes(ENTRY) || isNamed || isGroup) return 'later'
+  if (schemaPath.includes(ENTRY) || path[0] === 'include' || isGroup) return 'later'
   if (setting.needsRestart) return 'needs_restart'
   const readOnly = origin && state.tree?.files.find((file) => file.path === origin.file)?.read_only
   if (readOnly) return readOnly

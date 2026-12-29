@@ -57,7 +57,7 @@ async fn a_new_name_joins_the_others() {
     assert_eq!(names.0.read("general.toml"), GENERAL.replace("\"1\"\n", "\"1\"\nB = \"2\"\n"));
     assert!(names.add(&["animation", "beziers", "soft"], json!([0, 0.5, 1, 1])).await.unwrap().applied);
     let text = names.0.read("umbriel-settings/animation.toml");
-    assert_eq!(text, "[animation.beziers]\nsoft = [0, 0.5, 1, 1]\n");
+    assert_eq!(text, "[animation.beziers]\nsoft = [0.0, 0.5, 1.0, 1.0]\n");
 }
 
 #[tokio::test]

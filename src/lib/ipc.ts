@@ -1,6 +1,7 @@
 import type { AppMessage } from '@/bindings/AppMessage'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
+import type { Display } from '@/bindings/Display'
 import type { Request } from '@/bindings/Request'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
@@ -30,6 +31,10 @@ export const ipc = {
   clearLeftover: () => invoke<ConfigState>('clear_leftover'),
   /** Leaves the setting as it is, and doesn't ask again. */
   forgetLeftover: () => invoke<void>('forget_leftover'),
+  /** The connected displays. */
+  listDisplays: () => invoke<Display[]>('list_displays'),
+  /** Null when the user cancels. */
+  chooseFile: (title: string, current: string | null) => invoke<string | null>('choose_file', { title, current }),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>
     listen<Theme>('theme-changed', (event) => callback(event.payload)),

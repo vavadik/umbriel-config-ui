@@ -150,12 +150,9 @@ fn a_file_without_write_permission_is_refused() {
 #[test]
 fn reset_removes_the_value_from_every_editable_file() {
     let main = format!("{MAIN}[appearance]\ncorner_radius = 11\nborder_width = 1\n");
-    let folder =
-        Folder::new(&[("general.toml", RADIUS_TEN), ("config.toml", &main), ("noctalia.toml", RADIUS_TEN)]);
-    let expected = [
-        file("general.toml", "[appearance]\n"),
-        file("config.toml", &main.replace("corner_radius = 11\n", "")),
-    ];
+    let folder = Folder::new(&[("general.toml", RADIUS_TEN), ("config.toml", &main), ("noctalia.toml", RADIUS_TEN)]);
+    let expected =
+        [file("general.toml", "[appearance]\n"), file("config.toml", &main.replace("corner_radius = 11\n", ""))];
     assert_eq!(folder.plan(vec![change(&RADIUS, Action::Reset)]).unwrap(), expected);
 }
 
@@ -168,7 +165,11 @@ fn several_changes_to_one_file_become_one_file_change() {
 
 #[test]
 fn numbers_follow_the_schema_type() {
-    let folder = Folder::new(&[("config.toml", APP_MAIN), ("umbriel-settings/index.toml", "include.files = [\"output.toml\"]\n"), ("umbriel-settings/output.toml", "")]);
+    let folder = Folder::new(&[
+        ("config.toml", APP_MAIN),
+        ("umbriel-settings/index.toml", "include.files = [\"output.toml\"]\n"),
+        ("umbriel-settings/output.toml", ""),
+    ]);
     let scale = ["output", "Dell U27.5 X", "scale"];
     let text = |value| folder.plan(vec![set(&scale, value)]).unwrap().remove(0).1;
     assert_eq!(text(json!(1)), "[output.\"Dell U27.5 X\"]\nscale = 1.0\n");
@@ -192,13 +193,8 @@ fn toml_text_is_parsed_as_one_value() {
 #[test]
 fn unknown_and_unsupported_paths_are_refused() {
     let folder = Folder::new(&[]);
-    let paths: [&[&str]; 5] = [
-        &["layout", "nope"],
-        &["include", "files"],
-        &["window_rule", "0", "opacity"],
-        &["layout"],
-        &[],
-    ];
+    let paths: [&[&str]; 5] =
+        [&["layout", "nope"], &["include", "files"], &["window_rule", "0", "opacity"], &["layout"], &[]];
     for path in paths {
         assert_eq!(folder.code(set(path, json!("x"))), MessageCode::SaveUnknownSetting, "{path:?}");
     }
@@ -206,12 +202,26 @@ fn unknown_and_unsupported_paths_are_refused() {
 
 #[test]
 fn a_group_and_a_plain_value_are_not_mixed() {
-    let factor = ["input", "mouse", "scroll_factor"];
     let part = ["input", "mouse", "scroll_factor", "horizontal"];
     let plain = Folder::new(&[("general.toml", "[input.mouse]\nscroll_factor = 2.0\n")]);
     assert_eq!(plain.code(set(&part, json!(1))), MessageCode::SaveNeedsManualEdit);
-    let table = Folder::new(&[("general.toml", "[input.mouse.scroll_factor]\nhorizontal = 2.0\n")]);
-    assert_eq!(table.code(toml(&factor, "1.0")), MessageCode::SaveNeedsManualEdit);
+}
+
+#[test]
+fn a_group_is_replaced_as_a_whole() {
+    let factor = ["input", "mouse", "scroll_factor"];
+    let both = json!({ "horizontal": 3, "vertical": 1.5 });
+    let plain = Folder::new(&[("general.toml", "[input.mouse]\nscroll_factor = 2.0 # fast\n")]);
+    let text = "[input.mouse]\nscroll_factor = { horizontal = 3.0, vertical = 1.5 } # fast\n";
+    assert_eq!(plain.plan(vec![set(&factor, both.clone())]).unwrap(), [file("general.toml", text)]);
+    let section = "[input.mouse.scroll_factor]\nhorizontal = 2.0 # wide\n";
+    let table = Folder::new(&[("general.toml", section)]);
+    let text = "[input.mouse.scroll_factor]\nhorizontal = 3.0 # wide\nvertical = 1.5\n";
+    assert_eq!(table.plan(vec![set(&factor, both)]).unwrap(), [file("general.toml", text)]);
+    let text = table.plan(vec![set(&factor, json!({ "vertical": 2 }))]).unwrap().remove(0).1;
+    assert_eq!(text, "[input.mouse.scroll_factor]\nvertical = 2.0\n");
+    // A single value has no place in a section.
+    assert_eq!(table.code(set(&factor, json!(1))), MessageCode::SaveNeedsManualEdit);
 }
 
 #[test]
@@ -229,4 +239,13 @@ fn undo_takes_references_away_first() {
     let names: Vec<_> = undo.iter().map(|change| change.path.file_name().unwrap().to_str().unwrap()).collect();
     assert_eq!(names, ["config.toml", "index.toml", "layout.toml"]);
     assert_eq!((undo[0].after.as_deref(), &undo[2].after), (Some(MAIN), &None));
+}
+
+#[test]
+fn resetting_a_group_removes_its_section() {
+    let section = "[input.mouse]\nnatural = true\n\n[input.mouse.scroll_factor]\nhorizontal = 2.0\n";
+    let folder = Folder::new(&[("general.toml", section)]);
+    let path = ["input", "mouse", "scroll_factor"].map(String::from).to_vec();
+    let change = Change { path, action: Action::Reset };
+    assert_eq!(folder.plan(vec![change]).unwrap(), [file("general.toml", "[input.mouse]\nnatural = true\n")]);
 }

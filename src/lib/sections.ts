@@ -5,7 +5,20 @@ import type { SchemaOption } from '@/bindings/SchemaOption'
 import { describe, humanize, type Description } from './descriptions'
 import { ENTRY, isContainer, isSamePath, NAME, splitSchemaPath } from './schema-path'
 
-export type ControlKind = 'switch' | 'number' | 'menu' | 'text' | 'color' | 'toml'
+export type ControlKind =
+  | 'switch'
+  | 'number'
+  | 'menu'
+  | 'text'
+  | 'color'
+  | 'path'
+  | 'mode'
+  | 'list'
+  | 'checks'
+  | 'point'
+  | 'kind'
+  | 'form'
+  | 'toml'
 
 export interface Setting {
   /** Real key names. In a list entry, the entry's position follows the list's name. */
@@ -21,6 +34,8 @@ export interface Setting {
   overridden: boolean
   /** The running Umbriel doesn't know this setting yet. */
   needsRestart: boolean
+  /** The keys a table may have, when the value can be a table or something simpler. */
+  fields: Setting[]
 }
 
 export interface Card {
@@ -213,7 +228,7 @@ class CardBuilder {
     }
   }
 
-  private setting({ node, path, value, labels }: Place, option: SchemaOption): Setting {
+  private setting({ node, path, value, labels }: Omit<Place, 'card'>, option: SchemaOption): Setting {
     const description = describe(node.schemaPath, this.locale)
     return {
       path,
@@ -225,6 +240,9 @@ class CardBuilder {
       origin: null,
       overridden: false,
       needsRestart: false,
+      fields: [...node.children]
+        .filter(([, child]) => child.option)
+        .map(([key, node]) => this.setting({ node, path: [...path, key], value: child(value, key), labels: [] }, node.option!)),
     }
   }
 
@@ -248,7 +266,7 @@ class CardBuilder {
   }
 }
 
-function controlFor({ type, values, format }: SchemaOption): ControlKind {
+export function controlFor({ path, type, values, format }: SchemaOption): ControlKind {
   switch (type) {
     case 'bool':
       return 'switch'
@@ -258,9 +276,28 @@ function controlFor({ type, values, format }: SchemaOption): ControlKind {
     case 'enum':
       return 'menu'
     case 'string':
-      return values && format !== 'path' ? 'menu' : 'text'
+      if (format === 'path') return 'path'
+      if (format === 'output_mode') return 'mode'
+      return values ? 'menu' : 'text'
     case 'color':
       return 'color'
+    case 'string_array':
+    case 'float_array':
+    case 'int_array':
+      if (path === `output.${NAME}.position`) return 'point'
+      // Four numbers mean nothing on their own; they get a curve editor later.
+      if (format === 'bezier') return 'toml'
+      return values ? 'checks' : 'list'
+    case 'enum_or_array':
+      return 'checks'
+    case 'string_or_string_array':
+      return 'list'
+    case 'int_or_string':
+    case 'int_or_string_array':
+      return 'kind'
+    case 'float_or_table':
+    case 'string_or_table':
+      return 'form'
     default:
       return 'toml'
   }

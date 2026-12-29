@@ -49,6 +49,35 @@ pub struct Output {
     pub transform: String,
     #[serde(default)]
     pub modes: Vec<Mode>,
+    #[serde(default)]
+    pub make: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub serial: Option<String>,
+}
+
+/// A connected display, for choosing one of its modes or its name.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct Display {
+    pub name: String,
+    pub config_name: Option<String>,
+    /// "make model serial", which Umbriel accepts as a name too.
+    pub description: String,
+    /// As the config writes them, such as `2560x1440@143.912`.
+    pub modes: Vec<String>,
+}
+
+impl From<&Output> for Display {
+    fn from(output: &Output) -> Self {
+        let parts = [&output.make, &output.model, &output.serial];
+        let parts: Vec<&str> =
+            parts.into_iter().flatten().map(String::as_str).filter(|part| !part.is_empty()).collect();
+        let mut modes: Vec<String> = output.modes.iter().map(Mode::text).collect();
+        modes.dedup();
+        Self { name: output.name.clone(), config_name: output.config_name.clone(), description: parts.join(" "), modes }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -58,6 +87,14 @@ pub struct Mode {
     pub refresh_mhz: u32,
     pub current: bool,
     pub preferred: bool,
+}
+
+impl Mode {
+    pub fn text(&self) -> String {
+        let Self { width, height, refresh_mhz, .. } = self;
+        let size = format!("{width}x{height}");
+        if *refresh_mhz == 0 { size } else { format!("{size}@{}", f64::from(*refresh_mhz) / 1000.0) }
+    }
 }
 
 /// Runs the `umbriel` command.
@@ -149,10 +186,9 @@ impl UmbrielCli {
             Ok(Err(error)) if error.kind() == ErrorKind::NotFound => {
                 Err(AppMessage::new(MessageCode::UmbrielNotInstalled, []))
             }
-            Ok(Err(error)) => Err(AppMessage::new(
-                MessageCode::UmbrielFailed,
-                [("command", &joined), ("detail", &error.to_string())],
-            )),
+            Ok(Err(error)) => {
+                Err(AppMessage::new(MessageCode::UmbrielFailed, [("command", &joined), ("detail", &error.to_string())]))
+            }
             Ok(Ok(output)) => Ok(output),
         }
     }
@@ -167,17 +203,11 @@ fn failure(args: &[&str], output: &Finished) -> AppMessage {
     if stderr.contains("malformed response") {
         return AppMessage::new(MessageCode::UmbrielTimedOut, [("command", &args.join(" "))]);
     }
-    AppMessage::new(
-        MessageCode::UmbrielFailed,
-        [("command", &args.join(" ")), ("detail", stderr.trim())],
-    )
+    AppMessage::new(MessageCode::UmbrielFailed, [("command", &args.join(" ")), ("detail", stderr.trim())])
 }
 
 fn parse<T: DeserializeOwned>(args: &[&str], output: &Finished) -> Result<T, AppMessage> {
     serde_json::from_slice(&output.stdout).map_err(|error| {
-        AppMessage::new(
-            MessageCode::UmbrielBadOutput,
-            [("command", &args.join(" ")), ("detail", &error.to_string())],
-        )
+        AppMessage::new(MessageCode::UmbrielBadOutput, [("command", &args.join(" ")), ("detail", &error.to_string())])
     })
 }

@@ -27,6 +27,7 @@ async function open({ leftover = null as string[] | null, refuse = null as AppMe
       if (command === 'load_config') return state
       if (command === 'current_theme') return null
       if (command === 'leftover_trial') return leftover
+      if (command === 'list_displays') return []
       calls.push([command, payload])
       if (command === 'start_trial') {
         if (refuse) throw refuse

@@ -4,11 +4,7 @@ use super::lists::is_group;
 use super::*;
 
 /// The new file texts, in write order: a file comes before the files that include it.
-pub fn plan_changes(
-    config: &LoadedConfig,
-    schema: &Schema,
-    changes: &[Change],
-) -> Result<Vec<FileChange>, AppMessage> {
+pub fn plan_changes(config: &LoadedConfig, schema: &Schema, changes: &[Change]) -> Result<Vec<FileChange>, AppMessage> {
     let mut plan = Plan::new(config);
     plan.values(schema, changes)?;
     Ok(plan.finish())
@@ -36,7 +32,7 @@ impl<'a> Plan<'a> {
             let option = option.ok_or_else(|| message(MessageCode::SaveUnknownSetting, [("path", &path.join("."))]))?;
             match new_value(option, path, &change.action)? {
                 Some(value) => self.set(path, value)?,
-                None => self.reset(path)?,
+                None => self.reset(path, option.kind.ends_with("_or_table"))?,
             }
         }
         Ok(())
@@ -68,15 +64,24 @@ impl<'a> Plan<'a> {
         }
     }
 
-    fn reset(&mut self, path: &[String]) -> Result<(), AppMessage> {
+    fn reset(&mut self, path: &[String], is_mixed: bool) -> Result<(), AppMessage> {
         let setting = |(_, text): &(&PathBuf, &String)| editor::is_set(text, path);
         let files: Vec<&PathBuf> = self.config.texts.iter().filter(setting).map(|(file, _)| file).collect();
-        let editable: Vec<PathBuf> =
-            files.iter().filter(|file| !self.is_read_only(&file.display().to_string())).map(|&file| file.clone()).collect();
+        let editable: Vec<PathBuf> = files
+            .iter()
+            .filter(|file| !self.is_read_only(&file.display().to_string()))
+            .map(|&file| file.clone())
+            .collect();
         if let (Some(file), true) = (files.first(), editable.is_empty()) {
             return Err(message(MessageCode::SaveReadOnly, [("file", &file.display().to_string())]));
         }
-        editable.iter().try_for_each(|file| self.edit(file, Edit::Remove { path: path.to_vec() }))
+        editable.iter().try_for_each(|file| {
+            // A keybind with options may be a section of its own.
+            self.change(file, path, |text| match editor::value_in(text, path) {
+                None if is_mixed => editor::remove_named(text, path),
+                _ => editor::apply(text, &[Edit::Remove { path: path.to_vec() }]),
+            })
+        })
     }
 
     pub(super) fn include_app_file(&mut self, name: &str) -> Result<(), AppMessage> {
@@ -122,7 +127,9 @@ impl<'a> Plan<'a> {
         };
         let name = file.display().to_string();
         let text = change(&text).map_err(|error| match error {
-            EditError::NotATable(_) | EditError::LosesComment | EditError::Split | EditError::Inline => needs_manual_edit(path, &name),
+            EditError::NotATable(_) | EditError::LosesComment | EditError::Split | EditError::Inline => {
+                needs_manual_edit(path, &name)
+            }
             EditError::Invalid(_) | EditError::Unexpected => message(MessageCode::SaveGuardFailed, [("file", &name)]),
         })?;
         self.files.insert(file.to_path_buf(), (before, text));
@@ -163,10 +170,21 @@ pub(crate) fn new_value(option: &SchemaOption, path: &[String], action: &Action)
                 "int" => whole_number(value).map(Value::from),
                 "float" => value.as_f64().map(Value::from),
                 "string" | "enum" | "color" => value.as_str().map(Value::from),
+                // Umbriel reads 1 and 1.0 alike, but only the second looks like it may have a fraction.
+                "float_array" | "float_or_table" => from_json(&with_fractions(value)),
                 _ => from_json(value),
             };
             converted.map(Some).ok_or_else(|| bad(format!("{value} ≠ {}", option.kind)))
         }
+    }
+}
+
+fn with_fractions(value: &Json) -> Json {
+    match value {
+        Json::Number(number) => number.as_f64().map_or(Json::Null, Json::from),
+        Json::Array(items) => items.iter().map(with_fractions).collect(),
+        Json::Object(fields) => fields.iter().map(|(key, value)| (key.clone(), with_fractions(value))).collect(),
+        value => value.clone(),
     }
 }
 

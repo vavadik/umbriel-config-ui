@@ -20,7 +20,7 @@ use crate::message::{AppMessage, MessageCode};
 use crate::request::{NameChange, Request};
 use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
 use crate::state::{ConfigState, Loaded, list_in, load_state, same_value, user_config_path, value_at};
-use crate::umbriel::UmbrielCli;
+use crate::umbriel::{Display, UmbrielCli};
 
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -74,6 +74,10 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 impl Session {
+    pub async fn displays(&self) -> Result<Vec<Display>, AppMessage> {
+        Ok(self.cli.outputs().await?.iter().map(Display::from).collect())
+    }
+
     pub fn new(cli: UmbrielCli, env: Env, state_folder: PathBuf) -> Self {
         Self {
             cli,
@@ -129,9 +133,8 @@ impl Session {
         }
         write(&step.changes, inner.backup.as_deref())?;
         let step = inner.undo.pop().expect("checked above");
-        let mut applied = self
-            .confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path))))
-            .await;
+        let mut applied =
+            self.confirm(|values| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path)))).await;
         let state = self.read_back(inner).await.ok();
         if let (Some(live), [(path, _)]) = (step.live, step.values.as_slice()) {
             applied &= self.settle(inner, path, Some(live)).await.is_ok();
@@ -160,15 +163,15 @@ impl Session {
         let failed = |file: String, detail: String| {
             AppMessage::new(MessageCode::SaveWriteFailed, [("file", &file), ("detail", &detail)])
         };
-        let target = user_config_path(&*self.env)
-            .ok_or_else(|| failed("config.toml".into(), "HOME is not set".into()))?;
+        let target =
+            user_config_path(&*self.env).ok_or_else(|| failed("config.toml".into(), "HOME is not set".into()))?;
         let name = target.display().to_string();
         let exists = || AppMessage::new(MessageCode::ConfigExists, [("file", &name)]);
         if state.is_user_config {
             return Err(exists());
         }
-        let text = fs::read(&state.config_path)
-            .map_err(|error| failed(state.config_path.clone(), error.to_string()))?;
+        let text =
+            fs::read(&state.config_path).map_err(|error| failed(state.config_path.clone(), error.to_string()))?;
         let created = target.parent().map_or(Ok(()), fs::create_dir_all);
         // Fails when there is a file, even one that Umbriel doesn't use yet.
         match created.and_then(|()| create(&target, &text)) {
@@ -216,8 +219,7 @@ impl Session {
         inner.loaded = None;
         let env = self.env.clone();
         let mut loaded = load_state(&self.cli, &move |name| env(name)).await?;
-        loaded.state.undo =
-            inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
+        loaded.state.undo = inner.undo.last().map(|step| step.values.iter().map(|(path, _)| path.clone()).collect());
         self.loaded.notify_one();
         Ok(inner.loaded.insert(loaded).state.clone())
     }

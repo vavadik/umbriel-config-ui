@@ -2,6 +2,8 @@ pub mod backup;
 pub mod config_tree;
 pub mod display;
 pub mod editor;
+#[cfg(target_os = "linux")]
+mod files;
 pub mod message;
 pub mod request;
 pub mod save;
@@ -27,7 +29,7 @@ use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
 use state::ConfigState;
 use theme::{Theme, watch_theme};
-use umbriel::UmbrielCli;
+use umbriel::{Display, UmbrielCli};
 
 const UMBRIEL: &str = "umbriel";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -88,6 +90,18 @@ async fn clear_leftover(session: State<'_, Arc<Session>>) -> Result<ConfigState,
 async fn forget_leftover(session: State<'_, Arc<Session>>) -> Result<(), ()> {
     session.forget_leftover().await;
     Ok(())
+}
+
+/// The connected displays, also those that are turned off.
+#[tauri::command]
+async fn list_displays(session: State<'_, Arc<Session>>) -> Result<Vec<Display>, AppMessage> {
+    session.displays().await
+}
+
+/// None when the user cancels.
+#[tauri::command]
+async fn choose_file(window: tauri::WebviewWindow, title: String, current: Option<String>) -> Option<String> {
+    files::choose(window, title, current).await
 }
 
 fn new_session() -> Session {
@@ -196,6 +210,8 @@ pub fn run() {
             clear_leftover,
             forget_leftover,
             current_theme,
+            list_displays,
+            choose_file,
             smooth_scrolling,
             set_smooth_scrolling,
             restart

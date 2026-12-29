@@ -47,6 +47,37 @@
       "alpha": "Opacity"
     }
   },
+  "control": {
+    "list": {
+      "add": "Add",
+      "entry": "{setting}: entry {number}",
+      "new": "{setting}: new entry",
+      "drag": "Drag entry {number}",
+      "up": "Move entry {number} up",
+      "down": "Move entry {number} down",
+      "remove": "Remove entry {number}"
+    },
+    "point": {
+      "x": "X",
+      "y": "Y",
+      "labelX": "{setting}: X",
+      "labelY": "{setting}: Y"
+    },
+    "kind": {
+      "label": "{setting}: kind",
+      "position": "Position",
+      "name": "Name",
+      "count": "Number",
+      "names": "Names"
+    },
+    "form": {
+      "more": "More options",
+      "less": "Fewer options"
+    },
+    "path": {
+      "choose": "Choose…"
+    }
+  },
   "sections": {
     "appearance": "Appearance",
     "colors": "Colors",
@@ -71,7 +102,7 @@
     "empty": "Nothing is set here.",
     "noChanges": "You have no changes here.",
     "mismatch": "These entries come from your files, but they differ from what Umbriel is using. Fix any config errors, then reload.",
-    "later": "Lists and keybinds can't be changed here yet."
+    "later": "Lists can't be changed here yet."
   },
   "search": {
     "none": "No settings match \"{query}\".",
