@@ -107,15 +107,15 @@ test('a spring needs both numbers', async () => {
   ])
 })
 
-test('a curve needs its numbers', async () => {
+test('a new curve starts with a shape', async () => {
   const { app, saves } = await open('Animation', [])
   await start(app, 'Add curve')
-  await type(field(app, 'Name'), 'mine')
   expect(canAdd(app)).toBe(false)
-  await type(field(app, 'Numbers'), '[0.1, 0.2, 0.3, 1]')
+  await type(field(app, 'Name'), 'mine')
+  await type(field(app, 'First point: X'), '0.1')
   await add(app)
   expect(saves).toEqual([
-    { kind: 'name', value: { kind: 'add', path: ['animation', 'beziers', 'mine'], value: [0.1, 0.2, 0.3, 1] } },
+    { kind: 'name', value: { kind: 'add', path: ['animation', 'beziers', 'mine'], value: [0.1, 0.1, 0.25, 1] } },
   ])
 })
 

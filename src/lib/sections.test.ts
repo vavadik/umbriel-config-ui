@@ -92,10 +92,10 @@ test('controls follow the schema type', () => {
   expect(control('input.mouse.scroll_factor')).toBe('form')
 })
 
-test('only curves are still written as TOML', () => {
+test('nothing is written as TOML', () => {
   const isGroup = (option: SchemaOption) => isContainer(option) || option.type === 'array_of_tables'
   const toml = schema.options.filter((option) => !isGroup(option) && controlFor(option) === 'toml')
-  expect(toml.map((option) => option.path)).toEqual(['animation.beziers.<name>'])
+  expect(toml.map((option) => option.path)).toEqual([])
 })
 
 test('second-level tables become cards', () => {

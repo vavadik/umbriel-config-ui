@@ -15,6 +15,7 @@ const values: Record<ControlKind, unknown> = {
   list: ['x', 'y'],
   checks: ['a'],
   point: [1, 2],
+  bezier: [0.2, 0, 0, 1],
   kind: 3,
   form: 1.5,
   path: '/x',

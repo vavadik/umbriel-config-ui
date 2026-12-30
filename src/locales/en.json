@@ -71,6 +71,22 @@
       "count": "Number",
       "names": "Names"
     },
+    "curve": {
+      "first": "First point",
+      "second": "Second point",
+      "field": "{point}: {axis}",
+      "at": "X {x}, Y {y}",
+      "start": "Start from",
+      "play": "Play",
+      "readyMade": {
+        "linear": "Linear",
+        "ease": "Ease",
+        "easeIn": "Ease in",
+        "easeOut": "Ease out",
+        "easeInOut": "Ease in and out",
+        "overshoot": "Overshoot"
+      }
+    },
     "form": {
       "more": "More options",
       "less": "Fewer options"
@@ -204,13 +220,12 @@
     "fields": {
       "name": "Name",
       "value": "Value",
-      "numbers": "Numbers",
+      "shape": "Shape",
       "app": "App ID",
       "shortcut": "Shortcut",
       "keys": "Keys"
     },
     "help": {
-      "curve": "Four numbers for a cubic Bézier curve, such as [0.25, 0.1, 0.25, 1].",
       "display": "Its settings appear once it is added.",
       "shortcut": "The app decides what its shortcuts are called."
     }

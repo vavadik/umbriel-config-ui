@@ -16,6 +16,7 @@ export type ControlKind =
   | 'list'
   | 'checks'
   | 'point'
+  | 'bezier'
   | 'kind'
   | 'form'
   | 'name'
@@ -371,8 +372,7 @@ export function controlFor({ path, type, values, format }: SchemaOption): Contro
     case 'float_array':
     case 'int_array':
       if (path === `output.${NAME}.position`) return 'point'
-      // Four numbers mean nothing on their own; they get a curve editor later.
-      if (format === 'bezier') return 'toml'
+      if (format === 'bezier') return 'bezier'
       return values ? 'checks' : 'list'
     case 'enum_or_array':
       return 'checks'
