@@ -15,7 +15,7 @@ import { useConfigStore } from '@/stores/config'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ setting: Setting }>()
+const props = defineProps<{ setting: Setting; /** Used instead of saving a reset. */ run?: () => void }>()
 const { t } = useI18n()
 const config = useConfigStore()
 
@@ -34,7 +34,8 @@ function start() {
 defineExpose({ start })
 
 function reset() {
-  void config.save(props.setting, { kind: 'reset' })
+  if (props.run) props.run()
+  else void config.save(props.setting, { kind: 'reset' })
 }
 </script>
 

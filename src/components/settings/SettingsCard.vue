@@ -35,7 +35,9 @@ const open = defineModel<boolean>('open', { required: true })
     >
       <!-- Padding of the animated element itself would never shrink away. -->
       <div class="px-3.5 pb-2" :class="{ 'pt-2': !card.title }">
-        <SettingRow v-for="setting in card.settings" :key="setting.path.join('\n')" :setting="setting" />
+        <slot>
+          <SettingRow v-for="setting in card.settings" :key="setting.path.join('\n')" :setting="setting" />
+        </slot>
         <NamedEntries v-for="names in card.names" :key="names.schemaPath" :names="names" class="py-1" />
         <ListPage v-for="list in card.lists" :key="list.list.join('.')" :list="list" :title="list.title" class="mt-2" />
       </div>

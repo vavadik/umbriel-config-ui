@@ -3,7 +3,7 @@ import type { Change } from '@/bindings/Change'
 import type { Display } from '@/bindings/Display'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import { attach, automaticPositions, logicalSize, problems as problemsOf, resized, type Box } from '@/lib/arrange'
-import { resolveMode, sectionOf, type UsedSection } from '@/lib/displays'
+import { notConnected, resolveMode, sectionOf, type UsedSection } from '@/lib/displays'
 import type { Failure } from '@/lib/ipc'
 import { isSame } from '@/lib/json'
 import { defineStore } from 'pinia'
@@ -32,6 +32,12 @@ export const useDisplaysStore = defineStore('displays', () => {
   function sectionFor(display: Display): UsedSection {
     return sectionOf(display, displays.value, sections.value, choices.get(display.name))
   }
+
+  /** Sections without a connected display, and those that Umbriel doesn't look at. */
+  const others = computed(() => [
+    ...notConnected(sections.value, displays.value),
+    ...displays.value.flatMap((display) => sectionFor(display).ignored ?? []),
+  ])
 
   /** What the config says, or null. */
   function saved(display: Display, key: string): JsonValue {
@@ -211,7 +217,7 @@ export const useDisplaysStore = defineStore('displays', () => {
     boxes,
     problems,
     waiting,
-    sections,
+    others,
     sectionFor,
     chosen,
     shown,

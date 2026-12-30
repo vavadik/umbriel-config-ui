@@ -8,7 +8,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ApplyBar from './ApplyBar.vue'
 import DisplayCanvas from './DisplayCanvas.vue'
+import DisplayGroups from './DisplayGroups.vue'
 
+defineProps<{ onlyChanged: boolean }>()
 const { t } = useI18n()
 const config = useConfigStore()
 const store = useDisplaysStore()
@@ -65,6 +67,7 @@ function explain(problem: Problem): string {
       </Button>
     </div>
   </div>
+  <DisplayGroups v-if="store.selected" :display="store.selected" :only-changed="onlyChanged" />
   <slot />
   <ApplyBar v-if="canSave" />
 </template>

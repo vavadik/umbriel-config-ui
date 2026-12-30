@@ -306,7 +306,60 @@
       "position": "position"
     },
     "discard": "Discard",
-    "apply": "Apply"
+    "apply": "Apply",
+    "isAutomatic": "Automatic",
+    "resolution": "Resolution",
+    "resolutionHelp": "How many pixels the display shows",
+    "rate": "Refresh rate",
+    "rateHelp": "How often the picture changes in a second",
+    "automaticRate": "Automatic",
+    "hertz": "{rate} Hz",
+    "percent": "{value}%",
+    "highest_resolution": "Always the highest resolution",
+    "highest_refresh": "Always the highest refresh rate",
+    "custom": "Custom…",
+    "invalidMode": "Enter a resolution like 2560x1440, or 2560x1440{'@'}100 with a refresh rate.",
+    "transforms": {
+      "normal": "None",
+      "90": "90°",
+      "180": "180°",
+      "270": "270°",
+      "flipped": "Mirrored",
+      "flipped-90": "Mirrored, 90°",
+      "flipped-180": "Mirrored, 180°",
+      "flipped-270": "Mirrored, 270°"
+    },
+    "now": "{resolution} at {rate} Hz",
+    "nowOn": "On",
+    "nowOff": "Off",
+    "hdrOn": "HDR on",
+    "hdrOff": "HDR off",
+    "byMonitor": "These settings follow this monitor to any port.",
+    "byPort": "These settings belong to the port {port}, whatever is connected to it.",
+    "ignored": "Your settings for {name} are ignored, because these are for the same display.",
+    "showIgnored": "Show them",
+    "new": "This display has no settings yet",
+    "newHelp": "Should they follow the monitor to any port, or stay with the port {port}?",
+    "follow": {
+      "monitor": "Follow the monitor",
+      "port": "Stay with the port"
+    },
+    "groups": {
+      "display": "Display",
+      "color": "HDR and color",
+      "gaming": "Gaming",
+      "workspaces": "Workspaces and layout",
+      "effects": "Effects",
+      "other": "Other"
+    },
+    "limit": {
+      "noHdr": "This display doesn't support HDR.",
+      "onlyHdr": "Changes nothing while HDR is off.",
+      "noVrr": "This display doesn't support it.",
+      "needsProfile": "Changes nothing without a color profile.",
+      "onlyDynamic": "Changes nothing while the workspaces are fixed."
+    },
+    "others": "Settings of other displays"
   },
   "page": {
     "empty": "Nothing is set here.",

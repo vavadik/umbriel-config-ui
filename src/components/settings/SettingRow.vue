@@ -17,7 +17,21 @@ import FileLabel from './FileLabel.vue'
 import MessageBox from './MessageBox.vue'
 import ResetButton from './ResetButton.vue'
 
-const props = defineProps<{ setting: Setting; showPath?: boolean; /** For a field of a list entry. */ removable?: boolean }>()
+const props = defineProps<{
+  setting: Setting
+  showPath?: boolean
+  /** For a field of a list entry. */
+  removable?: boolean
+  /** Why it changes nothing right now. */
+  limit?: string
+  /** It can't be used at all. */
+  off?: boolean
+  badges?: string[]
+  /** Used instead of saving a reset. Null when there is nothing to reset. */
+  reset?: (() => void) | null
+}>()
+/** Replaces the usual control. */
+defineSlots<{ control?: (props: { disabled: boolean }) => unknown }>()
 const emit = defineEmits<{ remove: [] }>()
 const { t } = useI18n()
 const config = useConfigStore()
@@ -46,6 +60,7 @@ const reason = computed(() => {
   const file = props.setting.origin?.file.split('/').at(-1)
   return blocked.value && shown.includes(blocked.value) ? t(`setting.blocked.${blocked.value}`, { file }) : null
 })
+const isDisabled = computed(() => !!blocked.value || isBusy.value || !!props.off)
 const error = computed(() => config.errorOf(props.setting))
 
 const value = computed(() => (isDraft.value ? (props.setting.value ?? props.setting.option.default) : config.valueOf(props.setting)))
@@ -78,7 +93,8 @@ function remove() {
           </NamedLabel>
           <span v-else class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
           <FileLabel v-if="setting.origin" :file="setting.origin.file" :line="setting.origin.line" />
-          <ResetButton v-if="setting.origin && !blocked" ref="resetButton" :setting="setting" />
+          <ResetButton v-if="setting.origin && !blocked && reset !== null" ref="resetButton" :setting="setting" :run="reset" />
+          <Badge v-for="badge in badges" :key="badge" variant="outline">{{ badge }}</Badge>
           <Button v-if="removable" size="xs" variant="ghost" class="-my-0.5" @click="remove">
             {{ t('list.removeSetting') }}
           </Button>
@@ -92,13 +108,16 @@ function remove() {
           <Badge v-else-if="setting.description.restart" variant="outline">{{ t('setting.restart') }}</Badge>
         </div>
         <div v-if="help" class="text-muted-foreground">{{ help }}</div>
+        <div v-if="limit" data-limit>{{ limit }}</div>
         <div v-if="reason">{{ reason }}</div>
         <code v-if="showPath" class="text-muted-foreground text-xs wrap-anywhere">{{ setting.path.join('.') }}</code>
       </div>
+      <div v-if="$slots.control" class="shrink-0"><slot name="control" :disabled="isDisabled" /></div>
       <ValueControl
+        v-else
         :setting="setting"
         :value="value"
-        :disabled="!!blocked || isBusy"
+        :disabled="isDisabled"
         class="shrink-0"
         @change="change"
         @toml="(text) => save({ kind: 'set_toml', value: text })"

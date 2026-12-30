@@ -35,6 +35,13 @@ onMounted(async () => {
   isReady.value = true
 })
 
+/** Those of the connected displays are drawn in another way. */
+const cards = computed(() => {
+  if (!hasDisplays.value) return props.section.cards
+  const others = new Set(displays.others)
+  return props.section.cards.filter((card) => !isNamed(card.schemaPath) || others.has(card.path[1]!))
+})
+
 const hasKeybinds = computed(() => props.section.topLevel.includes('keybinds'))
 
 /** The section's own name is enough for its only list. */
@@ -44,7 +51,7 @@ function titleOf(card: Card, list: EntryList): string | null {
 
 const groups = computed(() => {
   const cards = props.section.cards.filter((card) => card.title && isShown(card))
-  return cards.length > 1 && !hasDisplays.value ? cards : []
+  return cards.length > 1 ? cards : []
 })
 /** Cards the user opened or closed. */
 const toggled = reactive(new Map<string, boolean>())
@@ -72,39 +79,56 @@ async function toggle(card: Card) {
   </h2>
   <FilesPage v-if="section.id === 'files'" />
   <template v-else-if="isReady">
-    <DisplaysPage v-if="hasDisplays" />
-    <div v-if="groups.length" role="group" :aria-label="t('app.cards')" class="mb-6 flex flex-wrap gap-1">
-      <Button
-        v-for="card in groups"
-        :key="card.id"
-        size="sm"
-        :variant="isOpen(card) ? 'default' : 'outline'"
-        :aria-expanded="isOpen(card)"
-        :aria-controls="`card-${card.id}`"
-        @click="toggle(card)"
-      >
-        {{ card.title }}
-      </Button>
-    </div>
-    <p v-if="!hasKeybinds && !hasDisplays && !section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
-      {{ onlyChanged ? t('page.noChanges') : t('page.empty') }}
-    </p>
-    <KeybindsPage v-if="hasKeybinds" :section="section" class="mb-6" />
-    <div class="flex flex-col gap-2.5">
-      <SettingsCard
-        v-for="card in section.cards.filter(isShown)"
-        :id="`card-${card.id}`"
-        :key="card.id"
-        :card="card"
-        :open="isOpen(card)"
-        @update:open="toggled.set(card.id, $event)"
-      />
-      <template v-for="card in section.cards" :key="card.id">
-        <template v-if="!isShown(card)">
-          <ListPage v-for="list in card.lists" :key="list.list.join('.')" :list="list" :title="titleOf(card, list)" />
+    <DisplaysPage v-if="hasDisplays" :only-changed="onlyChanged">
+      <h3 v-if="cards.some(isShown)" class="mt-6 text-base font-semibold">{{ t('displays.others') }}</h3>
+      <div class="mt-2.5 flex flex-col gap-2.5">
+        <SettingsCard
+          v-for="card in cards.filter(isShown)"
+          :id="`card-${card.id}`"
+          :key="card.id"
+          :card="card"
+          :open="isOpen(card)"
+          @update:open="toggled.set(card.id, $event)"
+        />
+        <template v-for="card in cards" :key="card.id">
           <NamedEntries v-for="names in card.names" :key="names.schemaPath" :names="names" />
         </template>
-      </template>
-    </div>
+      </div>
+    </DisplaysPage>
+    <template v-else>
+      <div v-if="groups.length" role="group" :aria-label="t('app.cards')" class="mb-6 flex flex-wrap gap-1">
+        <Button
+          v-for="card in groups"
+          :key="card.id"
+          size="sm"
+          :variant="isOpen(card) ? 'default' : 'outline'"
+          :aria-expanded="isOpen(card)"
+          :aria-controls="`card-${card.id}`"
+          @click="toggle(card)"
+        >
+          {{ card.title }}
+        </Button>
+      </div>
+      <p v-if="!hasKeybinds && !section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
+        {{ onlyChanged ? t('page.noChanges') : t('page.empty') }}
+      </p>
+      <KeybindsPage v-if="hasKeybinds" :section="section" class="mb-6" />
+      <div class="flex flex-col gap-2.5">
+        <SettingsCard
+          v-for="card in section.cards.filter(isShown)"
+          :id="`card-${card.id}`"
+          :key="card.id"
+          :card="card"
+          :open="isOpen(card)"
+          @update:open="toggled.set(card.id, $event)"
+        />
+        <template v-for="card in section.cards" :key="card.id">
+          <template v-if="!isShown(card)">
+            <ListPage v-for="list in card.lists" :key="list.list.join('.')" :list="list" :title="titleOf(card, list)" />
+            <NamedEntries v-for="names in card.names" :key="names.schemaPath" :names="names" />
+          </template>
+        </template>
+      </div>
+    </template>
   </template>
 </template>

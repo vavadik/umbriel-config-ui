@@ -207,3 +207,236 @@ test("without Umbriel's answer the page shows the sections of the files", async 
   expect(drawn(app)).toHaveLength(0)
   expect(app.find('[id="card-output.DP-1"]').exists()).toBe(true)
 })
+
+const options = () => [...document.querySelectorAll('[role=option]')].map((option) => option.textContent!.trim())
+async function openMenu(app: VueWrapper, label: string) {
+  await app.get(`main button[aria-label="${label}"]`).trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+}
+async function choose(app: VueWrapper, label: string, option: string) {
+  await openMenu(app, label)
+  const item = [...document.querySelectorAll<HTMLElement>('[role=option]')].find((item) => item.textContent!.trim() === option)!
+  item.focus()
+  item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve))
+}
+const shown = (app: VueWrapper, label: string) => app.get(`main button[aria-label="${label}"]`).text()
+const type = async (app: VueWrapper, label: string, text: string) => {
+  const input = app.get(`main input[aria-label="${label}"]`)
+  await input.setValue(text)
+  await input.trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+}
+const row = (app: VueWrapper, label: string) => {
+  const isIt = (row: { find: VueWrapper['find'] }) => row.find('.font-semibold').text() === label
+  return app.findAll('[data-setting]').find((row) => isIt(row as never))!
+}
+/** Applies what waits and gives back the changes. */
+async function applied(app: VueWrapper, trials: DisplayTrial[]) {
+  await buttonIn(app, 'Apply').trigger('click')
+  await flushPromises()
+  return trials.at(-1)!.changes.map(({ path, action }) => [path.slice(1).join('.'), action.kind === 'set' ? action.value : null])
+}
+
+describe('the Display group', () => {
+  test('resolution and refresh rate are separate', async () => {
+    const { app, trials } = await open()
+    expect(shown(app, 'Resolution')).toBe('3840 × 2160')
+    expect(shown(app, 'Refresh rate')).toBe('143.999 Hz')
+    await openMenu(app, 'Refresh rate')
+    expect(options()).toEqual(['143.999 Hz', '59.997 Hz'])
+    await choose(app, 'Refresh rate', '59.997 Hz')
+    expect(shown(app, 'Refresh rate')).toBe('59.997 Hz')
+    await choose(app, 'Resolution', '2560 × 1440')
+    expect(shown(app, 'Refresh rate')).toBe('143.999 Hz')
+    expect(await applied(app, trials)).toEqual([[`${VISTA}.mode`, '2560x1440@143.999']])
+  })
+
+  test.each([
+    ['Always the highest refresh rate', 'highest_refresh'],
+    ['Always the highest resolution', 'highest_resolution'],
+  ])('%s', async (option, value) => {
+    const { app, trials } = await open()
+    await choose(app, 'Resolution', option)
+    expect(shown(app, 'Resolution')).toBe(option)
+    expect(shown(app, 'Refresh rate')).toBe('Automatic')
+    expect(app.get('main button[aria-label="Refresh rate"]').attributes('disabled')).toBeDefined()
+    expect(await applied(app, trials)).toEqual([[`${VISTA}.mode`, value]])
+  })
+
+  test('a custom mode', async () => {
+    const { app, trials } = await open()
+    await choose(app, 'Resolution', 'Custom…')
+    expect(document.activeElement).toBe(app.get('main input[aria-label="Resolution"]').element)
+    await type(app, 'Resolution', 'big')
+    expect(row(app, 'Resolution').get('[role=alert]').text()).toContain('2560x1440@100')
+    await type(app, 'Resolution', '2560x1440@100')
+    expect(shown(app, 'Resolution')).toBe('2560 × 1440')
+    expect(shown(app, 'Refresh rate')).toBe('100 Hz')
+    expect(await applied(app, trials)).toEqual([[`${VISTA}.mode`, '2560x1440@100']])
+  })
+
+  test("a mode the display doesn't list stays visible", async () => {
+    const { app } = await open({ [VISTA]: { mode: '5120x2880@75' } })
+    expect(shown(app, 'Resolution')).toBe('5120 × 2880')
+    expect(shown(app, 'Refresh rate')).toBe('75 Hz')
+  })
+
+  test('scale', async () => {
+    const { app, trials } = await open()
+    await openMenu(app, 'Scale')
+    expect(options()).toEqual(['100%', '125%', '150%', '175%', '200%', '250%', '300%', 'Custom…'])
+    await choose(app, 'Scale', 'Custom…')
+    await type(app, 'Scale', '500')
+    expect(row(app, 'Scale').get('[role=alert]').text()).toContain('between 25 and 400')
+    await type(app, 'Scale', '110%')
+    expect(shown(app, 'Scale')).toBe('110%')
+    expect(await applied(app, trials)).toEqual([[`${VISTA}.scale`, 1.1]])
+  })
+
+  test('rotation', async () => {
+    const { app, trials } = await open()
+    await choose(app, 'Rotation', '90°')
+    expect(await applied(app, trials)).toEqual([[`${VISTA}.transform`, '90']])
+  })
+
+  test('position', async () => {
+    const { app } = await open()
+    expect(row(app, 'Position').text()).toContain('Automatic')
+    await type(app, 'Position: X', '-2560')
+    expect(at(app, 'DP-1')).toBe('Acme Vista 27, at -2560, 0')
+    expect(row(app, 'Position').text()).toContain('Not applied yet')
+    expect(row(app, 'Position').text()).not.toContain('Automatic')
+  })
+
+  test('Reset waits too', async () => {
+    const { app, trials, saves } = await open(placed)
+    await row(app, 'Scale').findAll('button').find((button) => button.text() === 'Reset')!.trigger('click')
+    expect(shown(app, 'Scale')).toBe('100%')
+    expect(row(app, 'Scale').text()).toContain('Not applied yet')
+    expect(row(app, 'Scale').text()).not.toContain('Reset')
+    expect((await applied(app, trials))[0]).toEqual([`${VISTA}.scale`, null])
+    expect(saves).toEqual([])
+  })
+
+  test('a display that is off has no position', async () => {
+    const { app } = await open()
+    await app.get('[data-off] button').trigger('click')
+    expect(row(app, 'Use this display').exists()).toBe(true)
+    expect(row(app, 'Position')).toBeUndefined()
+  })
+
+  test('says what is active now', async () => {
+    const { app } = await open({}, [{ ...threeDisplays()[0]!, hdr_active: true }])
+    expect(app.get('[data-now]').text()).toBe('3840 × 2160 at 143.999 Hz, HDR on')
+  })
+
+  test('the wheel changes nothing', async () => {
+    const { app, saves } = await open(placed)
+    for (const element of app.get('main').element.querySelectorAll<HTMLElement>('*')) {
+      element.focus?.()
+      const wheel = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })
+      element.dispatchEvent(wheel)
+      expect(wheel.defaultPrevented).toBe(false)
+    }
+    await flushPromises()
+    expect(bar(app).exists()).toBe(false)
+    expect(saves).toEqual([])
+  })
+})
+
+describe('the other groups', () => {
+  const title = (app: VueWrapper, name: string) => app.findAll('main button').find((button) => button.text() === name)
+  const labels = (app: VueWrapper) => app.findAll('[data-setting]').map((row) => row.get('.font-semibold').text())
+
+  test('groups follow the design', async () => {
+    const { app } = await open()
+    for (const name of ['Gaming', 'Workspaces and layout', 'Effects']) await title(app, name)!.trigger('click')
+    expect(title(app, 'Other')).toBeUndefined()
+    const all = labels(app)
+    expect(all.slice(0, 7)).toEqual(['Use this display', 'Resolution', 'Refresh rate', 'Scale', 'Rotation', 'Position', 'Start here'])
+    expect(all.indexOf('HDR')).toBeLessThan(all.indexOf('Variable refresh rate'))
+    expect(all).toContain('Screen effect')
+  })
+
+  test('the first change of a display makes its section', async () => {
+    const { app, saves } = await open()
+    expect(app.get('main button[aria-label="Start here"]').attributes('aria-checked')).toBe('false')
+    await app.get('main button[aria-label="Start here"]').trigger('click')
+    await flushPromises()
+    const change = { path: ['output', VISTA, 'focus_at_startup'], action: { kind: 'set', value: true } }
+    expect(saves).toEqual([{ kind: 'values', value: [change] }])
+    expect(app.find('[data-owner]').exists()).toBe(false)
+  })
+
+  test('HDR starts the countdown at once, and other changes keep waiting', async () => {
+    const started: unknown[] = []
+    const { app } = await open(placed, threeDisplays(), (command, payload) => {
+      if (command !== 'start_trial') return
+      started.push(payload)
+      return { kind: 'trial', value: { id: 2, subject: { kind: 'setting', path: ['output', VISTA, 'hdr'] }, seconds: 15 } }
+    })
+    await drag(app, 'HDMI-A-1', -3760, 0)
+    await screen(app, 'DP-1').trigger('click')
+    await choose(app, 'HDR', 'on')
+    expect(started).toEqual([{ change: { path: ['output', VISTA, 'hdr'], action: { kind: 'set', value: 'on' } } }])
+    expect(bar(app).text()).toContain('Nova Office 24: position')
+  })
+
+  const isOff = (app: VueWrapper, label: string) => app.get(`main button[aria-label="${label}"]`).attributes('disabled') !== undefined
+
+  test('a limit is explained', async () => {
+    const { app } = await open()
+    expect(row(app, 'Brightness of normal content').text()).toContain('Changes nothing while HDR is off')
+    expect(isOff(app, 'Curve of normal content')).toBe(false)
+    await screen(app, 'HDMI-A-1').trigger('click')
+    expect(row(app, 'HDR').text()).toContain("This display doesn't support HDR")
+    expect(isOff(app, 'HDR')).toBe(true)
+  })
+
+  test('what the files set can be changed back', async () => {
+    const { app } = await open({ [OFFICE]: { hdr: 'on' } })
+    await screen(app, 'HDMI-A-1').trigger('click')
+    expect(isOff(app, 'HDR')).toBe(false)
+  })
+
+  test('says whose settings these are', async () => {
+    const { app } = await open({ [VISTA]: { scale: 1.5 }, 'HDMI-A-1': { transform: '90' } })
+    expect(app.get('main').text()).toContain('follow this monitor to any port')
+    await screen(app, 'HDMI-A-1').trigger('click')
+    expect(app.get('main').text()).toContain('belong to the port HDMI-A-1')
+  })
+
+  test('an ignored section is named and shown', async () => {
+    const { app } = await open({ [VISTA]: { scale: 1.5 }, 'DP-1': { scale: 2 } })
+    expect(app.get('main').text()).toContain('Your settings for DP-1 are ignored')
+    expect(app.find('[id="card-output.DP-1"]').exists()).toBe(true)
+  })
+
+  test('a new display asks what its settings belong to', async () => {
+    const { app, saves } = await open()
+    expect(buttonIn(app, 'Follow the monitor').attributes('aria-pressed')).toBe('true')
+    await buttonIn(app, 'Stay with the port').trigger('click')
+    await app.get('main button[aria-label="Start here"]').trigger('click')
+    await flushPromises()
+    expect(saves[0]).toMatchObject({ value: [{ path: ['output', 'DP-1', 'focus_at_startup'] }] })
+    expect(app.find('[data-owner]').exists()).toBe(false)
+    expect(app.get('main').text()).toContain('belong to the port DP-1')
+  })
+
+  test("displays that aren't connected are at the end", async () => {
+    const { app } = await open({ ...placed, 'Old TV': { scale: 2 } })
+    expect(app.get('main').text()).toContain('Settings of other displays')
+    expect(app.findAll('[id^="card-output."]').map((card) => card.attributes('id'))).toEqual(['card-output.Old TV'])
+    expect(buttonIn(app, 'Add display').exists()).toBe(true)
+  })
+
+  test('only my changes', async () => {
+    const { app } = await open(placed)
+    await app.get('header [role=switch], header button[aria-pressed]').trigger('click')
+    await flushPromises()
+    expect(drawn(app)).toHaveLength(2)
+    expect(labels(app)).toEqual(['Scale', 'Position'])
+  })
+})
