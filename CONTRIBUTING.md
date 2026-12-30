@@ -18,7 +18,7 @@ Don't write text directly in components; the linter rejects it. Rust sends messa
 ## Describe a new Umbriel setting
 
 1. Run `pnpm descriptions:check` to list settings without a description.
-2. Add an entry to `descriptions/en.toml`, keyed by the setting's path.
+2. Add an entry to `descriptions/en.toml`, keyed by the setting's path. Settings that repeat others share an entry: see `REPEATED` in `src/lib/schema-path.ts`.
 
 The app shows settings without a description too, so this never blocks an Umbriel update.
 

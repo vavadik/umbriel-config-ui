@@ -1,5 +1,5 @@
 import { parse } from 'smol-toml'
-import { sharedLayoutPath, splitSchemaPath } from './schema-path'
+import { describedPaths, splitSchemaPath } from './schema-path'
 
 export interface Description {
   label: string
@@ -21,8 +21,8 @@ const languages: Record<string, Entries> = Object.fromEntries(
 )
 
 export function describe(schemaPath: string, locale: string): Description {
-  const paths = [schemaPath, sharedLayoutPath(schemaPath)]
-  const candidates = [locale, 'en'].flatMap((language) => paths.map((path) => path && languages[language]?.[path]))
+  const paths = describedPaths(schemaPath)
+  const candidates = [locale, 'en'].flatMap((language) => paths.map((path) => languages[language]?.[path]))
   const found = candidates.find((entry) => !!entry) || {}
   return {
     label: found.label ?? humanize(splitSchemaPath(schemaPath).at(-1)!),
