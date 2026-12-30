@@ -213,15 +213,15 @@ Custom screens:
 
 ### Displays page
 
-A separate feature, built after the first release (stage 5). Before planning it, draw a clickable mockup for the owner to approve.
+A separate feature, built after the first release (stage 5). The owner approved a clickable mockup on 2026-12-30: canvas on top, then the displays that are off, then the selected display's settings.
 
 **Arrangement.** A canvas shows each monitor as a rectangle in proportion to its logical size (resolution after scale and rotation), with its name.
 
 - Drag to place; edges and centres snap to neighbours. Arrow keys and X/Y fields do the same without a mouse.
 - Warn when a monitor touches no other, because the pointer can't cross a gap, and when monitors overlap.
 - Changing resolution, scale or rotation resizes the rectangle and keeps its neighbours attached.
-- "Identify" shows each monitor's name on that monitor. **(my call; needs a feasibility check on Wayland)**
-- "Place automatically" removes `position`, so Umbriel places monitors from left to right.
+- "Identify" shows each monitor's name on that monitor for three seconds, in a see-through fullscreen window. Tried in Umbriel: tiled windows slide aside and come back, and so does the focus.
+- "Place automatically" removes `position`, so Umbriel places monitors from left to right. While it is tried, the monitors get the positions Umbriel would choose.
 - Disabled monitors sit beside the canvas and can be turned on.
 
 **Settings for the selected monitor**
@@ -237,7 +237,7 @@ A separate feature, built after the first release (stage 5). Before planning it,
 Any `output.<name>` setting the page doesn't know appears under "Other" with a standard control, so the page also follows Umbriel updates.
 
 - Resolution and refresh rate are separate menus filled from the modes the display reports, plus "Highest refresh rate", "Highest resolution" and a custom entry.
-- Settings the display can't use are explained, not hidden. In `umbriel color --json`, an HDR display lists `PQ` in `supported_transfer_functions`. In `umbriel outputs --json`, `adaptive_sync` was `null` on a display without VRR; confirm that meaning before relying on it.
+- Settings the display can't use are explained, not hidden. In `umbriel color --json`, an HDR display lists `PQ` in `supported_transfer_functions`. In `umbriel outputs --json`, `adaptive_sync` is `null` on a display that can't use VRR (confirmed in Umbriel's code).
 - The page shows what is active now (HDR on or off, current mode), because `auto` and `fullscreen` differ from the current state.
 - SDR settings that only apply in HDR say so.
 
@@ -247,7 +247,7 @@ Any `output.<name>` setting the page doesn't know appears under "Other" with a s
 - For a monitor with no section, it asks whether settings follow the monitor (default, when it reports an identity) or the port. **(my call)**
 - Sections for monitors that aren't connected are listed and stay editable.
 
-**Trying changes.** Unlike other pages, changes to on/off, resolution, refresh rate, scale, rotation and position are collected and tried together with an Apply button, because moving monitors one at a time creates gaps. The countdown under Display safety then applies. `hdr` and `bit_depth` start the countdown on their own as soon as they are changed. Other settings save immediately.
+**Trying changes.** Unlike other pages, changes to on/off, resolution, refresh rate, scale, rotation and position are collected and tried together with an Apply button, because moving monitors one at a time creates gaps. The countdown under Display safety then applies to all of them together. `hdr` and `bit_depth` start the countdown on their own as soon as they are changed. Other settings save immediately.
 
 Virtual outputs, display power control and saved monitor profiles are out of scope.
 
@@ -257,10 +257,12 @@ A wrong display setting can leave the screen black, so this is needed from the m
 
 - The change is first applied with `umbriel config set` and shown with a 15-second countdown.
 - Keep writes it to the file, then clears the temporary value. Otherwise the display goes back: for rotation and resolution that no file sets, the old value is set before clearing, because they stick.
-- Reset can't be tried with a temporary value. It is saved at once, with the same countdown, and undone unless kept. **(my call)**
+- Changes from the Displays page's Apply button are tried as one temporary value for all displays, so nothing jumps around in between, and a value Umbriel refuses stops them all. The files are written only after Keep, so even a forced restart brings the old displays back. **(the owner's choice)** Umbriel's own preview needs `--overrides` at its start, so the app can't rely on it.
+- Clearing a temporary display value has the same countdown.
+- Elsewhere, Reset can't be tried with a temporary value. It is saved at once, with the same countdown, and undone unless kept. **(my call)**
 - Rust runs the countdown, so it finishes even if the window can't be seen or stops responding.
 - If the app itself closes unexpectedly, it offers to clear leftovers at next start.
-- The last enabled display can't be turned off.
+- The last enabled display can't be turned off, also not together with others. Umbriel itself allows it.
 
 ### App settings
 
