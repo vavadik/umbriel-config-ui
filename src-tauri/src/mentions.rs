@@ -61,15 +61,13 @@ pub fn mentions(config: &LoadedConfig, schema: &Schema) -> Vec<Mention> {
         for (name, value) in fields(&json["environment"]) {
             add(MentionKind::Environment, &["environment", name], None, lines(value));
         }
-        for (chord, value) in fields(&json["keybinds"]) {
-            let actions = [value, &value["action"], &value["release"]];
-            let commands = actions.into_iter().filter_map(Json::as_str).filter(|action| runs_something(action));
-            add(MentionKind::Command, &["keybinds", chord], None, commands.collect::<Vec<_>>().join("\n"));
-        }
         visit_texts(&json, &mut Vec::new(), &mut Vec::new(), &mut |path, indexes, text| {
             let is_action = || schema.find(path).is_some_and(|option| option.format.as_deref() == Some("action"));
-            if path[0] == "keybinds" || !runs_something(text) || !is_action() {
+            if !runs_something(text) || !is_action() {
                 return;
+            }
+            if path[0] == "keybinds" {
+                return add(MentionKind::Command, &["keybinds", &path[1]], None, text.into());
             }
             let list = path.iter().position(|key| key.ends_with("[]")).zip(indexes.first());
             let (path, entry) = match list {

@@ -10,7 +10,7 @@ const entries = parse(text) as Record<string, { label?: string; description?: st
 test('reads label, help and unit', () => {
   expect(describeSetting('appearance.border_width', 'en')).toEqual({
     label: 'Border width',
-    description: 'Inner border width in logical pixels',
+    description: 'How thick the line around each window is',
     unit: 'px',
     restart: false,
   })

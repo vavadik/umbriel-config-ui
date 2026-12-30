@@ -12,7 +12,7 @@
 
 ["appearance.border_width"]
 label = "Border width"
-description = "Inner border width in logical pixels"
+description = "How thick the line around each window is"
 unit = "px"
 
 ["appearance.outer_border_width"]
@@ -27,7 +27,7 @@ unit = "px"
 
 ["appearance.corner_shape"]
 label = "Corner shape"
-description = "Smooth corners ease out of the straight edges. Circular corners are plain arcs"
+description = "Smooth blends the curve into the edges. Circular uses a quarter of a circle"
 
 ["appearance.drag_opacity"]
 label = "Opacity while dragging"
@@ -118,7 +118,7 @@ description = "When off, tabs still work from the keyboard. Actions can show or 
 
 ["appearance.tab_bar.hide_when_single"]
 label = "Hide with a single tab"
-description = "Draw no bar while a tab group holds one window"
+description = "Show the bar only when a group has two windows or more"
 
 ["appearance.tab_bar.position"]
 label = "Position"
@@ -155,7 +155,7 @@ description = "Space between neighboring tabs"
 
 ["appearance.tab_bar.gap"]
 label = "Space to the window"
-description = "Space between the bar and its window. -1 uses the layout gap. Joined and framed bars have none"
+description = "How far the bar is from its window. -1 is the same as between windows. Joined and framed bars touch it"
 
 ["appearance.tab_bar.corner_radius"]
 label = "Corner radius"
@@ -209,7 +209,7 @@ description = "Space between neighboring buttons"
 
 ["appearance.title_bar.button_padding"]
 label = "Space at the edge"
-description = "Space between the buttons and the edge of the bar. -1 matches the space above the buttons"
+description = "How far the last button is from the end of the bar. -1 matches the space above it"
 
 ["appearance.title_bar.button_corner_radius"]
 label = "Button corner radius"
@@ -235,7 +235,7 @@ description = "-1 uses a twelfth of the size of the button"
 
 ["general.autostart"]
 label = "Autostart"
-description = "Commands started once with the session"
+description = "These commands run when Umbriel starts, but not when the config is reloaded"
 restart = true
 
 ["general.mod_key"]
@@ -270,7 +270,7 @@ restart = true
 
 ["general.xwayland_xsettings"]
 label = "Share settings with X11 apps"
-description = "Tell X11 apps the scale, cursor theme and desktop appearance. Turn it off to run your own XSETTINGS manager"
+description = "X11 apps get the scale, cursor and look of the desktop. Turn it off if another program does this"
 restart = true
 
 ["general.xwayland_primary_output"]
@@ -487,7 +487,7 @@ description = "Main text in Umbriel's own panels"
 
 ["colors.text_muted"]
 label = "Quiet text"
-description = "Help and status text"
+description = "For less important text, such as hints"
 
 ["colors.accent_primary"]
 label = "Main accent"
@@ -649,11 +649,11 @@ description = "While the pointer is on the button or presses it"
 
 ["effects.border"]
 label = "Border effect"
-description = "A border preset or pool for the focused window. Empty for none"
+description = "Drawn on the border of the window with focus. Name a preset or pool, or leave it empty for none"
 
 ["effects.border_unfocused"]
 label = "Border effect without focus too"
-description = "Also draw it on other windows. Window rules can override this"
+description = "Also draw it on other windows. A window rule can decide otherwise"
 
 ["effects.window"]
 label = "Window effect"
@@ -677,7 +677,7 @@ description = "A cursor preset or pool, drawn around the pointer. Empty for none
 
 ["effects.max_fps"]
 label = "Highest frame rate"
-description = "For frames drawn only because an effect moves. 0 follows the display"
+description = "Limits how often a moving effect is drawn when nothing else changes. 0 follows the display"
 unit = "fps"
 
 ["effects.in_capture"]
@@ -1156,7 +1156,7 @@ description = "Runs when you open the scratchpad and it has no windows. Its wind
 
 ["scratchpad[].hide_when_empty"]
 label = "Hide when empty"
-description = "Hide it when its last window closes"
+description = "Close the scratchpad when no window is left in it"
 
 ["scratchpad[].capture_launches"]
 label = "Take apps you start"
@@ -1260,7 +1260,7 @@ description = "Whether the session started less than 60 seconds ago"
 
 ["window_rule[].match.is_dialog"]
 label = "Dialog"
-description = "Whether the application named a parent window for it"
+description = "Windows that belong to another window, such as a file chooser"
 
 ["window_rule[].match.is_focused"]
 label = "Focused"
@@ -1514,7 +1514,7 @@ description = "When to show them. Hover shows them under the pointer"
 
 ["window_rule[].title_bar_button_glyph_size"]
 label = "Symbol size"
-description = "-1 is half the button"
+description = "With -1 it is half as big as the button"
 unit = "px"
 
 ["window_rule[].title_bar_button_glyph_stroke"]
@@ -1690,7 +1690,7 @@ description = "For apps that stall when you can't see them. Uses more power"
 
 ["window_rule[].block_capture"]
 label = "Hide from screenshots"
-description = "Leave the window out of screenshots and recordings"
+description = "Screenshots and recordings show what is behind it instead"
 
 ["window_rule[].touchpad_scroll_factor"]
 label = "Touchpad scroll speed"
@@ -2248,6 +2248,10 @@ restart = true
 ["drm.ignored_pci_addresses"]
 label = "Ignored PCI addresses"
 description = "Such as 0000:01:00.0. Umbriel doesn't start if no usable card is left"
+restart = true
+
+["environment.<name>"]
+label = "Variable"
 restart = true
 
 ["events.lid_close"]

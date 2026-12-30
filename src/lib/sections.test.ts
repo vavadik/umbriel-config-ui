@@ -160,6 +160,13 @@ test('deeper keys get joined labels', () => {
   expect(labels.some((label) => label.startsWith('Drop zone actions / '))).toBe(true)
 })
 
+test('an environment variable keeps its name and needs a restart', () => {
+  const values = setValue(defaultValues(), ['environment', 'LANG'], 'de')
+  const settings = buildSections(makeState({ values }), 'en').flatMap(allCards).flatMap((card) => card.settings)
+  const variable = settings.find((setting) => setting.path[0] === 'environment')!
+  expect(variable.description).toMatchObject({ label: 'LANG', restart: true })
+})
+
 test('a key missing from the dump needs a restart', () => {
   const setting = section(withOption({ path: 'general.brand_new', type: 'bool' }), 'general')
     .cards[0]!.settings.find((s) => s.schemaPath === 'general.brand_new')!

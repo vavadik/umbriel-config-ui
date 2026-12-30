@@ -16,7 +16,7 @@ test('finds all words in any order, ignoring case', () => {
 })
 
 test('finds a setting by its description', () => {
-  expect(find('inner logical pixels')).toContain('appearance.border_width')
+  expect(find('thick line around')).toContain('appearance.border_width')
 })
 
 test('finds a setting by its TOML path', () => {

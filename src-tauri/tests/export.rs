@@ -262,6 +262,19 @@ fn an_action_the_schema_has_but_this_app_does_not_know() {
 }
 
 #[test]
+fn a_keybind_field_this_app_does_not_know() {
+    let mut schema = schema();
+    let mut action = schema.find(&["keybinds", "Mod+A", "release"].map(String::from)).unwrap().clone();
+    action.path = "keybinds.<name>.hold".into();
+    schema.options.push(action);
+    let text = "[keybinds]\n\"Mod+A\" = { action = \"overview-toggle\", hold = \"spawn a\" }\n";
+    let home = Home::new(&[(".config/umbriel/general.toml", text)]);
+    let found = offer(&home.config(), &schema, &home.env()).mentions;
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].path.join("."), found[0].text.as_str()), ("keybinds.Mod+A".into(), "spawn a"));
+}
+
+#[test]
 fn leaving_out_an_edge_action() {
     let text = "[hot_edges.left]\nenabled = true\naction = \"spawn a\"\n";
     let content = Home::new(&[(".config/umbriel/general.toml", text)]).without(&[&["hot_edges", "left", "action"]]);

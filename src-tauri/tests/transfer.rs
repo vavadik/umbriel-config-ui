@@ -356,6 +356,15 @@ async fn no_keybinds_is_noticed() {
 }
 
 #[tokio::test]
+async fn a_keybind_that_is_turned_off_is_none() {
+    let import = Import::new();
+    fs::write(import.0.path("general.toml"), keybind("unbind")).unwrap();
+    assert!(!import.preview(&[("config.toml", NEW)]).await.no_keybinds);
+    fs::write(import.0.path("general.toml"), keybind("spawn a")).unwrap();
+    assert!(import.preview(&[("config.toml", &keybind("unbind"))]).await.no_keybinds);
+}
+
+#[tokio::test]
 async fn adding_keeps_the_rest() {
     let import = Import::new();
     let offer = import.0.session.open_source(import.archive(&[("config.toml", NEW)])).await.unwrap();

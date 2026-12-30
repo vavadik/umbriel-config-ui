@@ -56,7 +56,11 @@ To remove it:
 sudo pacman -R umbriel-settings
 ```
 
-Your settings stay, because Umbriel reads them itself: the folder `~/.config/umbriel/umbriel-settings/` and the line in `config.toml` that includes it. To go back to a config from before the app, restore a backup first, or delete that line and the folder. The backups in `~/.local/state/umbriel-settings/` stay too.
+Your settings stay, because Umbriel reads them itself: the folder `~/.config/umbriel/umbriel-settings/` and the line in `config.toml` that includes it. The backups in `~/.local/state/umbriel-settings/` stay too.
+
+To go back to your config from before the app, restore the backup marked "First" before you remove the app.
+
+To drop only what is in that folder, first delete the line in `config.toml`, then the folder. In the other order, Umbriel can refuse your config. Curves, effects and rules saved in the folder are gone then, so check that your other files don't use them.
 
 ## Run it from the repository
 

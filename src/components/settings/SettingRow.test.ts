@@ -17,7 +17,7 @@ function row(schemaPath: string, change: Partial<Setting> = {}) {
 test('shows label, help and value', () => {
   const wrapper = row('appearance.border_width', { value: 7 })
   expect(wrapper.text()).toContain('Border width')
-  expect(wrapper.text()).toContain('Inner border width in logical pixels')
+  expect(wrapper.text()).toContain('How thick the line around each window is')
   expect(wrapper.text()).toContain('px')
   expect(wrapper.find('input').element.value).toBe('7')
 })

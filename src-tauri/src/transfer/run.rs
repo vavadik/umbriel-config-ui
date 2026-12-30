@@ -13,7 +13,7 @@ use ts_rs::TS;
 use super::includes::{IncludeChange, plan_includes};
 use super::merge::plan_merge;
 use super::replace::{HARDWARE, NewConfig, kept_values, load_new, plan_replace};
-use super::{Difference, Env, ListDifference, Planned, Skipped, differences, lossy};
+use super::{Difference, Env, ListDifference, Planned, Skipped, differences, lossy, values_of};
 use crate::archive::{self, Archive, FORMAT, Manifest};
 use crate::backup::{self, BackupInfo};
 use crate::config_tree::LoadedConfig;
@@ -220,8 +220,12 @@ impl Session {
         let known: Vec<_> = state.diagnostics.iter().filter(|old| old.severity != "error").cloned().collect();
         let problems = check(&self.cli, &planned.after, &known, &planned.changes).await?;
         let (errors, warnings): (Vec<_>, Vec<_>) = problems.into_iter().partition(|one| one.severity == "error");
-        let has_keybinds = planned.after.tree.origins.iter().any(|origin| origin.path[0] == "keybinds");
-        let had_keybinds = state.values["keybinds"].as_object().is_some_and(|keybinds| !keybinds.is_empty());
+        // One that is turned off does nothing.
+        let has_keybinds =
+            values_of(&planned.after).iter().any(|(path, value)| path[0] == "keybinds" && value != "unbind");
+        let had_keybinds = state.values["keybinds"]
+            .as_object()
+            .is_some_and(|keybinds| keybinds.values().any(|value| value != "unbind"));
 
         inner.offers += 1;
         let id = inner.offers;
