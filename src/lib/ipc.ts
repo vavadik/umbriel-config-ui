@@ -3,6 +3,7 @@ import type { BackupInfo } from '@/bindings/BackupInfo'
 import type { Change } from '@/bindings/Change'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { Display } from '@/bindings/Display'
+import type { DisplayTrial } from '@/bindings/DisplayTrial'
 import type { ExportChoice } from '@/bindings/ExportChoice'
 import type { ExportOffer } from '@/bindings/ExportOffer'
 import type { ImportChoice } from '@/bindings/ImportChoice'
@@ -34,9 +35,11 @@ export const ipc = {
   undoSave: () => invoke<TrialStart>('undo_save'),
   /** Copies Umbriel's packaged config when the user has none. */
   createConfig: () => invoke<ConfigState>('create_config'),
-  clearOverride: (path: string[]) => invoke<ConfigState>('clear_override', { path }),
+  /** Tells about a trial when the display could end up unusable. Rejects with an `AppMessage`. */
+  clearOverride: (path: string[]) => invoke<TrialStart>('clear_override', { path }),
   /** Tries a display setting. Without `keepTrial`, Rust goes back when the time is up. */
   startTrial: (change: Change) => invoke<TrialStart>('start_trial', { change }),
+  tryDisplays: (trial: DisplayTrial) => invoke<TrialStart>('try_displays', { trial }),
   keepTrial: (id: number) => invoke<SaveResult>('keep_trial', { id }),
   revertTrial: (id: number) => invoke<ConfigState>('revert_trial', { id }),
   onTrialEnded: (callback: (ended: TrialEnded) => void) =>

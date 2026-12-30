@@ -21,11 +21,11 @@ enableAutoUnmount(afterEach)
 const path = ['output', 'DP-1', 'transform']
 const settle = () => vi.advanceTimersByTimeAsync(20)
 
-async function open({ leftover = null as TrialSubject | null | (() => TrialSubject | null), refuse = null as AppMessage | null, undo = null as UndoLabel | null } = {}) {
+async function open({ leftover = null as TrialSubject | null | (() => TrialSubject | null), refuse = null as AppMessage | null, undo = null as UndoLabel | null, overridden = [] as string[][] } = {}) {
   const calls: [string, unknown][] = []
   let broken = false
   const values = setValue(defaultValues(), ['output', 'DP-1'], { transform: 'normal', vrr: 'on' })
-  const state = makeState({ values, undo })
+  const state = makeState({ values, undo, overridden })
   mockWindows('main')
   mockIPC(
     (command, payload) => {
@@ -42,6 +42,8 @@ async function open({ leftover = null as TrialSubject | null | (() => TrialSubje
         return { kind: 'trial', value: { id: 7, subject: { kind: 'setting', path }, seconds: 15 } }
       }
       if (command === 'apply_import') return { kind: 'trial', value: { id: 7, subject: { kind: 'import' }, seconds: 15 } }
+      if (command === 'try_displays') return { kind: 'trial', value: { id: 7, subject: { kind: 'displays' }, seconds: 15 } }
+      if (command === 'clear_override') return { kind: 'trial', value: { id: 7, subject: { kind: 'setting', path }, seconds: 15 } }
       if (command === 'undo_save') return { kind: 'trial', value: { id: 7, subject: { kind: 'undo' }, seconds: 15 } }
       if (command === 'keep_trial') return { state, applied: true }
       return state
@@ -247,4 +249,27 @@ test.each([
 ] as const)('offers to go back after an unfinished %s', async (kind, name) => {
   const { app } = await open({ leftover: { kind } })
   expect(app.get('[data-notice]').text()).toContain(name)
+})
+
+test('several display settings can be tried together', async () => {
+  const { app, calls, end } = await open()
+  const config = useConfigStore()
+  await config.tryDisplays({ changes: [{ path, action: { kind: 'set', value: '90' } }], places: [] }, ['Rotation'])
+  await settle()
+  expect(dialog()!.textContent).toContain('Keep these display settings?')
+  expect(calls.at(-1)![0]).toBe('try_displays')
+  await end({ kind: 'timed_out' })
+  expect(dialog()).toBeNull()
+  expect(app.text()).toContain('The old display settings are back.')
+})
+
+test('clearing a temporary display setting can start the countdown', async () => {
+  const { calls } = await open({ overridden: [path] })
+  const config = useConfigStore()
+  const setting = config.sections.flatMap((section) => section.cards).flatMap((card) => card.settings)
+    .find((setting) => setting.path.join('.') === path.join('.'))!
+  await config.clearOverride(setting)
+  await settle()
+  expect(calls).toEqual([['clear_override', { path }]])
+  expect(dialog()!.textContent).toContain('Keep this display setting?')
 })

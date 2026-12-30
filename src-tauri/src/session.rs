@@ -240,20 +240,6 @@ impl Session {
         Ok(SaveResult { state, applied })
     }
 
-    /// Drops a value set with `umbriel config set`.
-    pub async fn clear_override(&self, path: &[String]) -> Result<ConfigState, AppMessage> {
-        let inner = &mut *self.inner.lock().await;
-        refuse_during_trial(inner)?;
-        if inner.loaded.is_none() {
-            self.reload(inner).await?;
-        }
-        match self.default_value(path).await {
-            Some(old) => self.settle(inner, path, Some(old)).await?,
-            None => self.cli.clear_override(path).await?,
-        }
-        self.reload(inner).await
-    }
-
     /// Copies the config that Umbriel uses now to the user's folder.
     pub async fn create_config(&self) -> Result<ConfigState, AppMessage> {
         let inner = &mut *self.inner.lock().await;

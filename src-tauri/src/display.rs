@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio::sync::broadcast::Receiver;
 use tokio::time::sleep;
-use toml_edit::Value;
+use toml_edit::{InlineTable, Value};
 use ts_rs::TS;
 
 use crate::config_tree::{LoadedConfig, unreadable};
@@ -29,6 +29,10 @@ use crate::transfer::values_of;
 use crate::umbriel::Output;
 
 const NOTE: &str = "trial.json";
+/// The settings that decide how displays fit together.
+const TRIED_TOGETHER: [&str; 5] = ["enabled", "mode", "scale", "transform", "position"];
+/// What Umbriel uses without a scale. Its schema doesn't say.
+const PLAIN_SCALE: &str = "1.0";
 const ATTEMPTS: u32 = 5;
 const PAUSE: Duration = Duration::from_millis(200);
 
@@ -40,6 +44,15 @@ pub struct Trial {
     pub seconds: u32,
 }
 
+/// Changes of several displays, which are tried in one step.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(export)]
+pub struct DisplayTrial {
+    pub changes: Vec<Change>,
+    /// Where displays go whose position is reset, by the name of their section.
+    pub places: Vec<(String, [i32; 2])>,
+}
+
 /// What is being tried.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "path")]
@@ -49,6 +62,8 @@ pub enum TrialSubject {
     Import,
     Restore,
     Includes,
+    /// What the Displays page collected.
+    Displays,
     /// Taking back a save.
     Undo,
 }
@@ -87,6 +102,10 @@ pub struct RunningTrial {
 enum Kind {
     /// The value is only temporary so far.
     Value { change: Change, note: TriedValue },
+    /// A temporary value is about to go. Until then the value below it is set as well.
+    Clearing(TriedValue),
+    /// The same as `Value` for several settings.
+    Displays { changes: Vec<Change>, values: Vec<TriedValue> },
     /// The line is already gone from the files.
     Reset(ResetLine),
     /// The files are already written.
@@ -98,6 +117,7 @@ enum Kind {
 #[serde(rename_all = "snake_case", tag = "kind")]
 enum Note {
     Value(TriedValue),
+    Displays { values: Vec<TriedValue> },
     Reset(ResetLine),
     Files(TriedFiles),
 }
@@ -196,14 +216,21 @@ pub(crate) fn tried_files(
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct TriedValue {
-    path: Vec<String>,
+pub(crate) struct TriedValue {
+    pub path: Vec<String>,
     /// All values are written as TOML.
-    tried: String,
+    pub tried: String,
     /// A temporary value from before the trial.
-    earlier: Option<String>,
+    pub earlier: Option<String>,
     /// What the display used before the trial.
-    live: Option<String>,
+    pub live: Option<String>,
+}
+
+impl TriedValue {
+    fn is_used(&self, overrides: &Json) -> bool {
+        let tried = parse_value(&self.tried).ok().map(|value| crate::config_tree::value_json(&value));
+        tried.is_some_and(|tried| same_value(&tried, value_at(overrides, &self.path)))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -256,8 +283,8 @@ impl Session {
             return Ok(TrialStart::Saved(self.save_locked(inner, &vec![change].into()).await?));
         };
         let turns_off = change.path[2] == "enabled" && matches!(change.action, Action::Set(Json::Bool(false)));
-        if turns_off && !outputs.iter().any(|other| other.enabled && other.name != output.name) {
-            return Err(AppMessage::new(MessageCode::LastDisplay, []));
+        if turns_off {
+            refuse_all_off(&outputs, |other| other.enabled && other.name != output.name)?;
         }
         let kind = if matches!(change.action, Action::Reset) {
             let Some(line) = reset_line(inner, &change)? else {
@@ -308,7 +335,20 @@ impl Session {
     pub async fn keep_trial(&self, id: u32) -> Result<SaveResult, AppMessage> {
         let inner = &mut *self.inner.lock().await;
         let trial = take_trial(inner, id)?;
-        let Kind::Value { change, note } = &trial.kind else {
+        let (changes, values) = match &trial.kind {
+            Kind::Value { change, note } => (vec![change.clone()], vec![note.clone()]),
+            Kind::Displays { changes, values } => (changes.clone(), values.clone()),
+            Kind::Clearing(note) => {
+                if let Err(error) = self.persist(|| self.cli.clear_override(&note.path)).await {
+                    let end = self.go_back(inner, trial).await.map_or_else(TrialEnd::Failed, |()| TrialEnd::Reverted);
+                    self.announce(id, end);
+                    return Err(error);
+                }
+                (Vec::new(), Vec::new())
+            }
+            Kind::Reset(_) | Kind::Files(_) => (Vec::new(), Vec::new()),
+        };
+        if changes.is_empty() {
             if matches!(&trial.kind, Kind::Files(tried) if tried.subject == TrialSubject::Undo) {
                 inner.undo.pop();
             }
@@ -317,7 +357,7 @@ impl Session {
             return Ok(SaveResult { state: self.read_back(inner).await.ok(), applied: true });
         };
         let steps = inner.undo.len();
-        let mut result = match self.save_locked(inner, &vec![change.clone()].into()).await {
+        let mut result = match self.save_locked(inner, &changes.into()).await {
             Ok(result) => result,
             Err(error) => {
                 let end = self.go_back(inner, trial).await.map_or_else(TrialEnd::Failed, |()| TrialEnd::Reverted);
@@ -326,11 +366,14 @@ impl Session {
             }
         };
         if inner.undo.len() > steps {
-            let live = note.live.clone().map(|live| (note.path.clone(), live));
-            inner.undo.last_mut().expect("just added").live = live.into_iter().collect();
+            let stays = values.iter().filter(|note| stays_as_it_is(&note.path));
+            let live = stays.filter_map(|note| Some((note.path.clone(), note.live.clone()?)));
+            inner.undo.last_mut().expect("just added").live = live.collect();
         }
-        // If this fails, the temporary value is the same as the saved one, so nothing looks wrong.
-        let _ = self.persist(|| self.cli.clear_override(&change.path)).await;
+        for note in &values {
+            // If this fails, the temporary value is the same as the saved one, so nothing looks wrong.
+            let _ = self.persist(|| self.cli.clear_override(&note.path)).await;
+        }
         self.remove_note();
         self.announce(id, TrialEnd::Kept);
         if let Ok(state) = self.reload(inner).await {
@@ -362,8 +405,9 @@ impl Session {
         if inner.trial.is_some() {
             return None;
         }
-        let note = match self.read_note()? {
-            Note::Value(note) => note,
+        let (subject, values) = match self.read_note()? {
+            Note::Value(note) => (TrialSubject::Setting(note.path.clone()), vec![note]),
+            Note::Displays { values } => (TrialSubject::Displays, values),
             Note::Reset(line) if line.missing().is_ok_and(|missing| missing.is_empty()) => {
                 self.remove_note();
                 return None;
@@ -379,9 +423,8 @@ impl Session {
             },
         };
         let used = self.cli.dump().await.ok()?.runtime_overrides;
-        let tried = parse_value(&note.tried).ok().map(|value| crate::config_tree::value_json(&value));
-        if tried.is_some_and(|tried| same_value(&tried, value_at(&used, &note.path))) {
-            return Some(TrialSubject::Setting(note.path));
+        if values.iter().any(|note| note.is_used(&used)) {
+            return Some(subject);
         }
         self.remove_note();
         None
@@ -393,6 +436,7 @@ impl Session {
         self.reload(inner).await?;
         match self.read_note() {
             Some(Note::Value(note)) => self.restore(inner, &note).await?,
+            Some(Note::Displays { values }) => self.restore_displays(&values).await?,
             Some(Note::Reset(line)) => {
                 if let Some(config) = inner.loaded.as_ref().and_then(|loaded| loaded.config.as_ref()) {
                     self.back_up(&mut inner.backup, config)?;
@@ -444,9 +488,78 @@ impl Session {
         Ok(note)
     }
 
+    /// Tries on or off, resolution, scale, rotation and position of any displays in one step, so
+    /// nothing jumps around in between. The files change only when it is kept.
+    pub async fn try_displays(self: &Arc<Self>, trial: DisplayTrial) -> Result<TrialStart, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        refuse_during_trial(inner)?;
+        if inner.loaded.is_none() {
+            self.reload(inner).await?;
+        }
+        let Some(Loaded { state, config: Some(config) }) = inner.loaded.as_ref().filter(|loaded| loaded.state.can_save)
+        else {
+            return Err(AppMessage::new(MessageCode::SaveDisabled, []));
+        };
+        plan_changes(config, &state.schema, &trial.changes)?;
+        let outputs = self.cli.outputs().await?;
+        let overrides = self.cli.dump().await?.runtime_overrides;
+        let mut values = Vec::new();
+        for Change { path, action } in &trial.changes {
+            let not_here = || AppMessage::new(MessageCode::SaveNeedsTrial, [("path", &path.join("."))]);
+            let key = path.get(2).filter(|key| path.len() == 3 && TRIED_TOGETHER.contains(&key.as_str()));
+            let key = key.ok_or_else(not_here)?;
+            let output = find_output(&outputs, path);
+            let option = state.schema.find(path).ok_or_else(not_here)?;
+            let place = || trial.places.iter().find(|(name, _)| *name == path[1]).map(|(_, [x, y])| format!("[{x}, {y}]"));
+            let tried = match new_value(option, path, action)? {
+                Some(value) => Some(text_of(&value)),
+                None if key == "position" => place(),
+                None if key == "enabled" => Some("true".into()),
+                None if key == "scale" => Some(PLAIN_SCALE.into()),
+                None => output.and_then(|output| default_of(output, path)),
+            };
+            // Without the display there is nothing to try. It is saved with the others.
+            if let Some(tried) = tried {
+                let earlier = from_json(value_at(&overrides, path)).as_ref().map(text_of);
+                values.push(TriedValue { path: path.clone(), tried, earlier, live: output.and_then(|o| old_value(o, path)) });
+            }
+        }
+        refuse_all_off(&outputs, |output| {
+            let own = values.iter().find(|note| {
+                note.path[2] == "enabled" && find_output(&outputs, &note.path).is_some_and(|other| other.name == output.name)
+            });
+            own.map_or(output.enabled, |note| note.tried == "true")
+        })?;
+        self.write_note(&Note::Displays { values: values.clone() })?;
+        let table = output_table(values.iter().map(|note| (&note.path, &note.tried)));
+        if let Err(error) = self.cli.set_override(&["output".into()], &table).await {
+            // It may have arrived even if there was no answer.
+            self.restore_displays(&values).await?;
+            return Err(error);
+        }
+        let kind = Kind::Displays { changes: trial.changes, values };
+        Ok(TrialStart::Trial(self.begin(inner, kind, TrialSubject::Displays)))
+    }
+
+    /// Sets the old look in one step. After that it makes no difference where a value comes from,
+    /// so the temporary ones can go one by one.
+    async fn restore_displays(&self, values: &[TriedValue]) -> Result<(), AppMessage> {
+        let failed = |_| AppMessage::new(MessageCode::TrialNotReverted, [("path", "output")]);
+        let old = values.iter().filter_map(|note| Some((&note.path, note.earlier.as_ref().or(note.live.as_ref())?)));
+        let table = output_table(old);
+        let outputs = ["output".into()];
+        self.persist(|| self.cli.set_override(&outputs, &table)).await.map_err(failed)?;
+        for note in values.iter().filter(|note| note.earlier.is_none()) {
+            self.persist(|| self.cli.clear_override(&note.path)).await.map_err(failed)?;
+        }
+        self.remove_note();
+        Ok(())
+    }
+
     async fn go_back(&self, inner: &mut Inner, trial: RunningTrial) -> Result<(), AppMessage> {
         match trial.kind {
-            Kind::Value { note, .. } => self.restore(inner, &note).await,
+            Kind::Value { note, .. } | Kind::Clearing(note) => self.restore(inner, &note).await,
+            Kind::Displays { values, .. } => self.restore_displays(&values).await,
             Kind::Reset(line) => self.take_back_reset(inner, &line).await,
             Kind::Files(tried) => self.take_back_files(inner, &tried).await,
         }
@@ -527,6 +640,56 @@ impl Session {
         self.persist(|| self.cli.clear_override(path)).await
     }
 
+    /// Drops a temporary value, which has a countdown like any other change of a display.
+    pub async fn clear_override(self: &Arc<Self>, path: &[String]) -> Result<TrialStart, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        refuse_during_trial(inner)?;
+        if inner.loaded.is_none() {
+            self.reload(inner).await?;
+        }
+        if let Some(note) = self.value_below(inner, path).await? {
+            self.write_note(&Note::Value(note.clone()))?;
+            if let Err(error) = self.cli.set_override(path, &note.tried).await {
+                self.restore(inner, &note).await?;
+                return Err(error);
+            }
+            return Ok(TrialStart::Trial(self.begin(inner, Kind::Clearing(note), TrialSubject::Setting(path.to_vec()))));
+        }
+        match self.default_value(path).await {
+            Some(old) => self.settle(inner, path, Some(old)).await?,
+            None => self.cli.clear_override(path).await?,
+        }
+        Ok(TrialStart::Saved(SaveResult { state: Some(self.reload(inner).await?), applied: true }))
+    }
+
+    /// What a connected display would use without its temporary value. None for what can't leave
+    /// it unusable. A position is among those, because its automatic value isn't known here.
+    async fn value_below(&self, inner: &Inner, path: &[String]) -> Result<Option<TriedValue>, AppMessage> {
+        if !is_risky(path) || path.len() != 3 || path[2] == "position" {
+            return Ok(None);
+        }
+        let outputs = self.cli.outputs().await?;
+        let Some(output) = find_output(&outputs, path) else { return Ok(None) };
+        let dump = self.cli.dump().await?;
+        let Some(earlier) = from_json(value_at(&dump.runtime_overrides, path)) else { return Ok(None) };
+        let schema = inner.loaded.as_ref().map(|loaded| &loaded.state.schema);
+        let default = || match path[2].as_str() {
+            "scale" => Some(PLAIN_SCALE.into()),
+            _ => schema?.find(path)?.default.as_ref().and_then(from_json).map(|value| text_of(&value)),
+        };
+        let below = from_json(value_at(&dump.base, path)).map(|value| text_of(&value));
+        let Some(tried) = below.or_else(|| default_of(output, path)).or_else(default) else { return Ok(None) };
+        if path[2] == "enabled" && tried == "false" {
+            refuse_all_off(&outputs, |other| other.enabled && other.name != output.name)?;
+        }
+        Ok(Some(TriedValue {
+            path: path.to_vec(),
+            tried,
+            earlier: Some(text_of(&earlier)),
+            live: live_value(output, path),
+        }))
+    }
+
     /// What Umbriel would use for a rotation or resolution that nothing sets.
     pub(crate) async fn default_value(&self, path: &[String]) -> Option<String> {
         if !stays_as_it_is(path) {
@@ -535,7 +698,7 @@ impl Session {
         default_of(find_output(&self.cli.outputs().await.ok()?, path)?, path)
     }
 
-    async fn persist<F>(&self, call: impl Fn() -> F) -> Result<(), AppMessage>
+    pub(crate) async fn persist<F>(&self, call: impl Fn() -> F) -> Result<(), AppMessage>
     where
         F: Future<Output = Result<(), AppMessage>>,
     {
@@ -595,6 +758,11 @@ fn reset_line(inner: &Inner, change: &Change) -> Result<Option<ResetLine>, AppMe
     let files = plan_changes(config, &state.schema, std::slice::from_ref(change))?;
     let old = value_at(&state.values, &change.path).clone();
     Ok((!files.is_empty()).then(|| ResetLine { path: change.path.clone(), old, files }))
+}
+
+/// Umbriel itself would turn off every display.
+fn refuse_all_off(outputs: &[Output], stays_on: impl Fn(&Output) -> bool) -> Result<(), AppMessage> {
+    if outputs.iter().any(stays_on) { Ok(()) } else { Err(AppMessage::new(MessageCode::LastDisplay, [])) }
 }
 
 fn take_trial(inner: &mut Inner, id: u32) -> Result<RunningTrial, AppMessage> {
@@ -746,6 +914,28 @@ fn live_value(output: &Output, path: &[String]) -> Option<String> {
         "mode" => output.modes.iter().find(|mode| mode.current).map(|mode| text_of(&mode.text().into())),
         _ => None,
     }
+}
+
+/// What a display uses now for anything that is tried together.
+fn old_value(output: &Output, path: &[String]) -> Option<String> {
+    match path.last()?.as_str() {
+        "enabled" => Some(output.enabled.to_string()),
+        "scale" => Some(text_of(&output.scale.into())),
+        // One that is off has no place.
+        "position" => output.enabled.then(|| format!("[{}, {}]", output.position.x, output.position.y)),
+        _ => live_value(output, path),
+    }
+}
+
+/// `{ name = { key = value } }` in TOML.
+fn output_table<'a>(values: impl Iterator<Item = (&'a Vec<String>, &'a String)>) -> String {
+    let mut table = InlineTable::new();
+    for (path, value) in values {
+        let section = table.get_or_insert(path[1].as_str(), InlineTable::new());
+        let value = parse_value(value).expect("written by this app");
+        section.as_inline_table_mut().expect("only tables").insert(&path[2], value);
+    }
+    text_of(&table.into())
 }
 
 fn default_of(output: &Output, path: &[String]) -> Option<String> {

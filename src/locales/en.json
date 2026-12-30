@@ -348,7 +348,8 @@
       "import": "The old settings are back.",
       "restore": "The old settings are back.",
       "includes": "The old settings are back.",
-      "undo": "Nothing was undone, because you didn't choose Keep."
+      "undo": "Nothing was undone, because you didn't choose Keep.",
+      "displays": "The old display settings are back."
     },
     "leftover_files": "The app was closed while trying {name}, and it is still in use.",
     "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
@@ -581,6 +582,7 @@
       "import": "the imported config",
       "restore": "the restored backup",
       "includes": "the included files",
+      "displays": "new display settings",
       "undo": "the undone display settings"
     },
     "exportTitle": "Export your config",
@@ -656,6 +658,7 @@
       "import": "Keep the imported settings?",
       "restore": "Keep the restored settings?",
       "includes": "Keep the new settings?",
+      "displays": "Keep these display settings?",
       "undo": "Keep the undone display settings?"
     },
     "help": {
@@ -663,6 +666,7 @@
       "import": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
       "restore": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
       "includes": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "displays": "If a display looks wrong, do nothing. Everything goes back by itself.",
       "undo": "If a display looks wrong, do nothing. Everything becomes as it was before you chose Undo."
     },
     "left": "Going back in {n} second. | Going back in {n} seconds.",

@@ -6,6 +6,7 @@ import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import type { ListChange } from '@/bindings/ListChange'
 import type { NameChange } from '@/bindings/NameChange'
 import type { Request } from '@/bindings/Request'
+import type { DisplayTrial } from '@/bindings/DisplayTrial'
 import type { Display } from '@/bindings/Display'
 import type { SaveResult } from '@/bindings/SaveResult'
 import type { Trial } from '@/bindings/Trial'
@@ -316,6 +317,22 @@ export const useConfigStore = defineStore('config', () => {
     return failure
   }
 
+  /** Tries what the Displays page collected. Gives back what went wrong, if anything. */
+  async function tryDisplays(request: DisplayTrial, labels: string[]): Promise<Failure | null> {
+    let failure: Failure | null = null
+    await enqueue(async () => {
+      try {
+        const start = await ipc.tryDisplays(request)
+        if (start.kind === 'trial') trial.value = { ...start.value, labels }
+        else await show(start.value, 'saved', labels)
+      } catch (reason) {
+        failure = toFailure(reason)
+        await catchUp(failure)
+      }
+    })
+    return failure
+  }
+
   async function keepTrial() {
     const current = trial.value
     if (!current) return
@@ -398,7 +415,15 @@ export const useConfigStore = defineStore('config', () => {
     )
     return enqueue(() =>
       attempt(async () => {
-        for (const path of paths) state.value = await ipc.clearOverride(path)
+        for (const path of paths) {
+          const start = await ipc.clearOverride(path)
+          // The others can be cleared once this one has an answer.
+          if (start.kind === 'trial') {
+            trial.value = { ...start.value, labels: [setting.description.label] }
+            return
+          }
+          state.value = start.value.state
+        }
       }),
     )
   }
@@ -444,6 +469,7 @@ export const useConfigStore = defineStore('config', () => {
     ask,
     placeOf,
     applyImport,
+    tryDisplays,
     keepTrial,
     revertTrial,
     onTrialEnded,

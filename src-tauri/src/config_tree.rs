@@ -465,7 +465,7 @@ fn item_json(item: &Item) -> Json {
     }
 }
 
-pub(crate) fn value_json(value: &Value) -> Json {
+pub fn value_json(value: &Value) -> Json {
     match value {
         Value::String(text) => text.value().as_str().into(),
         Value::Integer(number) => (*number.value()).into(),

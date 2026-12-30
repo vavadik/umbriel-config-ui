@@ -8,7 +8,7 @@ use common::setup::{MAIN, Setup, VALIDATE, change, gap, problem, validation};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use umbriel_settings_lib::archive::{self, Archive, FORMAT, Manifest};
-use umbriel_settings_lib::display::{Trial, TrialEnd, TrialEnded, TrialStart, TrialSubject};
+use umbriel_settings_lib::display::{DisplayTrial, Trial, TrialEnd, TrialEnded, TrialStart, TrialSubject};
 use umbriel_settings_lib::export::ExportChoice;
 use umbriel_settings_lib::message::{AppMessage, MessageCode};
 use umbriel_settings_lib::save::{Action, Change};
@@ -293,10 +293,42 @@ async fn undoing_a_saved_rotation_turns_the_display_back() {
 }
 
 #[tokio::test]
-async fn clearing_a_temporary_rotation_turns_the_display_back() {
-    let display = Display::new(LONG, "", json!({"output": {NAME: {"transform": "90"}}}));
-    display.0.session.clear_override(&setting("transform", Action::Reset).path).await.unwrap();
-    assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
+async fn clearing_a_temporary_rotation_counts_down() {
+    for keeps in [true, false] {
+        let display = Display::new(LONG, "", json!({"output": {NAME: {"transform": "90"}}}));
+        let path = setting("transform", Action::Reset).path;
+        let TrialStart::Trial(trial) = display.0.session.clear_override(&path).await.unwrap() else { panic!() };
+        assert_eq!(trial.subject, TrialSubject::Setting(path));
+        assert_eq!(display.calls(), ["set transform \"normal\""]);
+        assert!(display.note());
+        let last = if keeps {
+            display.0.session.keep_trial(trial.id).await.unwrap();
+            "unset transform"
+        } else {
+            display.0.session.revert_trial(trial.id).await.unwrap();
+            "set transform \"90\""
+        };
+        assert_eq!(display.calls()[1..], [last]);
+        assert!(!display.note() && !display.text().contains("transform"));
+    }
+}
+
+#[tokio::test]
+async fn clearing_a_temporary_scale_shows_what_the_file_says() {
+    let display = Display::new(LONG, "scale = 1.25\n", json!({"output": {NAME: {"scale": 2.0}}}));
+    display.0.follow_everything();
+    let dump = json!({"base": {"output": {NAME: {"scale": 1.25}}}, "effective": {}, "runtime_overrides": {"output": {NAME: {"scale": 2.0}}}});
+    display.0.fake.script("config dump", &format!("cat <<'END'\n{dump}\nEND\n"));
+    let start = display.0.session.clear_override(&setting("scale", Action::Reset).path).await.unwrap();
+    assert!(matches!(start, TrialStart::Trial(_)));
+    assert_eq!(display.calls(), ["set scale 1.25"]);
+}
+
+#[tokio::test]
+async fn clearing_another_temporary_value_needs_no_countdown() {
+    let display = Display::new(LONG, "", json!({"output": {NAME: {"vrr": "always"}}}));
+    common::saved(display.0.session.clear_override(&setting("vrr", Action::Reset).path).await.unwrap());
+    assert_eq!(display.calls(), ["unset vrr"]);
 }
 
 #[tokio::test]
@@ -680,4 +712,181 @@ async fn old_notes_still_work() {
         session.clear_leftover().await.unwrap();
     }
     assert!(display.text().contains("scale = 2.0"));
+}
+
+const FIRST: &str = "Acme Vista 27 A1";
+const SECOND: &str = "Nova Office 24 B2";
+
+/// Two displays that are on and one that is off. general.toml sets the scale of the first.
+fn three(trial: Duration, overrides: Value) -> Setup {
+    let setup = Setup::with_trials_of(trial, |fake| fake.reply("outputs --json", OUTPUTS, "", 0));
+    let first = json!({"scale": 1.5});
+    let dump =
+        json!({"base": {"output": {FIRST: first}}, "effective": {"output": {FIRST: first}}, "runtime_overrides": overrides});
+    setup.fake.script("config dump", &format!("cat <<'END'\n{dump}\nEND\n"));
+    setup.fake.accept_overrides(0);
+    fs::write(setup.path("general.toml"), format!("[output.\"{FIRST}\"]\nscale = 1.5\n")).unwrap();
+    setup
+}
+
+fn of(name: &str, key: &str, value: Value) -> Change {
+    let action = if value.is_null() { Action::Reset } else { Action::Set(value) };
+    change(&["output", name, key], action)
+}
+
+fn both() -> DisplayTrial {
+    let changes = vec![
+        of(FIRST, "scale", json!(2.0)),
+        of(FIRST, "position", json!([1200, 0])),
+        of(SECOND, "transform", json!("270")),
+    ];
+    DisplayTrial { changes, places: vec![] }
+}
+
+async fn try_displays(setup: &Setup, trial: DisplayTrial) -> Trial {
+    match setup.session.try_displays(trial).await.unwrap() {
+        TrialStart::Trial(trial) => trial,
+        TrialStart::Saved(_) => panic!("saved without a trial"),
+    }
+}
+
+/// A `config set output` call as JSON.
+fn table(call: &str) -> Value {
+    let text = call.strip_prefix("set output ").unwrap_or_else(|| panic!("not a table: {call}"));
+    let table: toml_edit::DocumentMut = format!("t = {text}").parse().unwrap();
+    umbriel_settings_lib::config_tree::value_json(table["t"].as_value().unwrap())
+}
+
+#[tokio::test]
+async fn several_displays_are_tried_in_one_step() {
+    let setup = three(LONG, json!({}));
+    let before = setup.read("general.toml");
+    let trial = try_displays(&setup, both()).await;
+    assert_eq!(trial.subject, TrialSubject::Displays);
+    let calls = setup.fake.overrides();
+    assert_eq!(calls.len(), 1);
+    let expected = json!({FIRST: {"scale": 2.0, "position": [1200, 0]}, SECOND: {"transform": "270"}});
+    assert_eq!(table(&calls[0]), expected);
+    assert_eq!((setup.read("general.toml"), setup.read("config.toml")), (before, MAIN.into()));
+    assert!(!setup.path("umbriel-settings").exists());
+}
+
+#[tokio::test]
+async fn keep_saves_all_displays_as_one_step() {
+    let setup = three(LONG, json!({}));
+    let trial = try_displays(&setup, both()).await;
+    let state = setup.session.keep_trial(trial.id).await.unwrap().state.unwrap();
+    assert!(setup.read("general.toml").contains("scale = 2.0"));
+    let own = setup.read("umbriel-settings/output.toml");
+    assert!(own.contains("position = [1200, 0]") && own.contains("transform = \"270\""), "{own}");
+    let calls = setup.fake.overrides();
+    let cleared: Vec<_> = calls[1..].iter().map(|call| call.replace('"', "")).collect();
+    let names = [format!("{FIRST}.scale"), format!("{FIRST}.position"), format!("{SECOND}.transform")];
+    assert_eq!(cleared, names.map(|name| format!("unset output.{name}")));
+    let paths = both().changes.into_iter().map(|change| change.path).collect();
+    assert_eq!(state.undo, Some(UndoLabel::Settings(paths)));
+    assert!(!setup.home.path().join("state/trial.json").exists());
+}
+
+#[tokio::test]
+async fn time_up_brings_all_displays_back() {
+    let setup = three(SHORT, json!({"output": {FIRST: {"position": [7, 7]}, SECOND: {"tearing": true}}}));
+    let events = setup.session.trial_events();
+    try_displays(&setup, both()).await;
+    assert!(matches!(end(events).await, TrialEnd::TimedOut));
+    let calls = setup.fake.overrides();
+    // The old look in one step. The first display had an earlier temporary position, which stays.
+    let old = json!({FIRST: {"scale": 1.5, "position": [7, 7]}, SECOND: {"transform": "90"}});
+    assert_eq!(table(&calls[1]), old);
+    let cleared: Vec<_> = calls[2..].iter().map(|call| call.replace('"', "")).collect();
+    assert_eq!(cleared, [format!("unset output.{FIRST}.scale"), format!("unset output.{SECOND}.transform")]);
+}
+
+#[tokio::test]
+async fn a_refused_display_value_leaves_nothing_behind() {
+    let setup = three(LONG, json!({}));
+    let mut trial = both();
+    trial.changes[0] = of(FIRST, "scale", json!("big"));
+    let error = setup.session.try_displays(trial).await.unwrap_err();
+    assert_eq!(error.code, MessageCode::SaveBadValue);
+    assert_eq!(setup.fake.overrides().len(), 0);
+    assert!(!setup.home.path().join("state/trial.json").exists());
+    try_displays(&setup, both()).await;
+}
+
+#[tokio::test]
+async fn only_what_the_page_collects_can_be_tried_together() {
+    let setup = three(LONG, json!({}));
+    let trial = DisplayTrial { changes: vec![of(FIRST, "vrr", json!("always"))], places: vec![] };
+    assert!(setup.session.try_displays(trial).await.is_err());
+    assert_eq!(setup.fake.overrides().len(), 0);
+}
+
+#[tokio::test]
+async fn the_last_displays_cannot_be_turned_off_together() {
+    let setup = three(LONG, json!({}));
+    let mut changes = vec![of(FIRST, "enabled", json!(false)), of(SECOND, "enabled", json!(false))];
+    let trial = DisplayTrial { changes: changes.clone(), places: vec![] };
+    assert_eq!(setup.session.try_displays(trial).await.unwrap_err().code, MessageCode::LastDisplay);
+    assert_eq!(setup.fake.overrides().len(), 0);
+    // Fine when the third one takes over.
+    changes.push(of("eDP-1", "enabled", json!(true)));
+    try_displays(&setup, DisplayTrial { changes, places: vec![] }).await;
+}
+
+#[tokio::test]
+async fn a_killed_app_offers_to_bring_the_displays_back() {
+    let setup = three(LONG, json!({}));
+    try_displays(&setup, both()).await;
+    let session = setup.another_session();
+    let used = json!({"output": {FIRST: {"scale": 2.0, "position": [1200, 0]}, SECOND: {"transform": "270"}}});
+    let dump = json!({"base": {}, "effective": {}, "runtime_overrides": used});
+    setup.fake.script("config dump", &format!("cat <<'END'\n{dump}\nEND\n"));
+    assert_eq!(session.leftover_trial().await, Some(TrialSubject::Displays));
+    session.clear_leftover().await.unwrap();
+    let old = json!({FIRST: {"scale": 1.5, "position": [1200, 240]}, SECOND: {"transform": "90"}});
+    assert_eq!(table(&setup.fake.overrides()[1]), old);
+    assert_eq!(session.leftover_trial().await, None);
+}
+
+#[tokio::test]
+async fn a_restarted_umbriel_leaves_nothing_to_offer() {
+    let setup = three(LONG, json!({}));
+    try_displays(&setup, both()).await;
+    assert_eq!(setup.another_session().leftover_trial().await, None);
+    assert!(!setup.home.path().join("state/trial.json").exists());
+}
+
+#[tokio::test]
+async fn a_display_unplugged_during_the_trial() {
+    let setup = three(LONG, json!({}));
+    let trial = try_displays(&setup, both()).await;
+    setup.fake.set_reply("outputs --json", "[]", "", 0);
+    setup.session.revert_trial(trial.id).await.unwrap();
+    assert_eq!(setup.fake.overrides().len(), 5);
+}
+
+#[tokio::test]
+async fn a_reset_is_tried_as_what_umbriel_would_use() {
+    let setup = three(LONG, json!({}));
+    fs::write(setup.path("general.toml"), format!("[output.\"{FIRST}\"]\nposition = [1200, 240]\nscale = 1.5\n")).unwrap();
+    let changes = ["position", "scale", "mode"].map(|key| of(FIRST, key, Value::Null)).to_vec();
+    let trial = DisplayTrial { changes, places: vec![(FIRST.into(), [0, 0])] };
+    let trial = try_displays(&setup, trial).await;
+    let expected = json!({FIRST: {"position": [0, 0], "scale": 1.0, "mode": "3840x2160@143.999"}});
+    assert_eq!(table(&setup.fake.overrides()[0]), expected);
+    setup.session.keep_trial(trial.id).await.unwrap();
+    let text = setup.read("general.toml");
+    assert!(!text.contains("position") && !text.contains("scale"), "{text}");
+}
+
+#[tokio::test]
+async fn a_display_that_was_off_goes_off_again() {
+    let setup = three(LONG, json!({}));
+    let changes = vec![of("eDP-1", "enabled", json!(true)), of("eDP-1", "position", json!([3760, 0]))];
+    let trial = try_displays(&setup, DisplayTrial { changes, places: vec![] }).await;
+    setup.session.revert_trial(trial.id).await.unwrap();
+    let calls = setup.fake.overrides();
+    assert_eq!(table(&calls[1])["eDP-1"]["enabled"], json!(false));
+    assert_eq!(calls.len(), 4);
 }

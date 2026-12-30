@@ -31,7 +31,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use backup::BackupInfo;
-use display::{TrialStart, TrialSubject};
+use display::{DisplayTrial, TrialStart, TrialSubject};
 use export::{ExportChoice, ExportOffer, StillThere};
 use message::{AppMessage, MessageCode};
 use request::Request;
@@ -71,13 +71,18 @@ async fn create_config(session: State<'_, Arc<Session>>) -> Result<ConfigState, 
 }
 
 #[tauri::command]
-async fn clear_override(path: Vec<String>, session: State<'_, Arc<Session>>) -> Result<ConfigState, AppMessage> {
+async fn clear_override(path: Vec<String>, session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
     session.clear_override(&path).await
 }
 
 #[tauri::command]
 async fn start_trial(change: Change, session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
     session.start_trial(change).await
+}
+
+#[tauri::command]
+async fn try_displays(trial: DisplayTrial, session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
+    session.try_displays(trial).await
 }
 
 #[tauri::command]
@@ -317,6 +322,7 @@ pub fn run() {
             create_config,
             clear_override,
             start_trial,
+            try_displays,
             keep_trial,
             revert_trial,
             leftover_trial,

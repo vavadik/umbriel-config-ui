@@ -65,7 +65,10 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
       }
       if (command === 'undo_save') return { kind: 'saved', value: { state: (state = { ...state, undo: null }), applied: true } }
       if (command === 'create_config') return (state = { ...state, is_user_config: true, can_save: true })
-      if (command === 'clear_override') return (state = { ...state, overridden: [] })
+      if (command === 'clear_override') {
+        state = { ...state, overridden: [] }
+        return { kind: 'saved', value: { state, applied: true } }
+      }
     },
     { shouldMockEvents: true },
   )

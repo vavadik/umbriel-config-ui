@@ -1,6 +1,6 @@
-import type { Display } from '@/bindings/Display'
 import type { JsonValue } from '@/bindings/serde_json/JsonValue'
 import { countMatches, exactPattern, hasConditions, isPattern } from '@/lib/matching'
+import { makeDisplay } from '@/test/displays'
 import { makeWindow } from '@/test/windows'
 
 const windows = [
@@ -8,9 +8,9 @@ const windows = [
   makeWindow({ app_id: 'browser', title: 'Mail', output: 'DP-2', floating: true }),
   makeWindow({ app_id: 'Terminal', title: '~', output: 'DP-2', maximized_to_edges: true, dialog: true }),
 ]
-const displays: Display[] = [
-  { name: 'DP-1', config_name: null, description: 'Acme Wide 27 Unknown', modes: [] },
-  { name: 'DP-2', config_name: null, description: '', modes: [] },
+const displays = [
+  makeDisplay({ description: 'Acme Wide 27 Unknown' }),
+  makeDisplay({ name: 'DP-2' }),
 ]
 const count = (match: JsonValue) => countMatches(match, windows, displays)
 const exact = (windows: number) => ({ windows, exact: true })

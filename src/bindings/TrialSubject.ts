@@ -3,4 +3,4 @@
 /**
  * What is being tried.
  */
-export type TrialSubject = { "kind": "setting", "path": Array<string> } | { "kind": "import" } | { "kind": "restore" } | { "kind": "includes" } | { "kind": "undo" };
+export type TrialSubject = { "kind": "setting", "path": Array<string> } | { "kind": "import" } | { "kind": "restore" } | { "kind": "includes" } | { "kind": "displays" } | { "kind": "undo" };
