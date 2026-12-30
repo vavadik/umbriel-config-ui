@@ -1,0 +1,14 @@
+[
+  {
+    "name": "DP-1",
+    "supported_transfer_functions": [
+      "PQ"
+    ],
+    "hdr_active": true
+  },
+  {
+    "name": "HDMI-A-1",
+    "supported_transfer_functions": [],
+    "hdr_active": false
+  }
+]

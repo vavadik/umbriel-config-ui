@@ -106,7 +106,7 @@ pub fn state_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 
 impl Session {
     pub async fn displays(&self) -> Result<Vec<Display>, AppMessage> {
-        Ok(self.cli.outputs().await?.iter().map(Display::from).collect())
+        self.cli.displays().await
     }
 
     pub async fn actions(&self) -> Result<Vec<ActionInfo>, AppMessage> {

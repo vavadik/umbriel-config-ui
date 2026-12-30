@@ -3,6 +3,7 @@ mod common;
 use std::fs;
 use std::time::Duration;
 
+use common::FakeUmbriel;
 use common::setup::{MAIN, Setup, VALIDATE, change, gap, problem, validation};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
@@ -415,10 +416,43 @@ async fn displays_are_listed_with_their_modes() {
     }]);
     display.0.fake.set_reply("outputs --json", &output.to_string(), "", 0);
     let displays = serde_json::to_value(display.0.session.displays().await.unwrap()).unwrap();
-    let modes = ["2560x1440@143.855", "800x600"];
-    let expected =
-        json!([{ "name": "DP-1", "config_name": null, "description": "Acme Wide 27 Unknown", "modes": modes }]);
+    let expected = json!([{
+        "name": "DP-1", "config_name": null, "description": "Acme Wide 27 Unknown", "label": "Acme Wide 27",
+        "modes": ["2560x1440@143.855", "800x600"], "mode": "2560x1440@143.855",
+        "enabled": false, "position": [0, 0], "scale": 1.0, "transform": "normal",
+        "hdr_active": false, "can_hdr": null, "can_vrr": false,
+    }]);
     assert_eq!(displays, expected);
+}
+
+const OUTPUTS: &str = include_str!("fixtures/outputs.json");
+const COLOR: &str = include_str!("fixtures/color.json");
+
+#[tokio::test]
+async fn a_display_says_what_it_can_do() {
+    let fake = FakeUmbriel::new().reply("outputs --json", OUTPUTS, "", 0).reply("color --json", COLOR, "", 0);
+    let displays = fake.cli().displays().await.unwrap();
+    let can: Vec<_> = displays.iter().map(|display| (display.can_hdr, display.can_vrr)).collect();
+    assert_eq!(can, [(Some(true), true), (Some(false), false), (None, true)]);
+    let first = &displays[0];
+    assert_eq!((first.position, first.scale, first.hdr_active), ([1200, 240], 1.5, true));
+    assert_eq!((first.label.as_str(), first.mode.as_deref()), ("Acme Vista 27", Some("3840x2160@143.999")));
+}
+
+#[tokio::test]
+async fn displays_without_color_facts() {
+    let fake = FakeUmbriel::new().reply("outputs --json", OUTPUTS, "", 0).reply("color --json", "", "error", 1);
+    let displays = fake.cli().displays().await.unwrap();
+    assert!(displays.len() == 3 && displays.iter().all(|display| display.can_hdr.is_none()));
+}
+
+#[tokio::test]
+async fn a_display_that_is_off_and_says_nothing_about_itself() {
+    let fake = FakeUmbriel::new().reply("outputs --json", OUTPUTS, "", 0);
+    let display = fake.cli().displays().await.unwrap().remove(2);
+    assert!(!display.enabled);
+    // Its preferred mode, since none is in use.
+    assert_eq!((display.mode.as_deref(), display.label.as_str()), (Some("2880x1800@120"), "eDP-1"));
 }
 
 /// Imports a config that says this about the display.

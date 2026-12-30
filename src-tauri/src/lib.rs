@@ -17,6 +17,7 @@ pub mod schema;
 pub mod session;
 pub mod settings;
 pub mod state;
+pub mod subscribe;
 pub mod theme;
 pub mod transfer;
 pub mod umbriel;
@@ -38,6 +39,7 @@ use save::Change;
 use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
 use state::ConfigState;
+use subscribe::watch_displays;
 use theme::{Theme, watch_theme};
 use transfer::includes::IncludeChange;
 use transfer::run::{ImportChoice, ImportOffer, Preview, Source};
@@ -241,6 +243,11 @@ fn follow_trials(app: AppHandle) {
     });
 }
 
+fn follow_displays(app: AppHandle) {
+    let on_change = move || drop(app.emit("displays-changed", ()));
+    tauri::async_runtime::spawn(watch_displays(PathBuf::from(UMBRIEL), Duration::from_secs(1), on_change));
+}
+
 /// A display setting that nobody kept must not outlive the app.
 fn end_trial(app: &AppHandle) {
     let session = app.state::<Arc<Session>>().inner().clone();
@@ -298,6 +305,7 @@ pub fn run() {
             follow_theme(app.handle().clone());
             follow_config(app.handle().clone());
             follow_trials(app.handle().clone());
+            follow_displays(app.handle().clone());
             Ok(())
         })
         // A page that loads again has forgotten what it was recording.

@@ -83,6 +83,8 @@ export const ipc = {
     listen<Theme>('theme-changed', (event) => callback(event.payload)),
   /** Someone else changed a config file. */
   onConfigChanged: (callback: () => void) => listen('config-changed', callback),
+  /** A display was plugged in, turned off, moved or changed in another way. */
+  onDisplaysChanged: (callback: () => void) => listen('displays-changed', callback),
   smoothScrolling: () => invoke<SmoothScrolling>('smooth_scrolling'),
   /** Takes effect after a restart. Rejects with an `AppMessage`. */
   setSmoothScrolling: (on: boolean) => invoke<SmoothScrolling>('set_smooth_scrolling', { on }),

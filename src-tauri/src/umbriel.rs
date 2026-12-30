@@ -49,6 +49,15 @@ pub struct Output {
     pub enabled: bool,
     pub transform: String,
     #[serde(default)]
+    pub position: Position,
+    #[serde(default = "one")]
+    pub scale: f64,
+    /// Null when the display can't change its refresh rate.
+    #[serde(default)]
+    pub adaptive_sync: Option<bool>,
+    #[serde(default)]
+    pub hdr_active: bool,
+    #[serde(default)]
     pub modes: Vec<Mode>,
     #[serde(default)]
     pub make: Option<String>,
@@ -58,7 +67,18 @@ pub struct Output {
     pub serial: Option<String>,
 }
 
-/// A connected display, for choosing one of its modes or its name.
+/// Its top left corner on the desktop.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Position {
+    pub x: i32,
+    pub y: i32,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// A connected display.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct Display {
@@ -66,8 +86,20 @@ pub struct Display {
     pub config_name: Option<String>,
     /// "make model serial", which Umbriel accepts as a name too. Empty when the display says nothing.
     pub description: String,
+    /// Make and model, or the port.
+    pub label: String,
     /// As the config writes them, such as `2560x1440@143.912`.
     pub modes: Vec<String>,
+    /// The one in use, or the one it prefers.
+    pub mode: Option<String>,
+    pub enabled: bool,
+    pub position: [i32; 2],
+    pub scale: f64,
+    pub transform: String,
+    pub hdr_active: bool,
+    /// None when Umbriel doesn't say.
+    pub can_hdr: Option<bool>,
+    pub can_vrr: bool,
 }
 
 /// An open window, for writing rules about it.
@@ -125,7 +157,26 @@ impl From<&Output> for Display {
         let mut modes: Vec<String> = output.modes.iter().map(Mode::text).collect();
         modes.dedup();
         let description = if is_known { parts.map(|part| part.unwrap_or("Unknown")).join(" ") } else { String::new() };
-        Self { name: output.name.clone(), config_name: output.config_name.clone(), description, modes }
+        let label = [&output.make, &output.model].into_iter().flatten().filter(|part| !part.is_empty());
+        let label = label.map(String::as_str).collect::<Vec<_>>().join(" ");
+        let current = output.modes.iter().find(|mode| mode.current);
+        let mode = current.or_else(|| output.modes.iter().find(|mode| mode.preferred)).map(Mode::text);
+        Self {
+            name: output.name.clone(),
+            config_name: output.config_name.clone(),
+            description,
+            label: if label.is_empty() { output.name.clone() } else { label },
+            modes,
+            mode,
+            enabled: output.enabled,
+            position: [output.position.x, output.position.y],
+            // Umbriel keeps it with less precision: 1.1 arrives as 1.100000023841858.
+            scale: (output.scale * 1e5).round() / 1e5,
+            transform: output.transform.clone(),
+            hdr_active: output.hdr_active,
+            can_hdr: None,
+            can_vrr: output.adaptive_sync.is_some(),
+        }
     }
 }
 
@@ -205,6 +256,18 @@ impl UmbrielCli {
             return Err(failure(&args, &output));
         }
         parse(&args, &output)
+    }
+
+    /// The connected displays with what they can do.
+    pub async fn displays(&self) -> Result<Vec<Display>, AppMessage> {
+        let (outputs, colors) = tokio::join!(self.outputs(), self.text(&["color", "--json"]));
+        let colors: Value = colors.ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let can_hdr = |name: &str| {
+            let color = colors.as_array()?.iter().find(|color| color["name"] == name)?;
+            Some(color["supported_transfer_functions"].as_array()?.iter().any(|function| function == "PQ"))
+        };
+        let displays = outputs?;
+        Ok(displays.iter().map(|output| Display { can_hdr: can_hdr(&output.name), ..output.into() }).collect())
     }
 
     pub async fn windows(&self) -> Result<Vec<OpenWindow>, AppMessage> {

@@ -1,0 +1,127 @@
+[
+  {
+    "name": "DP-1",
+    "config_name": "Acme Vista 27 A1",
+    "make": "Acme",
+    "model": "Vista 27",
+    "serial": "A1",
+    "description": "",
+    "enabled": true,
+    "transform": "normal",
+    "scale": 1.5,
+    "position": {
+      "x": 1200,
+      "y": 240
+    },
+    "logical_size": {
+      "width": 2560,
+      "height": 1440
+    },
+    "adaptive_sync": false,
+    "hdr_active": true,
+    "modes": [
+      {
+        "width": 3840,
+        "height": 2160,
+        "refresh_mhz": 143999,
+        "current": true,
+        "preferred": true
+      },
+      {
+        "width": 3840,
+        "height": 2160,
+        "refresh_mhz": 59997,
+        "current": false,
+        "preferred": false
+      },
+      {
+        "width": 2560,
+        "height": 1440,
+        "refresh_mhz": 143999,
+        "current": false,
+        "preferred": false
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "refresh_mhz": 240000,
+        "current": false,
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "HDMI-A-1",
+    "config_name": "Nova Office 24 B2",
+    "make": "Nova",
+    "model": "Office 24",
+    "serial": "B2",
+    "description": "",
+    "enabled": true,
+    "transform": "90",
+    "scale": 1.0,
+    "position": {
+      "x": 0,
+      "y": 0
+    },
+    "logical_size": {
+      "width": 1200,
+      "height": 1920
+    },
+    "adaptive_sync": null,
+    "hdr_active": false,
+    "modes": [
+      {
+        "width": 1920,
+        "height": 1200,
+        "refresh_mhz": 59950,
+        "current": true,
+        "preferred": true
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "refresh_mhz": 74973,
+        "current": false,
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "eDP-1",
+    "config_name": null,
+    "make": null,
+    "model": null,
+    "serial": null,
+    "description": "",
+    "enabled": false,
+    "transform": "normal",
+    "scale": 2.0,
+    "position": {
+      "x": 0,
+      "y": 0
+    },
+    "logical_size": {
+      "width": 0,
+      "height": 0
+    },
+    "adaptive_sync": false,
+    "hdr_active": false,
+    "modes": [
+      {
+        "width": 1920,
+        "height": 1200,
+        "refresh_mhz": 120000,
+        "current": false,
+        "preferred": false
+      },
+      {
+        "width": 2880,
+        "height": 1800,
+        "refresh_mhz": 120000,
+        "current": false,
+        "preferred": true
+      }
+    ]
+  }
+]
