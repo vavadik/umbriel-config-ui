@@ -6,6 +6,8 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 
 ![The Appearance section, with sliders, switches and the file each setting comes from](docs/images/appearance.png)
 
+![The curve editor, with two points to drag and their values](docs/images/curve.png)
+
 ![The Keybinds section, with keys, what they do and the file each one comes from](docs/images/keybinds.png)
 
 ![The Window Rules section, with one rule open](docs/images/window-rules.png)

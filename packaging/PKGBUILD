@@ -27,6 +27,8 @@ build() {
 
 check() {
   cd "$_folder"
+  # With debug information, the tests need more than 12 GB.
+  export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
   pnpm check
 }
 

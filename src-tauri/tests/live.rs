@@ -19,6 +19,7 @@ use umbriel_settings_lib::request::{EntryRef, ListChange, NameChange, Request};
 use umbriel_settings_lib::save::{Action, Change, is_risky};
 use umbriel_settings_lib::session::{SaveResult, Session};
 use umbriel_settings_lib::state::ConfigState;
+use umbriel_settings_lib::transfer::includes::IncludeChange;
 use umbriel_settings_lib::transfer::run::{ImportChoice, Source};
 use umbriel_settings_lib::umbriel::UmbrielCli;
 
@@ -205,6 +206,21 @@ async fn a_kept_rotation_can_be_undone() {
     assert_eq!(umbriel.rotation().await, "90");
     umbriel.session.undo().await.unwrap();
     assert_eq!(umbriel.rotation().await, "normal");
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn an_undone_rotation_comes_back_without_an_answer() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    let id = umbriel.try_rotation(Action::Set(json!("90"))).await;
+    umbriel.session.keep_trial(id).await.unwrap();
+    let kept = umbriel.read("general.toml");
+    let mut events = umbriel.session.trial_events();
+    assert!(matches!(umbriel.session.undo().await.unwrap(), TrialStart::Trial(_)));
+    assert_eq!(umbriel.rotation().await, "normal");
+    assert!(matches!(events.recv().await.unwrap().end, TrialEnd::TimedOut));
+    assert_eq!(umbriel.rotation().await, "90");
+    assert_eq!(umbriel.read("general.toml"), kept);
 }
 
 #[tokio::test]
@@ -542,4 +558,76 @@ async fn a_broken_config_can_be_restored() {
     assert!(state.can_save);
     assert_eq!((umbriel.read("config.toml"), umbriel.read("general.toml")), (MAIN.into(), GENERAL.into()));
     assert_eq!(umbriel.used("/layout/gap").await, 7);
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn every_action_setting_runs_commands() {
+    let schema = Umbriel::start(GENERAL).await.session.load().await.unwrap().schema;
+    let actions = schema.options.iter().filter(|option| option.format.as_deref() == Some("action"));
+    let paths: Vec<_> =
+        (1..).zip(actions).map(|(at, option)| option.path.replace("<name>", &format!("Mod+F{at}"))).collect();
+    assert!(paths.len() > 10);
+    let line = |path: &str, action: &str| {
+        let keys: Vec<_> = path.split('.').map(|key| format!("\"{key}\"")).collect();
+        format!("{} = \"{action}\"\n", keys.join("."))
+    };
+    let mut config: String = paths.iter().map(|path| line(path, "spawn true")).collect();
+    // These need something to do when the keys are pressed, too.
+    for keybind in paths.iter().filter_map(|path| path.strip_suffix(".release")) {
+        config += &line(&format!("{keybind}.action"), "window-close");
+    }
+    let umbriel = Umbriel::start_with(&[("config.toml", &config)]).await;
+    assert_eq!(umbriel.session.load().await.unwrap().diagnostics, []);
+    let mentions = umbriel.session.export_offer().await.unwrap().mentions;
+    let found: BTreeSet<_> = mentions.iter().map(|mention| mention.path.join(".")).collect();
+    for path in paths {
+        let shown = match path.strip_prefix("keybinds.") {
+            Some(rest) => format!("keybinds.{}", rest.split('.').next().unwrap()),
+            None => path,
+        };
+        assert!(found.contains(&shown), "{shown} is not in {found:?}");
+    }
+}
+
+/// Previews it, applies it and checks that Umbriel has no complaints.
+async fn change_includes(umbriel: &Umbriel, change: IncludeChange) -> ConfigState {
+    let preview = umbriel.session.preview_includes(change).await.unwrap();
+    assert!(preview.errors.is_empty() && preview.warnings.is_empty(), "{:?} {:?}", preview.errors, preview.warnings);
+    let result = saved(umbriel.session.apply(preview.id).await.unwrap());
+    assert!(result.applied);
+    let state = result.state.unwrap();
+    assert_eq!(state.diagnostics, []);
+    state
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn included_files_are_used_by_umbriel() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    fs::write(umbriel.path("wide.toml"), "[layout]\ngap = 30\n").unwrap();
+    let from = umbriel.path("config.toml").display().to_string();
+    let effect = "/usr/share/umbriel/effects/window/scanlines/effect.toml";
+    for path in [umbriel.path("wide.toml").display().to_string(), effect.into()] {
+        change_includes(&umbriel, IncludeChange::Add { path }).await;
+    }
+    assert_eq!(umbriel.used("/layout/gap").await, 30);
+    assert_eq!(umbriel.used("/effects/preset/scanlines/kind").await, "window");
+    let (raw, before) = ("wide.toml".into(), Some("general.toml".into()));
+    change_includes(&umbriel, IncludeChange::Move { from: from.clone(), raw, before }).await;
+    assert_eq!(umbriel.used("/layout/gap").await, 7);
+    change_includes(&umbriel, IncludeChange::Remove { from, raw: effect.into() }).await;
+    assert_eq!(umbriel.used("/effects/preset/scanlines").await, Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_drawn_curve_is_used_by_umbriel() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    let curve = json!([0.2, -1.0, 0.0, 2.0]);
+    let path = ["animation", "beziers", "drawn"].map(String::from).into();
+    umbriel.change(Request::Name(NameChange::Add { path, value: curve.clone() })).await;
+    umbriel.change(set("animation/curve", json!("drawn")).into()).await;
+    assert_eq!(umbriel.used("/animation/beziers/drawn").await, curve);
+    assert_eq!(umbriel.used("/animation/curve").await, "drawn");
 }
