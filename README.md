@@ -2,7 +2,7 @@
 
 A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbriel) Wayland compositor.
 
-**Status: in development.** Settings, window rules, keybinds and other lists can be changed.
+**Status: getting ready for the first release.**
 
 ![The Appearance section, with sliders, switches and the file each setting comes from](docs/images/appearance.png)
 
@@ -19,6 +19,8 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 - Add, copy, reorder and delete window rules, layer rules, scratchpads, workspaces, input devices and more. A window rule can start from an open window, and shows how many open windows it matches.
 - Add, rename and delete displays, curves, springs, effects and environment variables. Names that are still in use can't be removed.
 - Keybinds: record keys that are already in use, find a keybind by pressing it, pick actions from a list. Two spellings of the same keys are marked. Keybinds from Noctalia can be turned off.
+- Shape animation curves by dragging, and watch them move.
+- Add, remove and reorder the files your config includes, after seeing what that changes.
 - Export your config to one file, and import it on another computer. Restore any backup.
 - Every setting your installed Umbriel knows, in 18 sections. New settings appear by themselves after an Umbriel update.
 - The value Umbriel is using, and the file that sets it.
@@ -28,17 +30,39 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 - The app uses Umbriel's colors and follows them live.
 - "Smooth scrolling" under App Settings, off by default.
 
-Still needs a text editor: lists written on one line, such as `window_rule = [{ ... }]`, and which files your config includes.
+Still needs a text editor: lists written on one line, such as `window_rule = [{ ... }]`.
 
 Keybinds with "Work in every app" also run while you record a shortcut. A window rule can keep the app from recording; you can always type the keys.
 
-## Requirements
+## Install on Arch Linux
+
+There is no release yet, so `makepkg` can't download one. Until then, [run it from the repository](#run-it-from-the-repository).
+
+Once version 0.1.0 is released:
+
+```sh
+git clone https://github.com/vavadik/umbriel-config-ui.git
+cd umbriel-config-ui/packaging
+makepkg -si
+```
+
+Then start "Umbriel Settings" from your app launcher.
+
+To remove it:
+
+```sh
+sudo pacman -R umbriel-settings
+```
+
+Your settings stay, because Umbriel reads them itself: the folder `~/.config/umbriel/umbriel-settings/` and the line in `config.toml` that includes it. To go back to a config from before the app, restore a backup first, or delete that line and the folder. The backups in `~/.local/state/umbriel-settings/` stay too.
+
+## Run it from the repository
+
+You need:
 
 - Umbriel
 - `webkit2gtk-4.1`
-- To build: Rust 1.92 or newer, Node.js 26, pnpm
-
-## Run it
+- Rust 1.92 or newer, Node.js 26, pnpm
 
 ```sh
 pnpm install

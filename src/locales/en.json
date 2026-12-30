@@ -570,7 +570,11 @@
     "smoothScrollingHelp": "Scroll at the full refresh rate of your display instead of about 60 frames per second. Uses more CPU while something moves.",
     "fixed": "Set by the {variable} environment variable. Start the app without it to use this switch.",
     "needsRestart": "Restart the app to apply this.",
-    "restart": "Restart now"
+    "restart": "Restart now",
+    "versions": "Versions",
+    "versionsHelp": "Include these when you report a problem.",
+    "appVersion": "Umbriel Settings {version}",
+    "umbrielVersion": "Umbriel {version}"
   },
   "transfer": {
     "name": {

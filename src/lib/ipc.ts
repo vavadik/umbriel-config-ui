@@ -20,11 +20,13 @@ import type { Theme } from '@/bindings/Theme'
 import type { TrialEnded } from '@/bindings/TrialEnded'
 import type { TrialSubject } from '@/bindings/TrialSubject'
 import type { TrialStart } from '@/bindings/TrialStart'
+import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 
 export const ipc = {
+  appVersion: getVersion,
   /** Rejects with an `AppMessage`. */
   loadConfig: () => invoke<ConfigState>('load_config'),
   /** Rejects with an `AppMessage`, and then no file was changed. */

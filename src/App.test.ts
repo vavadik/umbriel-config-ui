@@ -2,7 +2,7 @@ import type { AppMessage } from '@/bindings/AppMessage'
 import type { ConfigState } from '@/bindings/ConfigState'
 import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import { createAppI18n } from '@/i18n'
-import { makeState, makeTree } from '@/test/state'
+import { makeState, makeTree, schema } from '@/test/state'
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -233,6 +233,7 @@ describe('App Settings', () => {
       if (command === 'leftover_trial') return null
       if (command === 'smooth_scrolling') return scrolling
       if (command === 'list_actions') return []
+      if (command === 'plugin:app|version') return '0.1.0'
       calls.push([command, payload])
       if (failure) throw failure
       if (command === 'set_smooth_scrolling') return { ...scrolling, saved: (payload as { on: boolean }).on }
@@ -251,6 +252,13 @@ describe('App Settings', () => {
     expect(app.find('[aria-current=page]').text()).toBe('App Settings')
     expect(toggle.attributes('aria-checked')).toBe('false')
     expect(button(app, 'Restart now')).toBeUndefined()
+  })
+
+  test('shows the versions a problem report needs', async () => {
+    const { app } = await openAppSettings(off)
+    const text = app.find('main').text()
+    expect(text).toContain('Umbriel Settings 0.1.0')
+    expect(text).toContain(`Umbriel ${schema.revision}`)
   })
 
   test('turning it on saves the choice and offers a restart', async () => {

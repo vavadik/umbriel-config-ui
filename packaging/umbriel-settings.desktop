@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Umbriel Settings
+GenericName=Compositor Settings
+Comment=Change how the Umbriel compositor looks and works
+Exec=umbriel-settings
+Icon=umbriel-settings
+Categories=Settings;DesktopSettings;
+Keywords=umbriel;wayland;compositor;windows;keybinds;shortcuts;displays;config;
+StartupNotify=true
+StartupWMClass=umbriel-settings
