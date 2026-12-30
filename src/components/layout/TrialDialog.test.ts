@@ -30,7 +30,7 @@ async function open({ leftover = null as TrialSubject | null, refuse = null as A
       if (command === 'load_config') return state
       if (command === 'current_theme') return null
       if (command === 'leftover_trial') return leftover
-      if (command === 'list_displays') return []
+      if (command === 'list_displays' || command === 'list_actions') return []
       calls.push([command, payload])
       if (command === 'start_trial') {
         if (refuse) throw refuse

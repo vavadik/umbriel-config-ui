@@ -193,7 +193,7 @@ The scroll wheel always scrolls the page and never changes a setting, even when 
 
 ### Sections
 
-Appearance, Colors, Animation, Effects, Layout, Workspaces, Overview, Displays, Input, Keybinds, Window Rules, Layer Rules, Scratchpads, Hot Corners, Capture, General, Advanced, and Files & Backups.
+Appearance, Colors, Animation, Effects, Layout, Workspaces, Overview, Displays, Input, Keybinds, Window Rules, Layer Rules, Scratchpads, Hot Corners & Edges, Capture, General, Advanced, and Files & Backups.
 
 Sections come from top-level schema keys through a small mapping. Second-level tables become cards. An unmapped top-level key gets its own section with a readable name, so new Umbriel features always appear. `include` is managed in Files & Backups.
 

@@ -40,11 +40,10 @@ pub struct EntryPlace {
 }
 
 /// In every file but Noctalia's, also where a later file wins.
-pub fn mentions(config: &LoadedConfig) -> Vec<Mention> {
+pub fn mentions(config: &LoadedConfig, schema: &Schema) -> Vec<Mention> {
     let mut found: Vec<Mention> = Vec::new();
     for (file, json) in jsons(config) {
-        let place =
-            |index, field: &str| EntryPlace { file: file.display().to_string(), index, field: vec![field.to_string()] };
+        let place = |index, field: Vec<String>| EntryPlace { file: file.display().to_string(), index, field };
         let mut add = |kind, path: &[&str], entry: Option<EntryPlace>, text: String| {
             if text.is_empty() {
                 return;
@@ -67,18 +66,26 @@ pub fn mentions(config: &LoadedConfig) -> Vec<Mention> {
             let commands = actions.into_iter().filter_map(Json::as_str).filter(|action| runs_something(action));
             add(MentionKind::Command, &["keybinds", chord], None, commands.collect::<Vec<_>>().join("\n"));
         }
-        for (corner, value) in fields(&json["hot_corners"]) {
-            if let Some(action) = value["action"].as_str().filter(|action| runs_something(action)) {
-                add(MentionKind::Command, &["hot_corners", corner, "action"], None, action.into());
+        visit_texts(&json, &mut Vec::new(), &mut Vec::new(), &mut |path, indexes, text| {
+            let is_action = || schema.find(path).is_some_and(|option| option.format.as_deref() == Some("action"));
+            if path[0] == "keybinds" || !runs_something(text) || !is_action() {
+                return;
             }
-        }
+            let list = path.iter().position(|key| key.ends_with("[]")).zip(indexes.first());
+            let (path, entry) = match list {
+                Some((list, index)) => (&path[..=list], Some(place(*index, path[list + 1..].to_vec()))),
+                None => (path, None),
+            };
+            let path: Vec<_> = path.iter().map(|key| key.trim_end_matches("[]")).collect();
+            add(MentionKind::Command, &path, entry, text.into());
+        });
         add(MentionKind::Command, &["general", "autostart"], None, lines(&json["general"]["autostart"]));
         for (event, value) in fields(&json["events"]) {
             add(MentionKind::Command, &["events", event], None, lines(value));
         }
         for (index, entry) in (0..).zip(json["scratchpad"].as_array().into_iter().flatten()) {
             let field = "spawn_when_empty";
-            add(MentionKind::Command, &["scratchpad"], Some(place(index, field)), lines(&entry[field]));
+            add(MentionKind::Command, &["scratchpad"], Some(place(index, vec![field.into()])), lines(&entry[field]));
         }
     }
     found
@@ -114,12 +121,12 @@ pub fn named_files(config: &LoadedConfig, schema: &Schema, env: &dyn Fn(&str) ->
     let mut found = Vec::new();
     for (file, json) in jsons(config) {
         let folder = file.parent().unwrap_or(Path::new(""));
-        let mut visit = |path: &[String], text: &str| {
+        let mut visit = |path: &[String], _: &[u32], text: &str| {
             if names_file(schema, path, text) {
                 found.push(resolve(text, folder, env));
             }
         };
-        visit_texts(&json, &mut Vec::new(), &mut visit);
+        visit_texts(&json, &mut Vec::new(), &mut Vec::new(), &mut visit);
     }
     found.sort();
     found.dedup();
@@ -133,23 +140,36 @@ pub(crate) fn names_file(schema: &Schema, path: &[String], text: &str) -> bool {
     text.contains(['/', '.']) && !matches!(path[0].as_str(), "drm" | "include") && is_path()
 }
 
-/// Paths are as in the schema, so a list is written `passes[]`.
-fn visit_texts(value: &Json, path: &mut Vec<String>, visit: &mut dyn FnMut(&[String], &str)) {
+/// Paths are as in the schema, so a list is written `passes[]`. The numbers are the places in
+/// those lists.
+fn visit_texts(
+    value: &Json,
+    path: &mut Vec<String>,
+    indexes: &mut Vec<u32>,
+    visit: &mut dyn FnMut(&[String], &[u32], &str),
+) {
     match value {
-        Json::String(text) if !path.is_empty() => visit(path, text),
+        Json::String(text) if !path.is_empty() => visit(path, indexes, text),
         Json::Object(fields) => {
             for (key, value) in fields {
                 path.push(key.clone());
-                visit_texts(value, path, visit);
+                visit_texts(value, path, indexes, visit);
                 path.pop();
             }
         }
         Json::Array(items) if !path.is_empty() => {
             let last = path.len() - 1;
             let name = path[last].clone();
-            for item in items {
-                path[last] = if item.is_object() { format!("{name}[]") } else { name.clone() };
-                visit_texts(item, path, visit);
+            for (index, item) in (0..).zip(items) {
+                if item.is_object() {
+                    path[last] = format!("{name}[]");
+                    indexes.push(index);
+                    visit_texts(item, path, indexes, visit);
+                    indexes.pop();
+                } else {
+                    path[last] = name.clone();
+                    visit_texts(item, path, indexes, visit);
+                }
             }
             path[last] = name;
         }

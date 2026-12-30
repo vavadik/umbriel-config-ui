@@ -219,7 +219,7 @@ impl Session {
             files: preview_files(&planned),
             values,
             lists,
-            commands: new_commands(config.as_ref(), &planned.after),
+            commands: new_commands(config.as_ref(), &planned.after, &state.schema),
             skipped: planned.skipped,
             warnings,
             errors,
@@ -418,12 +418,12 @@ fn preview_files(planned: &Planned) -> Vec<PreviewFile> {
     changed.chain(unused).collect()
 }
 
-fn new_commands(before: Option<&LoadedConfig>, after: &LoadedConfig) -> Vec<Mention> {
-    let old = before.map(mentions).unwrap_or_default();
+fn new_commands(before: Option<&LoadedConfig>, after: &LoadedConfig, schema: &Schema) -> Vec<Mention> {
+    let old = before.map(|before| mentions(before, schema)).unwrap_or_default();
     let field = |mention: &Mention| mention.entry.as_ref().map(|entry| entry.field.clone());
     let is_known =
         |new: &Mention| old.iter().any(|old| old.path == new.path && old.text == new.text && field(old) == field(new));
-    mentions(after).into_iter().filter(|new| new.kind == MentionKind::Command && !is_known(new)).collect()
+    mentions(after, schema).into_iter().filter(|new| new.kind == MentionKind::Command && !is_known(new)).collect()
 }
 
 /// Settings the schema doesn't know are never used, so nothing has to wait for them.

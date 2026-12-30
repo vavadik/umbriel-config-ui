@@ -58,6 +58,12 @@ test('sections appear in the spec order', () => {
   ])
 })
 
+test('screen edges are on the page of the corners', () => {
+  const sections = buildSections(makeState(), 'en')
+  expect(sections.find(({ id }) => id === 'hot_corners')!.topLevel).toEqual(['hot_corners', 'hot_edges'])
+  expect(sections.some(({ id }) => id === 'hot_edges')).toBe(false)
+})
+
 test('an unknown top-level key gets its own section', () => {
   const sections = buildSections(withOption({ path: 'teleport.enabled', type: 'bool' }, true), 'en')
   expect(sections.at(-2)).toMatchObject({ id: 'teleport', label: 'Teleport', labelKey: null })

@@ -20,6 +20,7 @@ enableAutoUnmount(afterEach)
 async function open(...replies: (ConfigState | AppMessage)[]) {
   mockWindows('main')
   mockIPC((command) => {
+    if (command === 'list_actions') return []
     if (command !== 'load_config') return
     const reply = replies.length > 1 ? replies.shift()! : replies[0]!
     if ('code' in reply) throw reply
@@ -231,6 +232,7 @@ describe('App Settings', () => {
       if (command === 'load_config') return makeState()
       if (command === 'leftover_trial') return null
       if (command === 'smooth_scrolling') return scrolling
+      if (command === 'list_actions') return []
       calls.push([command, payload])
       if (failure) throw failure
       if (command === 'set_smooth_scrolling') return { ...scrolling, saved: (payload as { on: boolean }).on }

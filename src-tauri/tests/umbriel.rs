@@ -13,7 +13,7 @@ async fn schema_parses_the_saved_copy() {
     let schema = fake.cli().schema().await.unwrap();
 
     assert_eq!(schema.version, "1.1.0");
-    assert_eq!(schema.options.len(), 719);
+    assert_eq!(schema.options.len(), 799);
     let border = schema.options.iter().find(|o| o.path == "appearance.border_width").unwrap();
     assert_eq!(border.kind, "int");
     assert_eq!((border.min, border.max), (Some(0.0), Some(100.0)));

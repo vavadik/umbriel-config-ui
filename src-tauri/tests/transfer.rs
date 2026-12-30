@@ -340,6 +340,13 @@ async fn new_commands_are_listed() {
 }
 
 #[tokio::test]
+async fn new_commands_in_edges_are_listed() {
+    let edge = "[hot_edges.left]\naction = \"spawn a\"\n";
+    let commands = Import::new().preview(&[("config.toml", edge)]).await.commands;
+    assert_eq!(commands.iter().map(|command| command.path.join(".")).collect::<Vec<_>>(), ["hot_edges.left.action"]);
+}
+
+#[tokio::test]
 async fn no_keybinds_is_noticed() {
     let import = Import::new();
     assert!(!import.preview(&[("config.toml", NEW)]).await.no_keybinds);

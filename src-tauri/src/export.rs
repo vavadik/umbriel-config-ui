@@ -101,7 +101,7 @@ pub fn offer(config: &LoadedConfig, schema: &Schema, env: Env) -> ExportOffer {
             files.push(entry(path, if is_usable { ExportFileKind::Named } else { ExportFileKind::Unusable }));
         }
     }
-    ExportOffer { files, mentions: mentions(config) }
+    ExportOffer { files, mentions: mentions(config, schema) }
 }
 
 pub fn collect(

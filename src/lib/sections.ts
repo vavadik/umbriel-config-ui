@@ -98,7 +98,7 @@ const SECTIONS: Record<string, string[]> = {
   window_rules: ['window_rule'],
   layer_rules: ['layer_rule'],
   scratchpads: ['scratchpad'],
-  hot_corners: ['hot_corners'],
+  hot_corners: ['hot_corners', 'hot_edges'],
   capture: ['screenshot', 'screencast'],
   general: ['general'],
   advanced: ['drm', 'environment', 'events', 'security_context_rule'],
