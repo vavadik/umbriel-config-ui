@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ipc, toFailure } from '@/lib/ipc'
+import { ipc } from '@/lib/ipc'
 import { useConfigStore } from '@/stores/config'
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BackupList from './BackupList.vue'
 import ExportDialog from './ExportDialog.vue'
 import ImportDialog from './ImportDialog.vue'
+import IncludeList from './IncludeList.vue'
 
 const { t } = useI18n()
 const config = useConfigStore()
@@ -20,10 +20,6 @@ const canExport = computed(() => !!config.state?.tree && config.state.is_user_co
 async function chooseImport() {
   const path = await ipc.chooseFile(t('files.chooseImport'), null)
   if (path) await importing.value?.open({ kind: 'file', path })
-}
-
-async function openFile(path: string) {
-  await ipc.openFile(path).catch((reason) => (config.notice = { kind: 'failed', failure: toFailure(reason) }))
 }
 </script>
 
@@ -43,26 +39,7 @@ async function openFile(path: string) {
     <section>
       <h3 class="mb-1 text-base font-semibold">{{ t('files.title') }}</h3>
       <p v-if="!config.state?.tree" class="text-muted-foreground">{{ t('files.unknown') }}</p>
-      <template v-else>
-        <p class="text-muted-foreground mb-3">{{ t('files.help') }}</p>
-        <ol class="bg-card rounded-lg border px-3.5 py-1">
-          <li v-for="file in config.state.tree.files" :key="file.path" class="flex flex-wrap items-center gap-2 py-2">
-            <code class="mr-auto wrap-anywhere">{{ file.path }}</code>
-            <Badge v-if="!file.exists" variant="outline" class="border-warning">{{ t('files.missing') }}</Badge>
-            <Badge v-if="file.optional" variant="outline">{{ t('files.optional') }}</Badge>
-            <Badge variant="secondary">{{ t(`files.owner.${file.owner}`) }}</Badge>
-            <Button
-              v-if="file.exists"
-              size="sm"
-              variant="outline"
-              :aria-label="t('files.openFile', { file: file.path })"
-              @click="openFile(file.path)"
-            >
-              {{ t('files.open') }}
-            </Button>
-          </li>
-        </ol>
-      </template>
+      <IncludeList v-else />
     </section>
 
     <section>

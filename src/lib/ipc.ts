@@ -6,6 +6,7 @@ import type { Display } from '@/bindings/Display'
 import type { ExportChoice } from '@/bindings/ExportChoice'
 import type { ExportOffer } from '@/bindings/ExportOffer'
 import type { ImportChoice } from '@/bindings/ImportChoice'
+import type { IncludeChange } from '@/bindings/IncludeChange'
 import type { ImportOffer } from '@/bindings/ImportOffer'
 import type { Preview } from '@/bindings/Preview'
 import type { Source } from '@/bindings/Source'
@@ -72,6 +73,8 @@ export const ipc = {
   openSource: (source: Source) => invoke<ImportOffer>('open_source', { source }),
   /** Changes nothing. */
   previewImport: (offer: number, choice: ImportChoice) => invoke<Preview>('preview_import', { offer, choice }),
+  /** Changes nothing. `applyImport` applies it. */
+  previewIncludes: (change: IncludeChange) => invoke<Preview>('preview_includes', { change }),
   applyImport: (preview: number) => invoke<TrialStart>('apply_import', { preview }),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>

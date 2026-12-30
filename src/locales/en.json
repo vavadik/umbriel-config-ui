@@ -298,6 +298,17 @@
     "title": "Files",
     "open": "Open",
     "openFile": "Open {file}",
+    "change": "Change {file}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveHelp": "When two files set the same thing, the lower one wins, so another order can change settings.",
+    "remove": "Remove from config",
+    "removeHelp": "Umbriel no longer reads {file}. The file itself stays where it is.",
+    "removeNoctalia": "Noctalia may add it again when it writes its colors.",
+    "fixed": "Included by {file}, which this app doesn't change",
+    "add": "Add a file...",
+    "addHelp": "Umbriel also reads {file}, after the other files that have to be there.",
+    "chooseFile": "Choose a config file",
     "export": "Export...",
     "exportHelp": "Save your config in one file, to move it to another computer or to share it.",
     "import": "Import...",
@@ -336,6 +347,7 @@
       "setting": "The old setting is back.",
       "import": "The old settings are back.",
       "restore": "The old settings are back.",
+      "includes": "The old settings are back.",
       "undo": "Nothing was undone, because you didn't choose Keep."
     },
     "leftover_files": "The app was closed while trying {name}, and it is still in use.",
@@ -490,6 +502,14 @@
       "title": "This config has errors",
       "body": "Umbriel wouldn't accept it, so nothing was changed."
     },
+    "include_known": {
+      "title": "This file is already part of your config",
+      "body": "{file} is in the list."
+    },
+    "include_unusable": {
+      "title": "This file can't be used",
+      "body": "{file} isn't a text file, is over 1 MB, or has a name that Umbriel would read in another way."
+    },
     "open_failed": {
       "title": "The file wasn't opened",
       "body": "No app could open {file}: {detail}"
@@ -556,6 +576,7 @@
     "name": {
       "import": "the imported config",
       "restore": "the restored backup",
+      "includes": "the included files",
       "undo": "the undone display settings"
     },
     "exportTitle": "Export your config",
@@ -576,7 +597,8 @@
     "leakPlace": "{file}, line {line}",
     "title": {
       "import": "Import a config",
-      "restore": "Restore a backup"
+      "restore": "Restore a backup",
+      "includes": "Change included files"
     },
     "from": "Exported on {time} from Umbriel {version}",
     "restoreHelp": "Your config becomes what it was then. A backup of today's is made first.",
@@ -598,13 +620,15 @@
     "verb": {
       "replace": "Replace",
       "add": "Add",
-      "restore": "Restore"
+      "restore": "Restore",
+      "includes": "Apply"
     },
     "checking": "Comparing it with your config...",
     "count": "{n} change | {n} changes",
     "errors": "Umbriel wouldn't accept this config",
     "same": "Your config already matches this file.",
     "sameBackup": "Your config already matches this backup.",
+    "sameIncludes": "This changes nothing.",
     "noKeybinds": "You would have no keyboard shortcuts.",
     "countdown": "A display changes. You will be asked whether to keep the new settings. Without an answer, everything will go back by itself.",
     "newCommands": "These commands can run on your computer",
@@ -627,12 +651,14 @@
       "setting": "Keep this display setting?",
       "import": "Keep the imported settings?",
       "restore": "Keep the restored settings?",
+      "includes": "Keep the new settings?",
       "undo": "Keep the undone display settings?"
     },
     "help": {
       "setting": "If the display looks wrong, do nothing. The old setting comes back by itself.",
       "import": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
       "restore": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "includes": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
       "undo": "If a display looks wrong, do nothing. Everything becomes as it was before you chose Undo."
     },
     "left": "Going back in {n} second. | Going back in {n} seconds.",

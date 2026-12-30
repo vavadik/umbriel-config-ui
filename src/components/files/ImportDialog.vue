@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { ImportChoice } from '@/bindings/ImportChoice'
 import type { ImportOffer } from '@/bindings/ImportOffer'
-import type { Preview } from '@/bindings/Preview'
 import type { Source } from '@/bindings/Source'
-import MessageBox from '@/components/settings/MessageBox.vue'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,12 +12,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useChanges } from '@/lib/changes'
 import { formatTime } from '@/lib/dates'
-import { ipc, toFailure, type Failure } from '@/lib/ipc'
+import { ipc, toFailure } from '@/lib/ipc'
 import { useConfigStore } from '@/stores/config'
 import { computed, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import PreviewList from './PreviewList.vue'
+import ChangesView from './ChangesView.vue'
 
 /** They belong to one computer, or can do more than change how things look. */
 const NOT_AT_FIRST = ['displays', 'advanced']
@@ -34,9 +33,6 @@ const offer = shallowRef<ImportOffer | null>(null)
 const way = ref<'replace' | 'add'>('replace')
 const displays = ref(false)
 const chosen = reactive(new Set<string>())
-const preview = shallowRef<Preview | null>(null)
-const failure = shallowRef<Failure | null>(null)
-const isApplying = ref(false)
 
 const isRestore = computed(() => !offer.value?.manifest)
 const kind = computed(() => (isRestore.value ? 'restore' : 'import'))
@@ -60,17 +56,11 @@ const choice = computed<ImportChoice>(() =>
 )
 const canContinue = computed(() => way.value === 'replace' || chosen.size > 0)
 
-/** Files that stay as they are don't count. */
-const changesNothing = computed(() => !!preview.value && preview.value.files.every((file) => file.kind === 'unused'))
-/** For everyone, but only seen while there is nothing else to see. */
-const status = computed(() => {
-  if (!preview.value) return !failure.value || failure.value.code === 'import_changed' ? t('transfer.checking') : ''
-  if (preview.value.errors.length) return t('transfer.errors')
-  if (changesNothing.value) return t(isRestore.value ? 'transfer.sameBackup' : 'transfer.same')
-  const lists = preview.value.lists.map((list) => list.added.length + list.removed.length + Number(list.reordered))
-  return t('transfer.count', lists.reduce((sum, count) => sum + count, preview.value.values.length))
-})
-const canApply = computed(() => !!preview.value && preview.value.errors.length === 0 && !isApplying.value)
+const changes = useChanges(
+  () => ipc.previewImport(offer.value!.id, choice.value),
+  () => kind.value,
+  () => (isOpen.value = false),
+)
 const verb = computed(() => (isRestore.value ? 'restore' : way.value))
 
 async function open(source: Source) {
@@ -84,41 +74,20 @@ async function open(source: Source) {
   displays.value = isRestore.value
   chosen.clear()
   parts.value.filter(({ id }) => !NOT_AT_FIRST.includes(id)).forEach(({ id }) => chosen.add(id))
-  failure.value = preview.value = null
+  changes.forget()
   step.value = 'choose'
   isOpen.value = true
   if (isRestore.value) void check()
 }
 
-let questions = 0
-
-/** `reason` says why it is asked again. */
-async function check(reason: Failure | null = null) {
-  const question = ++questions
+function check() {
   step.value = 'check'
-  preview.value = null
-  failure.value = reason
-  try {
-    const answer = await config.ask(() => ipc.previewImport(offer.value!.id, choice.value))
-    if (question === questions) preview.value = answer
-  } catch (reason) {
-    if (question === questions) failure.value = toFailure(reason)
-  }
+  return changes.check()
 }
 
 function goBack() {
-  questions++
-  failure.value = null
+  changes.forget()
   step.value = 'choose'
-}
-
-async function apply() {
-  isApplying.value = true
-  const problem = await config.applyImport(preview.value!.id, kind.value)
-  isApplying.value = false
-  if (!problem) isOpen.value = false
-  else if (problem.code === 'import_changed') void check(problem)
-  else failure.value = problem
 }
 
 function setDisplays(on: boolean) {
@@ -128,7 +97,7 @@ function setDisplays(on: boolean) {
 
 /** Nothing may be closed or changed while the files are written. */
 function setOpen(next: boolean) {
-  if (!isApplying.value) isOpen.value = next
+  if (!changes.isApplying) isOpen.value = next
 }
 
 defineExpose({ open })
@@ -195,43 +164,21 @@ defineExpose({ open })
             class="accent-primary size-4 cursor-pointer"
             :aria-label="t('transfer.displays')"
             :checked="displays"
-            :disabled="isApplying"
+            :disabled="changes.isApplying"
             @change="setDisplays(($event.target as HTMLInputElement).checked)"
           >
           {{ t('transfer.displays') }}
         </label>
 
-        <template v-if="step === 'check'">
-          <MessageBox v-if="failure" :message="failure" />
-          <p role="status" class="text-muted-foreground empty:hidden">{{ status }}</p>
-          <template v-if="preview">
-            <div v-if="preview.errors.length" class="border-destructive rounded-md border px-2.5 py-1.5">
-              <ul>
-                <li v-for="(error, index) in preview.errors" :key="index" class="wrap-anywhere">
-                  {{ error.message }}
-                  <code class="text-muted-foreground text-xs">
-                    {{ [error.file, error.line].filter((part) => part !== null).join(':') }}
-                  </code>
-                </li>
-              </ul>
-            </div>
-            <p v-if="preview.no_keybinds" class="border-warning rounded-md border px-2.5 py-1.5 font-semibold">
-              {{ t('transfer.noKeybinds') }}
-            </p>
-            <p v-if="preview.needs_trial" class="border-warning rounded-md border px-2.5 py-1.5">
-              {{ t('transfer.countdown') }}
-            </p>
-            <PreviewList :key="preview.id" :preview="preview" />
-          </template>
-        </template>
+        <ChangesView v-if="step === 'check'" :changes="changes" :same="t(isRestore ? 'transfer.sameBackup' : 'transfer.same')" />
       </div>
 
       <DialogFooter>
-        <DialogClose as-child><Button variant="outline" :disabled="isApplying">{{ t('app.close') }}</Button></DialogClose>
+        <DialogClose as-child><Button variant="outline" :disabled="changes.isApplying">{{ t('app.close') }}</Button></DialogClose>
         <Button v-if="step === 'choose'" :disabled="!canContinue" @click="check()">{{ t('transfer.continue') }}</Button>
         <template v-else>
-          <Button v-if="!isRestore" variant="outline" :disabled="isApplying" @click="goBack">{{ t('transfer.back') }}</Button>
-          <Button v-if="!changesNothing" :disabled="!canApply" @click="apply">{{ t(`transfer.verb.${verb}`) }}</Button>
+          <Button v-if="!isRestore" variant="outline" :disabled="changes.isApplying" @click="goBack">{{ t('transfer.back') }}</Button>
+          <Button v-if="!changes.isNothing" :disabled="!changes.canApply" @click="changes.apply">{{ t(`transfer.verb.${verb}`) }}</Button>
         </template>
       </DialogFooter>
     </DialogContent>

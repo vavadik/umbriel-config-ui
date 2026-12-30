@@ -68,6 +68,8 @@ pub enum UndoLabel {
     Settings(Vec<Vec<String>>),
     Import,
     Restore,
+    /// Other included files.
+    Includes,
 }
 
 #[derive(Clone)]

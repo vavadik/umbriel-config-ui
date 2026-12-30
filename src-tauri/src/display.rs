@@ -48,6 +48,7 @@ pub enum TrialSubject {
     Setting(Vec<String>),
     Import,
     Restore,
+    Includes,
     /// Taking back a save.
     Undo,
 }

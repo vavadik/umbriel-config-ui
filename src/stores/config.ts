@@ -27,7 +27,7 @@ import { useI18n } from 'vue-i18n'
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 
 /** Of settings, or a key of `transfer.name`. */
-type Labels = string[] | Exclude<UndoLabel['kind'], 'settings'>
+export type Labels = string[] | Exclude<UndoLabel['kind'], 'settings'>
 
 export type Notice =
   | { kind: 'saved' | 'undone' | 'not_applied'; labels: Labels }
@@ -299,7 +299,7 @@ export const useConfigStore = defineStore('config', () => {
   const idle = () => queue
 
   /** Writes what a preview showed. Gives back what went wrong, if anything. */
-  async function applyImport(preview: number, kind: 'import' | 'restore'): Promise<Failure | null> {
+  async function applyImport(preview: number, kind: 'import' | 'restore' | 'includes'): Promise<Failure | null> {
     let failure: Failure | null = null
     await enqueue(async () => {
       try {

@@ -37,7 +37,7 @@ export function setValue(values: Values, path: string[], value: JsonValue): Valu
 }
 
 export function makeTree(tree: Partial<ConfigTree> = {}): ConfigTree {
-  return { files: [], origins: [], empty_tables: [], entries: [], ...tree }
+  return { files: [], includes: [], origins: [], empty_tables: [], entries: [], ...tree }
 }
 
 export function makeState(state: Partial<ConfigState> = {}): ConfigState {

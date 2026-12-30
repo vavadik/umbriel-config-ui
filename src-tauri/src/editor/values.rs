@@ -67,6 +67,64 @@ pub fn remove_include(text: &str, raw: &str) -> Result<String, EditError> {
     Ok(text)
 }
 
+/// Moves an entry within its list, before `before` or to the end. The comments above it and on its
+/// line come along.
+pub fn move_include(text: &str, raw: &str, before: Option<&str>) -> Result<String, EditError> {
+    for optional in [false, true] {
+        let document = parse(text)?;
+        let Found::Value(Value::Array(files)) = find(&document, &include_path(optional)) else { continue };
+        let place = |raw: &str| files.iter().position(|file| file.as_str() == Some(raw));
+        let Some(from) = place(raw) else { continue };
+        let to = match before {
+            Some(before) => place(before).ok_or(EditError::Unexpected)?,
+            None => files.len(),
+        };
+        let mut order: Vec<usize> = (0..files.len()).collect();
+        order.remove(from);
+        order.insert(if from < to { to - 1 } else { to }, from);
+        let spans: Option<Vec<_>> = files.iter().map(Value::span).collect();
+        let list = files.span().ok_or(EditError::Unexpected)?;
+        let result = reorder(text, list, &spans.ok_or(EditError::Unexpected)?, &order)?;
+        parse(&result)?;
+        return Ok(result);
+    }
+    Err(EditError::Unexpected)
+}
+
+fn reorder(text: &str, list: Range<usize>, spans: &[Range<usize>], order: &[usize]) -> Result<String, EditError> {
+    // Each entry has its lines: the comments above it, itself, and the rest of its line.
+    let first = line_end(text, list.start);
+    let mut lines: Vec<Range<usize>> = Vec::new();
+    for span in spans {
+        lines.push(lines.last().map_or(first, |line| line.end)..line_end(text, span.end));
+    }
+    let has_comma = |index: usize| text[spans[index].end..].starts_with(',');
+    let is_alone = |(index, span): (usize, &Range<usize>)| {
+        let (start, end) = (line_start(text, span.start), lines[index].end);
+        let rest = text[span.end..end].trim_start_matches(',').trim();
+        let is_last = index + 1 == spans.len();
+        start >= lines[index].start
+            && text[start..span.start].trim().is_empty()
+            && (rest.is_empty() || rest.starts_with('#'))
+            && (is_last || has_comma(index))
+    };
+    if spans.iter().enumerate().all(is_alone) {
+        let last = spans.len() - 1;
+        let moved = order.iter().enumerate().map(|(place, &index)| {
+            let (line, span) = (&lines[index], &spans[index]);
+            let rest = &text[span.end + usize::from(has_comma(index))..line.end];
+            let comma = if place < last || has_comma(last) { "," } else { "" };
+            format!("{}{comma}{rest}", &text[line.start..span.end])
+        });
+        return Ok(splice(text, first..lines[last].end, &moved.collect::<String>()));
+    }
+    if !comments(&text[list]).is_empty() {
+        return Err(EditError::LosesComment);
+    }
+    let swaps = spans.iter().zip(order).rev();
+    Ok(swaps.fold(text.to_string(), |result, (span, &index)| splice(&result, span.clone(), &text[spans[index].clone()])))
+}
+
 /// What to cut out for the first such entry.
 fn include_range(text: &str, path: &[String], raw: &str) -> Result<Option<Range<usize>>, EditError> {
     let document = parse(text)?;

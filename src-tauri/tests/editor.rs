@@ -1,5 +1,5 @@
 use toml_edit::{DocumentMut, Value};
-use umbriel_settings_lib::editor::{Edit, EditError, add_include, apply, is_set, remove_include, rename_includes};
+use umbriel_settings_lib::editor::{Edit, EditError, add_include, apply, is_set, move_include, remove_include, rename_includes};
 
 const CONFIG: &str = r#"# My config
 [include]
@@ -190,4 +190,30 @@ fn windows_line_endings_survive() {
 #[test]
 fn text_that_is_not_toml_is_refused() {
     assert!(matches!(set("[a", &["a", "b"], 1), Err(EditError::Invalid(_))));
+}
+
+#[test]
+fn an_include_can_be_moved() {
+    let moved = |text: &str, raw: &str, before: Option<&str>| move_include(text, raw, before).unwrap();
+    let line = "include.files = [\"a\", \"b\", \"c\"] # all\n";
+    assert_eq!(moved(line, "a", None), "include.files = [\"b\", \"c\", \"a\"] # all\n");
+    assert_eq!(moved(line, "c", Some("a")), "include.files = [\"c\", \"a\", \"b\"] # all\n");
+    assert_eq!(moved(line, "a", Some("b")), line);
+    let lines = "include.optional.files = [ # mine\n  # one\n  \"a\", # A\n  # two\n  \"b\" # B\n  # end\n]\n";
+    let expected = "include.optional.files = [ # mine\n  # two\n  \"b\", # B\n  # one\n  \"a\" # A\n  # end\n]\n";
+    assert_eq!(moved(lines, "a", None), expected);
+    assert_eq!(moved(expected, "a", Some("b")), lines);
+    let comma = "include.files = [\n  \"a\",\n  \"b\",\n]\n";
+    assert_eq!(moved(comma, "b", Some("a")), "include.files = [\n  \"b\",\n  \"a\",\n]\n");
+}
+
+#[test]
+fn an_include_that_can_not_be_moved() {
+    let text = "include.files = [\"a\", \"b\"]\ninclude.optional.files = [\"c\"]\n";
+    for (raw, before) in [("x", None), ("a", Some("x")), ("a", Some("c"))] {
+        assert_eq!(move_include(text, raw, before), Err(EditError::Unexpected), "{raw}");
+    }
+    // It isn't clear which file the comment is about.
+    let mixed = "include.files = [\"a\", # first\n  \"b\"]\n";
+    assert_eq!(move_include(mixed, "a", None), Err(EditError::LosesComment));
 }

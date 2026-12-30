@@ -45,6 +45,8 @@ pub enum MessageCode {
     ImportChanged,
     ImportOver,
     ImportHasErrors,
+    IncludeKnown,
+    IncludeUnusable,
     OpenFailed,
     SaveFileChanged,
     SaveOldSettings,

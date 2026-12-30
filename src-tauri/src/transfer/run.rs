@@ -10,6 +10,7 @@ use serde_json::Value as Json;
 use time::OffsetDateTime;
 use ts_rs::TS;
 
+use super::includes::{IncludeChange, plan_includes};
 use super::merge::plan_merge;
 use super::replace::{HARDWARE, NewConfig, kept_values, load_new, plan_replace};
 use super::{Difference, Env, ListDifference, Planned, Skipped, differences, lossy};
@@ -192,6 +193,25 @@ impl Session {
         let opened = inner.opened.as_ref().filter(|opened| opened.id == offer).ok_or_else(over)?;
         let loaded = inner.loaded.as_ref().expect("just loaded");
         let planned = plan(loaded, opened, self.user_config()?, &choice, &*self.env)?;
+        let label = if opened.is_backup { UndoLabel::Restore } else { UndoLabel::Import };
+        self.show(inner, planned, label).await
+    }
+
+    /// Changes nothing, like the preview of an import. It is applied the same way.
+    pub async fn preview_includes(&self, change: IncludeChange) -> Result<Preview, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        refuse_during_trial(inner)?;
+        self.refresh(inner).await?;
+        let Loaded { state, config } = inner.loaded.as_ref().expect("just loaded");
+        // Not `can_save`: removing a file may be what repairs the config.
+        let config = config.as_ref().filter(|_| state.is_user_config);
+        let config = config.ok_or_else(|| AppMessage::new(MessageCode::SaveDisabled, []))?;
+        let planned = plan_includes(config, &change, &*self.env)?;
+        self.show(inner, planned, UndoLabel::Includes).await
+    }
+
+    async fn show(&self, inner: &mut Inner, planned: Planned, label: UndoLabel) -> Result<Preview, AppMessage> {
+        let loaded = inner.loaded.as_ref().expect("the caller loaded it");
         let Loaded { state, config } = loaded;
 
         let (values, lists) = differences(config.as_ref(), &planned.after);
@@ -209,7 +229,7 @@ impl Session {
             id,
             has_errors: !errors.is_empty(),
             has_warnings: !warnings.is_empty(),
-            label: if opened.is_backup { UndoLabel::Restore } else { UndoLabel::Import },
+            label,
             expected: expected(&state.schema, &planned, &values, &lists),
             planned: planned.clone(),
             now: config.clone(),
@@ -262,8 +282,11 @@ impl Session {
         if let Some(file) = changed() {
             return Err(AppMessage::new(MessageCode::ImportChanged, [("file", &file)]));
         }
-        let is_restore = ready.label == UndoLabel::Restore;
-        let subject = if is_restore { TrialSubject::Restore } else { TrialSubject::Import };
+        let subject = match ready.label {
+            UndoLabel::Restore => TrialSubject::Restore,
+            UndoLabel::Includes => TrialSubject::Includes,
+            _ => TrialSubject::Import,
+        };
         let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, subject);
         let tried = (!displays.is_empty()).then_some(tried);
         let overwritten = ready.planned.changes.iter();

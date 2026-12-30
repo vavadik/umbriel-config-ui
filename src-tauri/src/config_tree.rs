@@ -74,11 +74,24 @@ pub struct ListEntry {
     pub inline: bool,
 }
 
+/// A file named in an include list.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct IncludeLine {
+    pub from: String,
+    pub to: String,
+    /// As written in the file.
+    pub raw: String,
+    pub optional: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, TS)]
 #[ts(export)]
 pub struct ConfigTree {
     /// In the order they apply: later files win.
     pub files: Vec<ConfigFile>,
+    /// Those of one list are in its order.
+    pub includes: Vec<IncludeLine>,
     pub origins: Vec<Origin>,
     /// Tables without a single key, such as `[output.DP-1]`, in every file that has them.
     pub empty_tables: Vec<Origin>,
@@ -100,6 +113,7 @@ pub struct Include {
     pub to: PathBuf,
     /// As written in the file.
     pub raw: String,
+    pub optional: bool,
 }
 
 impl LoadedConfig {
@@ -151,7 +165,13 @@ pub fn load_config_from(
         includes: Vec::new(),
     };
     let merged = loader.load(root, false)?;
-    let mut tree = ConfigTree { files: loader.files, ..Default::default() };
+    let includes = loader.includes.iter().map(|line| IncludeLine {
+        from: line.from.display().to_string(),
+        to: line.to.display().to_string(),
+        raw: line.raw.clone(),
+        optional: line.optional,
+    });
+    let mut tree = ConfigTree { files: loader.files, includes: includes.collect(), ..Default::default() };
     collect(merged, &mut Vec::new(), &mut tree);
     find_other_files(&mut tree, &loader.texts);
     find_empty_tables(&mut tree, &loader.texts);
@@ -208,7 +228,7 @@ impl Loader<'_> {
 
         let mut merged = Table::new();
         for (raw, target, optional) in self.includes(document.as_table(), path) {
-            self.includes.push(Include { from: path.to_path_buf(), to: target.clone(), raw });
+            self.includes.push(Include { from: path.to_path_buf(), to: target.clone(), raw, optional });
             let included = self.load(&target, optional)?;
             merge(&mut merged, included);
         }
