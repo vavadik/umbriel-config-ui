@@ -180,3 +180,21 @@
 @utility checkerboard {
   background: repeating-conic-gradient(#999 0 25%, #fff 0 50%) 0 0 / 12px 12px;
 }
+
+/* WebKit paints its own fading scrollbars over everything, dropdowns included, when "Smooth
+   scrolling" is on. Styled ones are part of the page. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 45%, transparent);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

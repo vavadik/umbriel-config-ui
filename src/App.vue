@@ -46,7 +46,7 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
         <!-- The key starts every section at the top. -->
         <main
           :key="ui.query.trim() ? 'search' : ui.activeSection"
-          class="min-h-0 min-w-0 flex-1 overflow-y-auto pr-4 pb-16 pl-1"
+          class="min-h-0 min-w-0 flex-1 overflow-y-scroll pr-2 pb-16 pl-1"
         >
           <SearchResults v-if="ui.query.trim()" :sections="sections" :query="ui.query" />
           <AppSettingsPage v-else-if="ui.activeSection === APP_SETTINGS" />
