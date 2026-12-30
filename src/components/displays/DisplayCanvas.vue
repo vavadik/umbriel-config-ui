@@ -20,7 +20,10 @@ const canvas = useTemplateRef<HTMLElement>('canvas')
 const { width } = useElementSize(canvas)
 
 /** One display alone has nothing to be placed next to. */
-const canMove = computed(() => !!config.state?.can_save && store.boxes.length > 1)
+function canMove({ id }: Box): boolean {
+  const display = store.displays.find((display) => display.name === id)
+  return !!config.state?.can_save && store.boxes.length > 1 && !!display && !store.isShared(display)
+}
 
 /** Where the display is while it is dragged. The store hears about it at the end. */
 const dragged = shallowRef<Box | null>(null)
@@ -61,7 +64,7 @@ function press(event: PointerEvent, box: Box) {
   const element = event.currentTarget as HTMLElement
   element.focus()
   store.select(box.id)
-  if (!canMove.value) return
+  if (!canMove(box)) return
   // Keeps the movement coming when the pointer leaves the display.
   element.setPointerCapture?.(event.pointerId)
   start = { x: event.clientX, y: event.clientY, box }
@@ -109,7 +112,7 @@ function handleKey(event: KeyboardEvent, box: Box) {
   if (!arrow || start) return
   event.preventDefault()
   store.select(box.id)
-  if (!canMove.value) return
+  if (!canMove(box)) return
   const step = event.shiftKey ? 100 : 10
   place({ ...box, x: box.x + arrow[0] * step, y: box.y + arrow[1] * step })
 }
@@ -135,7 +138,7 @@ function handleKey(event: KeyboardEvent, box: Box) {
       class="bg-secondary focus-visible:ring-ring/50 absolute flex flex-col items-center justify-center overflow-hidden rounded-md border-2 p-1 text-center outline-none select-none focus-visible:ring-3"
       :class="[
         store.selected?.name === box.id ? 'border-primary' : bad.has(box.id) ? 'border-warning' : 'border-input',
-        dragged?.id === box.id ? 'z-10 cursor-grabbing opacity-90' : canMove ? 'cursor-grab' : 'cursor-pointer',
+        dragged?.id === box.id ? 'z-10 cursor-grabbing opacity-90' : canMove(box) ? 'cursor-grab' : 'cursor-pointer',
       ]"
       :style="styleOf(box)"
       @pointerdown="press($event, box)"

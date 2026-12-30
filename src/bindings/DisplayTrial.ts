@@ -6,6 +6,6 @@ import type { Change } from "./Change";
  */
 export type DisplayTrial = { changes: Array<Change>, 
 /**
- * Where displays go whose position is reset, by the name of their section.
+ * Where the displays without a position go when one is reset, by the name of their section.
  */
 places: Array<[string, [number, number]]>, };

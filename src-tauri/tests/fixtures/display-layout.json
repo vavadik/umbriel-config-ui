@@ -1,5 +1,7 @@
 {
   "sizes": [
+    { "mode": "1920x1080", "scale": 1.2, "transform": "normal", "width": 1599, "height": 899 },
+    { "mode": "3840x2160", "scale": 2.4, "transform": "90", "width": 899, "height": 1599 },
     { "mode": "1280x720", "scale": 1.0, "transform": "normal", "width": 1280, "height": 720 },
     { "mode": "1280x720", "scale": 1.1, "transform": "normal", "width": 1163, "height": 654 },
     { "mode": "1280x720", "scale": 1.25, "transform": "90", "width": 576, "height": 1024 },

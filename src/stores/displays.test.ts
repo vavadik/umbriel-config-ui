@@ -216,3 +216,78 @@ test('a display that can not be placed next to itself', async () => {
   store.place('DP-1', 50, 50)
   expect(store.problems).toEqual([])
 })
+
+test('a size that Umbriel rounds down leaves no gap', async () => {
+  const { store, trials } = await open({ 'DP-1': { position: [0, 0] }, 'DP-2': { position: [1920, 0] } }, [
+    makeDisplay(),
+    makeDisplay({ name: 'DP-2', position: [1920, 0] }),
+  ])
+  store.set('DP-1', 'scale', 1.2)
+  await store.apply()
+  expect(trials[0]!.changes[1]).toEqual(set(['DP-2', 'position'], [1599, 0]))
+})
+
+describe('some positions are automatic', () => {
+  const mixed = () => [makeDisplay({ position: [1920, 0] }), makeDisplay({ name: 'DP-2', position: [0, 0] })]
+
+  test('placing automatically tries every place the displays will have', async () => {
+    const { store, at, trials } = await open({ 'DP-2': { position: [0, 0] } }, mixed())
+    store.placeAutomatically()
+    expect(at()).toEqual([['DP-1', 0, 0], ['DP-2', 1920, 0]])
+    await store.apply()
+    const places = [['DP-1', [0, 0]], ['DP-2', [1920, 0]]]
+    expect(trials).toEqual([{ changes: [reset(['DP-2', 'position'])], places }])
+  })
+
+  test('a reset after a drag goes where Umbriel will put it', async () => {
+    const { store, at, trials } = await open(placed)
+    store.place('HDMI-A-1', 0, 1440)
+    store.reset('DP-1', 'position')
+    expect(at()).toEqual([['DP-1', 1200, 1440], ['HDMI-A-1', 0, 1440]])
+    await store.apply()
+    expect(trials[0]!.places).toEqual([[VISTA, [1200, 1440]]])
+  })
+
+  test('a new refresh rate moves nothing', async () => {
+    const { store, trials } = await open({ 'DP-2': { position: [0, 0] } }, mixed())
+    store.set('DP-1', 'mode', '1920x1080@50')
+    await store.apply()
+    expect(trials).toEqual([{ changes: [set(['DP-1', 'mode'], '1920x1080@50')], places: [] }])
+  })
+})
+
+describe('two monitors with the same name and one section', () => {
+  const twin = (name: string, x: number) => makeDisplay({ name, config_name: 'Acme Twin', label: 'Acme Twin', position: [x, 0] })
+  const twins = () => [twin('DP-1', 0), twin('DP-2', 1920), makeDisplay({ name: 'eDP-1', position: [3840, 0] })]
+
+  test('get the same settings', async () => {
+    const { store, trials, at } = await open({ 'Acme Twin': {} }, twins())
+    store.set('DP-1', 'scale', 2)
+    expect(store.boxes.map(({ width }) => width)).toEqual([960, 960, 1920])
+    expect(at()).toEqual([['DP-1', 0, 0], ['DP-2', 960, 0], ['eDP-1', 1920, 0]])
+    await store.apply()
+    expect(trials).toEqual([{ changes: [set(['Acme Twin', 'scale'], 2)], places: [] }])
+  })
+
+  test("can't be placed, and others can", async () => {
+    const { store, trials, waits } = await open({ 'Acme Twin': {} }, twins())
+    expect(store.isShared(twins()[0]!)).toBe(true)
+    store.place('DP-1', 0, 500)
+    expect(waits()).toEqual([])
+    store.place('eDP-1', -1920, 0)
+    await store.apply()
+    expect(trials[0]!.changes).toEqual([set(['eDP-1', 'position'], [-1920, 0])])
+  })
+
+  test('are not turned off together when nothing else is on', async () => {
+    const { store, config, waits } = await open({ 'Acme Twin': {} }, twins().slice(0, 2))
+    store.set('DP-1', 'enabled', false)
+    expect(waits()).toEqual([])
+    expect(config.notice).toMatchObject({ failure: { code: 'last_display' } })
+  })
+
+  test('each have their own section without a shared one', async () => {
+    const { store } = await open({}, twins())
+    expect(store.isShared(twins()[0]!)).toBe(false)
+  })
+})

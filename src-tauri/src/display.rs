@@ -49,7 +49,7 @@ pub struct Trial {
 #[ts(export)]
 pub struct DisplayTrial {
     pub changes: Vec<Change>,
-    /// Where displays go whose position is reset, by the name of their section.
+    /// Where the displays without a position go when one is reset, by the name of their section.
     pub places: Vec<(String, [i32; 2])>,
 }
 
@@ -523,6 +523,15 @@ impl Session {
                 let earlier = from_json(value_at(&overrides, path)).as_ref().map(text_of);
                 values.push(TriedValue { path: path.clone(), tried, earlier, live: output.and_then(|o| old_value(o, path)) });
             }
+        }
+        for (name, [x, y]) in &trial.places {
+            let path = vec!["output".to_string(), name.clone(), "position".to_string()];
+            if trial.changes.iter().any(|change| change.path == path) {
+                continue;
+            }
+            let earlier = from_json(value_at(&overrides, &path)).as_ref().map(text_of);
+            let live = find_output(&outputs, &path).and_then(|output| old_value(output, &path));
+            values.push(TriedValue { tried: format!("[{x}, {y}]"), path, earlier, live });
         }
         refuse_all_off(&outputs, |output| {
             let own = values.iter().find(|note| {

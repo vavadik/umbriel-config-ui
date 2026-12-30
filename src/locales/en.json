@@ -338,6 +338,7 @@
     "hdrOff": "HDR off",
     "byMonitor": "These settings follow this monitor to any port.",
     "byPort": "These settings belong to the port {port}, whatever is connected to it.",
+    "shared": "{ports} report the same name, so they share these settings and can't be placed one by one. To tell them apart, rename the section \"{section}\" to \"{port}\" in a text editor. Then each can have its own.",
     "ignored": "Your settings for {name} are ignored, because these are for the same display.",
     "showIgnored": "Show them",
     "new": "This display has no settings yet",

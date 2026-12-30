@@ -11,10 +11,10 @@ export interface Box {
 export function logicalSize(mode: string, scale: number, transform: string): { width: number; height: number } {
   const [, width = 0, height = 0] = (/^(\d+)x(\d+)/.exec(mode) ?? []).map(Number)
   const isTurned = /(90|270)$/.test(transform)
-  // Umbriel rounds down. Anything else would leave gaps between displays.
-  const across = Math.floor((isTurned ? height : width) / scale)
-  const down = Math.floor((isTurned ? width : height) / scale)
-  return { width: across, height: down }
+  // Umbriel rounds down and works with 32 bits: 1920 at 1.2 is 1599. Anything else would leave
+  // gaps between displays.
+  const scaled = (side: number) => Math.floor(Math.fround(side / Math.fround(scale)))
+  return isTurned ? { width: scaled(height), height: scaled(width) } : { width: scaled(width), height: scaled(height) }
 }
 
 const right = (box: Box) => box.x + box.width

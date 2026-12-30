@@ -33,6 +33,15 @@ export const useDisplaysStore = defineStore('displays', () => {
     return sectionOf(display, displays.value, sections.value, choices.get(display.name))
   }
 
+  /** The displays that use the same section. Only monitors that report the same name can. */
+  function sharing(display: Display): Display[] {
+    const { name, exists } = sectionFor(display)
+    return exists ? displays.value.filter((other) => sectionFor(other).name === name) : [display]
+  }
+
+  /** One position can't be right for several displays. */
+  const isShared = (display: Display) => sharing(display).length > 1
+
   /** Sections without a connected display, and those that Umbriel doesn't look at. */
   const others = computed(() => [
     ...notConnected(sections.value, displays.value),
@@ -75,19 +84,21 @@ export const useDisplaysStore = defineStore('displays', () => {
   }
 
   /** As soon as one display is moved, the others get positions too, or they would follow it. */
-  const isPinned = computed(() => {
-    const on = displays.value.filter(isOn)
-    const positions = on.map((display) => waitingFor(display, 'position'))
-    if (positions.some((action) => action?.kind === 'set')) return true
-    return changes.size > 0 && !positions.some(Boolean) && !on.every(isAutomatic)
-  })
+  const isPinned = computed(() =>
+    displays.value.some((display) => isOn(display) && waitingFor(display, 'position')?.kind === 'set'),
+  )
+
+  /** It gets a position only because another display is moved. */
+  const needsPlace = (display: Display) =>
+    isPinned.value && isAutomatic(display) && !waitingFor(display, 'position') && !isShared(display)
 
   const boxes = computed(() => {
     const on = displays.value.filter(isOn)
     const all = on.map(boxOf)
     // Without changes, Umbriel knows best where they are.
-    if (isPinned.value || changes.size === 0) return all
-    return automaticPositions(all, new Set(on.filter((display) => !isAutomatic(display)).map(({ name }) => name)))
+    if (changes.size === 0) return all
+    const placed = on.filter((display) => !isAutomatic(display) || needsPlace(display))
+    return automaticPositions(all, new Set(placed.map(({ name }) => name)))
   })
   const problems = computed(() => problemsOf(boxes.value))
 
@@ -109,6 +120,7 @@ export const useDisplaysStore = defineStore('displays', () => {
   function arrange(next: Box[]) {
     for (const { id, x, y } of next) {
       const display = find(id)!
+      if (isShared(display)) continue
       const isThere = isSame([x, y], display.position) && display.enabled
       wait(display, 'position', isThere ? null : { kind: 'set', value: [x, y] })
     }
@@ -130,23 +142,27 @@ export const useDisplaysStore = defineStore('displays', () => {
     arrange(isOn(display) ? [...others, attach(boxOf(display), others)] : others)
   }
 
+  /** What several displays share changes for all of them. */
+  function changeAll(display: Display, key: Exclude<CollectedKey, 'position'>, action: (display: Display) => Action | null) {
+    for (const each of sharing(display)) change(each, key, action(each))
+  }
+
   function set(name: string, key: Exclude<CollectedKey, 'position'>, value: JsonValue) {
     const display = find(name)
     if (!display) return
-    if (key === 'enabled' && value === false && !displays.value.some((other) => other !== display && isOn(other))) {
+    if (key === 'enabled' && value === false && !displays.value.some((other) => !sharing(display).includes(other) && isOn(other))) {
       config.notice = { kind: 'failed', failure: { code: 'last_display', params: {} } }
       return
     }
-    const now = saved(display, key) ?? display[key]
-    change(display, key, isSame(now, value) ? null : { kind: 'set', value })
+    changeAll(display, key, (each) => (isSame(saved(each, key) ?? each[key], value) ? null : { kind: 'set', value }))
   }
 
   function reset(name: string, key: CollectedKey) {
     const display = find(name)
     if (!display) return
     const action: Action | null = saved(display, key) === null ? null : { kind: 'reset' }
-    if (key === 'position') wait(display, key, action)
-    else change(display, key, action)
+    if (key === 'position') sharing(display).forEach((each) => wait(each, key, action))
+    else changeAll(display, key, () => action)
   }
 
   function placeAutomatically() {
@@ -168,17 +184,20 @@ export const useDisplaysStore = defineStore('displays', () => {
   async function apply(): Promise<Failure | null> {
     const request: Change[] = []
     const places: [string, [number, number]][] = []
+    const isReset = displays.value.some((display) => isOn(display) && waitingFor(display, 'position')?.kind === 'reset')
     const at = new Map(boxes.value.map(({ id, x, y }) => [id, [x, y] as [number, number]]))
     for (const display of displays.value) {
       const { name } = sectionFor(display)
+      // Those that share a section wait for the same.
+      if (sharing(display)[0] !== display) continue
       const place = at.get(display.name)
       for (const key of COLLECTED) {
         const action = waitingFor(display, key)
-        const needsPlace = key === 'position' && isPinned.value && place && isAutomatic(display)
         if (action) request.push({ path: ['output', name, key], action })
-        else if (needsPlace) request.push({ path: ['output', name, key], action: { kind: 'set', value: place } })
-        if (key === 'position' && action?.kind === 'reset' && place) places.push([name, place])
+        else if (key === 'position' && place && needsPlace(display)) request.push({ path: ['output', name, key], action: { kind: 'set', value: place } })
       }
+      // A reset is tried as a position too, so the other automatic ones would go beside it.
+      if (isReset && place && isAutomatic(display) && !needsPlace(display) && !isShared(display)) places.push([name, place])
     }
     const applied = new Map(changes)
     const labels = waiting.value.map(({ display }) => display.label)
@@ -223,6 +242,8 @@ export const useDisplaysStore = defineStore('displays', () => {
     shown,
     isOn,
     isAutomatic,
+    isShared,
+    sharing,
     waitingFor,
     isMoved: (display: Display) => waitingFor(display, 'position')?.kind === 'set',
     place,

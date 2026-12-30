@@ -470,3 +470,14 @@ test('bit depth is 8 or 10', async () => {
   await choose(app, 'Bit depth', '10 bit')
   expect(started).toEqual([{ change: { path: ['output', VISTA, 'bit_depth'], action: { kind: 'set', value: 10 } } }])
 })
+
+test('monitors that share a section say so and stay in place', async () => {
+  const twins = ['DP-1', 'DP-2'].map((name, index) => ({
+    ...threeDisplays()[0]!, name, scale: 1, position: [index * 3840, 0] as [number, number],
+  }))
+  const { app } = await open({ [VISTA]: { vrr: 'always' } }, twins)
+  expect(app.get('main').text()).toContain('DP-1 and DP-2 report the same name')
+  await drag(app, 'DP-2', 0, 2160)
+  expect(bar(app).exists()).toBe(false)
+  expect(app.get('main input[aria-label="Position: X"]').attributes('disabled')).toBeDefined()
+})

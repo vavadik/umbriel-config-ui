@@ -176,7 +176,7 @@ function move(point: unknown) {
           :disabled="disabled"
           @change="(value) => store.set(display.name, 'transform', value)"
         />
-        <PointControl v-else-if="box" :setting="setting" :value="[box.x, box.y]" :disabled="disabled" @change="move" />
+        <PointControl v-else-if="box" :setting="setting" :value="[box.x, box.y]" :disabled="disabled || store.isShared(display)" @change="move" />
       </template>
     </SettingRow>
     <SettingRow v-else :setting="setting" />

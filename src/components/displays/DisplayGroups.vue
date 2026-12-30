@@ -20,6 +20,12 @@ const store = useDisplaysStore()
 
 const section = computed(() => store.sectionFor(props.display))
 const canAsk = computed(() => !section.value.exists && !!config.state?.can_save && canFollow(props.display, store.displays))
+/** Monitors that can't be told apart, once there is a section for their name. */
+const shared = computed(() => {
+  if (!store.isShared(props.display)) return null
+  const ports = store.sharing(props.display).map(({ name }) => name)
+  return t('displays.shared', { ports: new Intl.ListFormat(config.locale).format(ports), section: section.value.name, port: ports[0]! })
+})
 const isByPort = computed(() => section.value.name.toLowerCase() === props.display.name.toLowerCase())
 
 /** Also for a display that no file mentions yet. */
@@ -95,7 +101,7 @@ function showIgnored() {
         <span data-now class="text-muted-foreground">{{ now }}</span>
       </div>
       <p v-if="!canAsk" class="text-muted-foreground wrap-anywhere">
-        {{ isByPort ? t('displays.byPort', { port: display.name }) : t('displays.byMonitor') }}
+        {{ shared ?? (isByPort ? t('displays.byPort', { port: display.name }) : t('displays.byMonitor')) }}
       </p>
       <p v-if="section.ignored" class="flex flex-wrap items-center gap-2">
         <span class="wrap-anywhere">{{ t('displays.ignored', { name: section.ignored }) }}</span>

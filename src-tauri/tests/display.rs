@@ -881,6 +881,22 @@ async fn a_reset_is_tried_as_what_umbriel_would_use() {
 }
 
 #[tokio::test]
+async fn automatic_displays_are_tried_where_they_will_be() {
+    let setup = three(LONG, json!({}));
+    let config = format!("[output.\"{FIRST}\"]\nposition = [1200, 240]\n");
+    fs::write(setup.path("general.toml"), &config).unwrap();
+    let places = vec![(FIRST.into(), [0, 0]), (SECOND.into(), [2560, 0])];
+    let trial = DisplayTrial { changes: vec![of(FIRST, "position", Value::Null)], places };
+    let trial = try_displays(&setup, trial).await;
+    let expected = json!({FIRST: {"position": [0, 0]}, SECOND: {"position": [2560, 0]}});
+    assert_eq!(table(&setup.fake.overrides()[0]), expected);
+    setup.session.keep_trial(trial.id).await.unwrap();
+    // Both temporary positions are gone, and only the reset is saved.
+    assert_eq!(setup.fake.overrides().len(), 3);
+    assert!(!setup.read("general.toml").contains("position"));
+}
+
+#[tokio::test]
 async fn a_display_that_was_off_goes_off_again() {
     let setup = three(LONG, json!({}));
     let changes = vec![of("eDP-1", "enabled", json!(true)), of("eDP-1", "position", json!([3760, 0]))];

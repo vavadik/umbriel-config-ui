@@ -761,3 +761,21 @@ async fn rotation_goes_back() {
     assert_eq!(umbriel.rotation().await, "normal");
     assert_eq!(umbriel.read("general.toml"), GENERAL);
 }
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_layout_stays_the_same_when_it_is_kept() {
+    let placed = "[output.\"HEADLESS-1\"]\nmode = \"1280x720\"\n\n[output.\"TEST-2\"]\nposition = [0, 0]\n";
+    let umbriel = Umbriel::start(placed).await;
+    umbriel.add_display("TEST-2", "800x600");
+    assert_eq!(umbriel.places().await, [[800, 0], [0, 0]]);
+    let places = vec![("HEADLESS-1".into(), [0, 0]), ("TEST-2".into(), [1280, 0])];
+    let changes = vec![change("output/TEST-2/position", Action::Reset)];
+    let TrialStart::Trial(trial) = umbriel.session.try_displays(DisplayTrial { changes, places }).await.unwrap() else {
+        panic!("saved without a trial");
+    };
+    assert_eq!(umbriel.places().await, [[0, 0], [1280, 0]]);
+    umbriel.session.keep_trial(trial.id).await.unwrap();
+    assert_eq!(umbriel.places().await, [[0, 0], [1280, 0]]);
+    assert_eq!(umbriel.cli.dump().await.unwrap().runtime_overrides, json!({}));
+}

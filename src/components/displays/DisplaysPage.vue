@@ -37,6 +37,7 @@ async function identify() {
   start()
 }
 
+const isShared = (name: string) => store.displays.some((display) => display.name === name && store.isShared(display))
 const labelOf = (name: string) => store.displays.find((display) => display.name === name)?.label ?? name
 
 function explain(problem: Problem): string {
@@ -58,7 +59,7 @@ function explain(problem: Problem): string {
     <div v-for="problem in store.problems" :key="JSON.stringify(problem)" class="mt-2 flex items-center gap-2">
       <TriangleAlert class="text-warning size-4 shrink-0" aria-hidden="true" />
       <span class="wrap-anywhere">{{ explain(problem) }}</span>
-      <Button v-if="canSave" size="xs" variant="outline" @click="store.reattach(problem.id)">{{ t('displays.fix') }}</Button>
+      <Button v-if="canSave && !isShared(problem.id)" size="xs" variant="outline" @click="store.reattach(problem.id)">{{ t('displays.fix') }}</Button>
     </div>
   </div>
   <div v-if="off.length" data-off class="mt-2.5 flex flex-wrap items-center gap-2">
