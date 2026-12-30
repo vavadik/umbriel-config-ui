@@ -92,6 +92,8 @@ pub struct Display {
     pub modes: Vec<String>,
     /// The one in use, or the one it prefers.
     pub mode: Option<String>,
+    /// What it uses when nothing sets one.
+    pub preferred_mode: Option<String>,
     pub enabled: bool,
     pub position: [i32; 2],
     pub scale: f64,
@@ -159,15 +161,16 @@ impl From<&Output> for Display {
         let description = if is_known { parts.map(|part| part.unwrap_or("Unknown")).join(" ") } else { String::new() };
         let label = [&output.make, &output.model].into_iter().flatten().filter(|part| !part.is_empty());
         let label = label.map(String::as_str).collect::<Vec<_>>().join(" ");
-        let current = output.modes.iter().find(|mode| mode.current);
-        let mode = current.or_else(|| output.modes.iter().find(|mode| mode.preferred)).map(Mode::text);
+        let preferred_mode = output.modes.iter().find(|mode| mode.preferred).map(Mode::text);
+        let current = output.modes.iter().find(|mode| mode.current).map(Mode::text);
         Self {
             name: output.name.clone(),
             config_name: output.config_name.clone(),
             description,
             label: if label.is_empty() { output.name.clone() } else { label },
             modes,
-            mode,
+            mode: current.or_else(|| preferred_mode.clone()),
+            preferred_mode,
             enabled: output.enabled,
             position: [output.position.x, output.position.y],
             // Umbriel keeps it with less precision: 1.1 arrives as 1.100000023841858.

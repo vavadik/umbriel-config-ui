@@ -48,7 +48,7 @@ export const useConfigStore = defineStore('config', () => {
   /** What a killed app was trying and left behind. Offered until there is an answer. */
   const leftover = shallowRef<TrialSubject | null>(null)
   /** What is being tried right now, and how to name it once it is kept. */
-  const trial = shallowRef<(Trial & { labels: Labels }) | null>(null)
+  const trial = shallowRef<(Trial & { labels: Labels; onKept?: () => void }) | null>(null)
   const locale = ref('en')
   const sections = computed(() => (state.value ? buildSections(state.value, locale.value) : []))
 
@@ -318,12 +318,12 @@ export const useConfigStore = defineStore('config', () => {
   }
 
   /** Tries what the Displays page collected. Gives back what went wrong, if anything. */
-  async function tryDisplays(request: DisplayTrial, labels: string[]): Promise<Failure | null> {
+  async function tryDisplays(request: DisplayTrial, labels: string[], onKept?: () => void): Promise<Failure | null> {
     let failure: Failure | null = null
     await enqueue(async () => {
       try {
         const start = await ipc.tryDisplays(request)
-        if (start.kind === 'trial') trial.value = { ...start.value, labels }
+        if (start.kind === 'trial') trial.value = { ...start.value, labels, onKept }
         else await show(start.value, 'saved', labels)
       } catch (reason) {
         failure = toFailure(reason)
@@ -338,6 +338,7 @@ export const useConfigStore = defineStore('config', () => {
     if (!current) return
     try {
       const result = await ipc.keepTrial(current.id)
+      current.onKept?.()
       endTrial(current.id)
       await show(result, current.subject.kind === 'undo' ? 'undone' : 'saved', current.labels)
     } catch (reason) {

@@ -19,7 +19,11 @@ modes: Array<string>,
 /**
  * The one in use, or the one it prefers.
  */
-mode: string | null, enabled: boolean, position: [number, number], scale: number, transform: string, hdr_active: boolean, 
+mode: string | null, 
+/**
+ * What it uses when nothing sets one.
+ */
+preferred_mode: string | null, enabled: boolean, position: [number, number], scale: number, transform: string, hdr_active: boolean, 
 /**
  * None when Umbriel doesn't say.
  */

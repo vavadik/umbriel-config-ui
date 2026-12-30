@@ -1,13 +1,15 @@
 import type { Display } from '@/bindings/Display'
 
 export function makeDisplay(change: Partial<Display> = {}): Display {
+  const mode = change.mode ?? '1920x1080@60'
   return {
     name: 'DP-1',
     config_name: null,
     description: '',
     label: 'DP-1',
     modes: ['1920x1080@60'],
-    mode: '1920x1080@60',
+    mode,
+    preferred_mode: mode,
     enabled: true,
     position: [0, 0],
     scale: 1,
