@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
 import { useConfigStore } from '@/stores/config'
+import { useDisplaysStore } from '@/stores/displays'
+import { useUiStore } from '@/stores/ui'
 import { X } from '@lucide/vue'
 import { useTimeoutFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -12,6 +14,8 @@ const CARD =
 
 const { t } = useI18n()
 const config = useConfigStore()
+const displays = useDisplaysStore()
+const ui = useUiStore()
 
 const isHovered = ref(false)
 const isFocused = ref(false)
@@ -30,6 +34,9 @@ const leftover = computed(() => {
   return t('notices.leftover_files', { name: t(`transfer.name.${subject.kind}`) })
 })
 
+/** Keeps the buttons for waiting display changes free. */
+const isRaised = computed(() => ui.activeSection === 'displays' && !ui.query.trim() && displays.waiting.length > 0)
+
 const labels = computed(() => {
   if (!config.notice || !('labels' in config.notice)) return ''
   const { labels } = config.notice
@@ -45,7 +52,11 @@ function close() {
 
 <template>
   <!-- Always there, because screen readers only announce changes inside a known region. -->
-  <div role="status" class="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2 px-4">
+  <div
+    role="status"
+    class="pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-2 px-4"
+    :class="isRaised ? 'bottom-32' : 'bottom-5'"
+  >
     <div v-if="config.leftover" data-notice :class="CARD">
       <span class="wrap-anywhere">{{ leftover }}</span>
       <Button size="sm" variant="outline" @click="config.clearLeftover()">{{ t('trial.back') }}</Button>

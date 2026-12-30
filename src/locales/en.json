@@ -284,6 +284,30 @@
     "advanced": "Advanced",
     "files": "Files & Backups"
   },
+  "displays": {
+    "hint": "Drag a display to place it, or select it and use the arrow keys. Hold Alt to place it freely.",
+    "canvas": "Arrangement of your displays",
+    "at": "{name}, at {x}, {y}",
+    "size": "{width} × {height}",
+    "automatic": "Place automatically",
+    "gap": "The pointer can't reach {name}, because nothing touches it.",
+    "overlap": "{name} and {other} overlap, so both show the same part of the desktop.",
+    "fix": "Fix",
+    "off": "Turned off:",
+    "turnOn": "Turn on",
+    "turnOnName": "Turn on {name}",
+    "waiting": "Not applied yet",
+    "waitingFor": "{name}: {keys}",
+    "keys": {
+      "enabled": "on or off",
+      "mode": "resolution",
+      "scale": "scale",
+      "transform": "rotation",
+      "position": "position"
+    },
+    "discard": "Discard",
+    "apply": "Apply"
+  },
   "page": {
     "empty": "Nothing is set here.",
     "noChanges": "You have no changes here."

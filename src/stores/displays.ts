@@ -149,6 +149,14 @@ export const useDisplaysStore = defineStore('displays', () => {
     }
   }
 
+  /** Moves a display to where it touches another one. */
+  function reattach(name: string) {
+    const box = boxes.value.find((box) => box.id === name)
+    if (!box) return
+    const { x, y } = attach(box, boxes.value.filter((other) => other !== box))
+    place(name, x, y)
+  }
+
   const discard = () => changes.clear()
 
   async function apply(): Promise<Failure | null> {
@@ -210,7 +218,9 @@ export const useDisplaysStore = defineStore('displays', () => {
     isOn,
     isAutomatic,
     waitingFor,
+    isMoved: (display: Display) => waitingFor(display, 'position')?.kind === 'set',
     place,
+    reattach,
     set,
     reset,
     placeAutomatically,

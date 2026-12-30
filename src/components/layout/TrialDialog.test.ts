@@ -53,6 +53,7 @@ async function open({ leftover = null as TrialSubject | null | (() => TrialSubje
   const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), createAppI18n('en')] } })
   await settle()
   await app.findAll('nav button').find((button) => button.text() === 'Displays')!.trigger('click')
+  await settle()
   const rotation = () => app.findAllComponents(Select).find((select) => select.text().match(/normal|90|180/))!
   const rotate = async () => {
     rotation().vm.$emit('update:modelValue', '90')

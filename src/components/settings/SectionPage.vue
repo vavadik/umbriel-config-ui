@@ -3,9 +3,11 @@ import { Button } from '@/components/ui/button'
 import { isNamed } from '@/lib/names'
 import { NAME } from '@/lib/schema-path'
 import type { Card, EntryList, Section } from '@/lib/sections'
+import { useDisplaysStore } from '@/stores/displays'
 import { usePreferredReducedMotion } from '@vueuse/core'
-import { computed, nextTick, reactive } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DisplaysPage from '@/components/displays/DisplaysPage.vue'
 import FilesPage from '@/components/files/FilesPage.vue'
 import KeybindsPage from '@/components/keybinds/KeybindsPage.vue'
 import ListPage from '@/components/lists/ListPage.vue'
@@ -23,6 +25,16 @@ const isShown = (card: Card) =>
     isNamed(card.schemaPath) ||
     card.lists.some((list) => list.schemaPath.includes(NAME)))
 
+const displays = useDisplaysStore()
+const isDisplays = computed(() => props.section.id === 'displays')
+/** Without the displays there is nothing to draw, and the page is like any other. */
+const hasDisplays = computed(() => isDisplays.value && displays.displays.length > 0)
+const isReady = ref(!isDisplays.value || hasDisplays.value)
+onMounted(async () => {
+  if (isDisplays.value) await displays.refresh()
+  isReady.value = true
+})
+
 const hasKeybinds = computed(() => props.section.topLevel.includes('keybinds'))
 
 /** The section's own name is enough for its only list. */
@@ -32,7 +44,7 @@ function titleOf(card: Card, list: EntryList): string | null {
 
 const groups = computed(() => {
   const cards = props.section.cards.filter((card) => card.title && isShown(card))
-  return cards.length > 1 ? cards : []
+  return cards.length > 1 && !hasDisplays.value ? cards : []
 })
 /** Cards the user opened or closed. */
 const toggled = reactive(new Map<string, boolean>())
@@ -59,7 +71,8 @@ async function toggle(card: Card) {
     {{ section.labelKey ? t(section.labelKey) : section.label }}
   </h2>
   <FilesPage v-if="section.id === 'files'" />
-  <template v-else>
+  <template v-else-if="isReady">
+    <DisplaysPage v-if="hasDisplays" />
     <div v-if="groups.length" role="group" :aria-label="t('app.cards')" class="mb-6 flex flex-wrap gap-1">
       <Button
         v-for="card in groups"
@@ -73,7 +86,7 @@ async function toggle(card: Card) {
         {{ card.title }}
       </Button>
     </div>
-    <p v-if="!hasKeybinds && !section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
+    <p v-if="!hasKeybinds && !hasDisplays && !section.cards.some((card) => isShown(card) || card.lists.length)" class="text-muted-foreground">
       {{ onlyChanged ? t('page.noChanges') : t('page.empty') }}
     </p>
     <KeybindsPage v-if="hasKeybinds" :section="section" class="mb-6" />

@@ -15,18 +15,24 @@ import { ipc } from '@/lib/ipc'
 import { onlyChanged } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
 import { APP_SETTINGS, useUiStore } from '@/stores/ui'
+import { useDisplaysStore } from '@/stores/displays'
 import { computed, onScopeDispose, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const { locale } = useI18n()
 const config = useConfigStore()
+const displays = useDisplaysStore()
 const ui = useUiStore()
 
 watchEffect(() => (config.locale = locale.value))
 void config.load()
 void config.findLeftover()
 
-const listeners = [ipc.onConfigChanged(() => config.load()), ipc.onTrialEnded(config.onTrialEnded)]
+const listeners = [
+  ipc.onConfigChanged(() => config.load()),
+  ipc.onTrialEnded(config.onTrialEnded),
+  ipc.onDisplaysChanged(() => displays.refresh()),
+]
 onScopeDispose(() => listeners.forEach(async (stop) => (await stop)()))
 
 const isFiltered = computed(() => ui.onlyChanged && !!config.state?.tree)
