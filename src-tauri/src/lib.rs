@@ -8,6 +8,8 @@ pub mod editor;
 pub mod export;
 #[cfg(target_os = "linux")]
 mod files;
+#[cfg(target_os = "linux")]
+pub mod identify;
 pub mod mentions;
 pub mod message;
 pub mod recorder;
@@ -116,6 +118,15 @@ async fn forget_leftover(session: State<'_, Arc<Session>>) -> Result<(), ()> {
 #[tauri::command]
 async fn list_displays(session: State<'_, Arc<Session>>) -> Result<Vec<Display>, AppMessage> {
     session.displays().await
+}
+
+/// Shows on each display which one it is.
+#[tauri::command]
+async fn identify_displays(app: AppHandle, session: State<'_, Arc<Session>>) -> Result<(), AppMessage> {
+    let displays = session.displays().await?;
+    let theme = app.state::<CurrentTheme>().0.lock().unwrap().clone();
+    let _ = app.run_on_main_thread(move || identify::show(&displays, theme.as_ref()));
+    Ok(())
 }
 
 #[tauri::command]
@@ -330,6 +341,7 @@ pub fn run() {
             forget_leftover,
             current_theme,
             list_displays,
+            identify_displays,
             list_windows,
             list_actions,
             suggest_arguments,

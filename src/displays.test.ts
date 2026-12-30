@@ -7,6 +7,7 @@ import { defaultValues, makeState, makeTree, setValue } from '@/test/state'
 import { enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils'
 
 // The last one runs first, and unmounting still needs the mocks.
+afterEach(() => vi.useRealTimers())
 afterEach(clearMocks)
 enableAutoUnmount(afterEach)
 
@@ -152,6 +153,22 @@ describe('the picture', () => {
     await drag(app, 'HDMI-A-1', -3755, 12)
     expect(at(app, 'HDMI-A-1')).toBe('Nova Office 24, at 2560, 0')
   })
+})
+
+test('Identify shows the names, and waits until they are gone', async () => {
+  let calls = 0
+  const { app } = await open({}, threeDisplays(), (command) => {
+    if (command !== 'identify_displays') return
+    calls++
+    return null
+  })
+  vi.useFakeTimers()
+  await buttonIn(app, 'Identify').trigger('click')
+  await vi.advanceTimersByTimeAsync(2900)
+  expect(buttonIn(app, 'Identify').attributes('disabled')).toBeDefined()
+  await vi.advanceTimersByTimeAsync(200)
+  expect(buttonIn(app, 'Identify').attributes('disabled')).toBeUndefined()
+  expect(calls).toBe(1)
 })
 
 describe('waiting changes', () => {

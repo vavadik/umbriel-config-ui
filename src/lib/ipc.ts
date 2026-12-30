@@ -51,6 +51,8 @@ export const ipc = {
   forgetLeftover: () => invoke<void>('forget_leftover'),
   /** The connected displays. */
   listDisplays: () => invoke<Display[]>('list_displays'),
+  /** Shows on each display which one it is, for three seconds. Rejects with an `AppMessage`. */
+  identifyDisplays: () => invoke<void>('identify_displays'),
   listActions: () => invoke<ActionInfo[]>('list_actions'),
   /** The last word may be empty. */
   suggestArguments: (words: string[]) => invoke<string[]>('suggest_arguments', { words }),

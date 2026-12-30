@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
 import type { Problem } from '@/lib/arrange'
+import { ipc, toFailure } from '@/lib/ipc'
 import { useConfigStore } from '@/stores/config'
 import { useDisplaysStore } from '@/stores/displays'
 import { TriangleAlert } from '@lucide/vue'
-import { computed } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ApplyBar from './ApplyBar.vue'
 import DisplayCanvas from './DisplayCanvas.vue'
@@ -21,6 +23,20 @@ const canPlace = computed(
   () => canSave.value && store.displays.some((display) => store.isOn(display) && (!store.isAutomatic(display) || store.isMoved(display))),
 )
 
+/** While the names are shown. */
+const isIdentifying = ref(false)
+const { start } = useTimeoutFn(() => (isIdentifying.value = false), 3000, { immediate: false })
+
+async function identify() {
+  isIdentifying.value = true
+  try {
+    await ipc.identifyDisplays()
+  } catch (reason) {
+    config.notice = { kind: 'failed', failure: toFailure(reason) }
+  }
+  start()
+}
+
 const labelOf = (name: string) => store.displays.find((display) => display.name === name)?.label ?? name
 
 function explain(problem: Problem): string {
@@ -32,6 +48,7 @@ function explain(problem: Problem): string {
 <template>
   <div class="mb-2 flex flex-wrap items-center gap-2">
     <p class="text-muted-foreground min-w-0 flex-1">{{ store.boxes.length > 1 ? t('displays.hint') : '' }}</p>
+    <Button size="sm" variant="outline" :disabled="isIdentifying" @click="identify">{{ t('displays.identify') }}</Button>
     <Button size="sm" variant="outline" :disabled="!canPlace" @click="store.placeAutomatically()">
       {{ t('displays.automatic') }}
     </Button>
