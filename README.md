@@ -32,8 +32,6 @@ Still needs a text editor: lists written on one line, such as `window_rule = [{ 
 
 Keybinds with "Work in every app" also run while you record a shortcut. A window rule can keep the app from recording; you can always type the keys.
 
-Appearance, General and Keybinds have descriptions. The other sections still use names made from the setting's key.
-
 ## Requirements
 
 - Umbriel

@@ -6,11 +6,6 @@ import { parse } from 'smol-toml'
 import text from '../../descriptions/en.toml?raw'
 
 const entries = parse(text) as Record<string, { label?: string; description?: string; unit?: string }>
-/** Parts of the config that nobody has described yet. */
-const NOT_YET = [
-  'input', 'output', 'window_rule', 'layer_rule', 'security_context_rule', 'screenshot', 'screencast', 'drm',
-  'environment', 'events', 'global_shortcuts', 'include',
-]
 
 test('reads label, help and unit', () => {
   expect(describeSetting('appearance.border_width', 'en')).toEqual({
@@ -61,7 +56,7 @@ test('every setting has a description', () => {
   const needed = schema.options.filter((option) => !isContainer(option) && !option.path.endsWith(NAME))
   const missing = needed.map(({ path }) => path).filter((path) => {
     const entry = describedPaths(path).map((path) => entries[path]).find(Boolean)
-    return !NOT_YET.includes(path.split(/[.[]/)[0]!) && !(entry?.label && entry.description)
+    return !(entry?.label && entry.description)
   })
   expect(missing).toEqual([])
 })
