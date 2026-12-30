@@ -41,13 +41,15 @@ pub struct Trial {
 }
 
 /// What is being tried.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "path")]
 #[ts(export)]
 pub enum TrialSubject {
     Setting(Vec<String>),
     Import,
     Restore,
+    /// Taking back a save.
+    Undo,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -99,10 +101,10 @@ enum Note {
     Files(TriedFiles),
 }
 
-/// An import or a restore.
+/// Several files at once, such as an import.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct TriedFiles {
-    pub is_restore: bool,
+    pub subject: TrialSubject,
     /// What was written, in that order.
     pub files: Vec<FileChange>,
     /// Rotations and resolutions that no file set before, as TOML.
@@ -112,10 +114,6 @@ pub(crate) struct TriedFiles {
 }
 
 impl TriedFiles {
-    fn subject(&self) -> TrialSubject {
-        if self.is_restore { TrialSubject::Restore } else { TrialSubject::Import }
-    }
-
     /// The changes that take the files back. Fails when somebody edited one of them since.
     fn missing(&self) -> Result<Vec<FileChange>, AppMessage> {
         let mut changes = Vec::new();
@@ -187,13 +185,13 @@ pub(crate) fn tried_files(
     changes: &[DisplayChange],
     files: Vec<FileChange>,
     values: &Json,
-    is_restore: bool,
+    subject: TrialSubject,
 ) -> (TriedFiles, Vec<(Vec<String>, String)>) {
     let risky: BTreeSet<_> = changes.iter().flat_map(DisplayChange::paths).collect();
     let risky = risky.into_iter().map(|path| (path.clone(), value_at(values, &path).clone())).collect();
     let live = changes.iter().flat_map(DisplayChange::live).collect();
     let defaults = changes.iter().flat_map(DisplayChange::defaults).collect();
-    (TriedFiles { is_restore, files, live, risky }, defaults)
+    (TriedFiles { subject, files, live, risky }, defaults)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -286,7 +284,7 @@ impl Session {
 
     /// Starts the countdown for files that are written, with their note.
     pub(crate) fn begin_files(self: &Arc<Self>, inner: &mut Inner, tried: TriedFiles) -> TrialStart {
-        let subject = tried.subject();
+        let subject = tried.subject.clone();
         TrialStart::Trial(self.begin(inner, Kind::Files(tried), subject))
     }
 
@@ -310,6 +308,9 @@ impl Session {
         let inner = &mut *self.inner.lock().await;
         let trial = take_trial(inner, id)?;
         let Kind::Value { change, note } = &trial.kind else {
+            if matches!(&trial.kind, Kind::Files(tried) if tried.subject == TrialSubject::Undo) {
+                inner.undo.pop();
+            }
             self.remove_note();
             self.announce(id, TrialEnd::Kept);
             return Ok(SaveResult { state: self.read_back(inner).await.ok(), applied: true });
@@ -368,7 +369,7 @@ impl Session {
             }
             Note::Reset(line) => return Some(TrialSubject::Setting(line.path)),
             Note::Files(tried) => match tried.missing() {
-                Ok(missing) if !missing.is_empty() || !tried.live.is_empty() => return Some(tried.subject()),
+                Ok(missing) if !missing.is_empty() || !tried.live.is_empty() => return Some(tried.subject.clone()),
                 // Somebody who edits the files can see the display.
                 _ => {
                     self.remove_note();
@@ -452,8 +453,11 @@ impl Session {
 
     pub(crate) async fn take_back_files(&self, inner: &mut Inner, tried: &TriedFiles) -> Result<(), AppMessage> {
         self.bring_files_back(inner, tried).await?;
-        // Nothing else is saved during a trial, so the last step is the import.
-        inner.undo.pop();
+        // Nothing else is saved during a trial, so the last step is the import. An undo that isn't
+        // kept leaves its step for another try.
+        if tried.subject != TrialSubject::Undo {
+            inner.undo.pop();
+        }
         Ok(())
     }
 

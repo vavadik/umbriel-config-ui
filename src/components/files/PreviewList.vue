@@ -56,6 +56,9 @@ const isRule = (list: string) => !!LIST_KINDS[list]?.conditions
 const fieldsOf = (list: string, value: JsonValue) =>
   entryFields(config.state!, config.locale, { list: [list], schemaPath: list }, { value, index: '0' })
 
+/** Some of them decide which code programs load. */
+const variables = computed(() => props.preview.values.filter((value) => isSecret(value) && value.after !== null))
+
 const isSecret = ({ path }: Difference) => path[0] === 'environment'
 const textOf = (value: JsonValue | null) => (typeof value === 'string' ? value : formatToml(value))
 const changeText = ({ before, after }: Difference) =>
@@ -71,6 +74,16 @@ const placeOf = ({ file, line }: Diagnostic) => [file, line].filter((part) => pa
       <li v-for="(command, index) in preview.commands" :key="index" class="wrap-anywhere">
         {{ config.placeOf(command.path).label }}
         <code class="ml-1 text-xs whitespace-pre-wrap">{{ command.text }}</code>
+      </li>
+    </ul>
+  </section>
+
+  <section v-if="variables.length" data-variables class="border-warning rounded-md border px-2.5 py-2">
+    <h3 class="mb-1 font-semibold">{{ t('transfer.newVariables') }}</h3>
+    <ul class="flex flex-col gap-1">
+      <li v-for="variable in variables" :key="variable.path.join('.')" class="flex flex-wrap items-center gap-x-3 wrap-anywhere">
+        <span>{{ variable.path.at(-1) }}</span>
+        <SecretText :name="variable.path.at(-1)!" :text="textOf(variable.after)" class="ml-auto" />
       </li>
     </ul>
   </section>

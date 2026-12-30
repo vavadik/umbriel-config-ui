@@ -1,6 +1,6 @@
 //! What the app has loaded, and everything that changes it. One at a time, so saves never mix.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,8 +15,8 @@ use ts_rs::TS;
 
 use crate::actions::ActionInfo;
 use crate::backup;
-use crate::config_tree::{ConfigTree, LoadedConfig};
-use crate::display::{RunningTrial, TrialEnded, refuse_during_trial};
+use crate::config_tree::{ConfigTree, LoadedConfig, Text, load_config_with};
+use crate::display::{RunningTrial, TrialEnded, TrialStart, TrialSubject, refuse_during_trial, tried_files};
 use crate::message::{AppMessage, MessageCode};
 use crate::request::{NameChange, Request};
 use crate::save::{FileChange, check, create, is_risky, plan_request, read_planned, requested_value, reversed, write};
@@ -70,6 +70,7 @@ pub enum UndoLabel {
     Restore,
 }
 
+#[derive(Clone)]
 pub(crate) struct UndoStep {
     pub changes: Vec<FileChange>,
     /// What Umbriel used before, for each changed setting.
@@ -77,6 +78,12 @@ pub(crate) struct UndoStep {
     /// The rotations and resolutions that displays used before, as TOML.
     pub live: Vec<(Vec<String>, String)>,
     pub label: UndoLabel,
+}
+
+impl UndoStep {
+    fn is_back(&self, values: &Value) -> bool {
+        self.values.iter().all(|(path, old)| same_value(old, value_at(values, path)))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -153,26 +160,76 @@ impl Session {
         self.save_locked(inner, &request).await
     }
 
-    /// Takes back the last save, if nobody changed its files since.
-    pub async fn undo(&self) -> Result<SaveResult, AppMessage> {
+    /// Takes back the last save, if nobody changed its files since. Counts down when that changes
+    /// a connected display.
+    pub async fn undo(self: &Arc<Self>) -> Result<TrialStart, AppMessage> {
         let inner = &mut *self.inner.lock().await;
         refuse_during_trial(inner)?;
-        self.undo_locked(inner).await
+        let step = inner.undo.last().cloned().ok_or_else(|| AppMessage::new(MessageCode::NothingToUndo, []))?;
+        let check_files = || {
+            let changed = step.changes.iter().find(|change| fs::read_to_string(&change.path).ok() != change.before);
+            changed.map_or(Ok(()), |change| {
+                let file = change.path.display().to_string();
+                Err(AppMessage::new(MessageCode::UndoFileChanged, [("file", &file)]))
+            })
+        };
+        check_files()?;
+        self.refresh(inner).await?;
+        let loaded = inner.loaded.as_ref().expect("just loaded");
+        let displays = match self.after_undo(loaded, &step) {
+            Some(after) => self.display_changes(loaded, &after).await?,
+            // Umbriel can't read it either, so it changes nothing.
+            None => Vec::new(),
+        };
+        // Umbriel takes a moment to answer.
+        check_files()?;
+        if displays.is_empty() {
+            return Ok(TrialStart::Saved(self.undo_now(inner, step).await?));
+        }
+
+        let (tried, defaults) = tried_files(&displays, step.changes.clone(), &loaded.state.values, TrialSubject::Undo);
+        self.note_files(&tried)?;
+        if let Err(error) = write(&step.changes, inner.backup.as_deref()) {
+            if error.code != MessageCode::SaveWriteFailedPartly {
+                self.remove_note();
+            }
+            return Err(error);
+        }
+        self.confirm_large(|values| step.is_back(values)).await;
+        let _ = self.read_back(inner).await;
+        // What the display used before is better than what it would use by itself.
+        let live: BTreeMap<_, _> = defaults.into_iter().chain(step.live).collect();
+        for (path, live) in live {
+            if let Err(error) = self.settle(inner, &path, Some(live)).await {
+                self.take_back_files(inner, &tried).await?;
+                return Err(error);
+            }
+        }
+        Ok(self.begin_files(inner, tried))
     }
 
-    pub(crate) async fn undo_locked(&self, inner: &mut Inner) -> Result<SaveResult, AppMessage> {
-        let step = inner.undo.last().ok_or_else(|| AppMessage::new(MessageCode::NothingToUndo, []))?;
-        let changed = step.changes.iter().find(|change| fs::read_to_string(&change.path).ok() != change.before);
-        if let Some(change) = changed {
-            let file = change.path.display().to_string();
-            return Err(AppMessage::new(MessageCode::UndoFileChanged, [("file", &file)]));
-        }
+    /// The config once this step is taken back.
+    fn after_undo(&self, Loaded { state, config }: &Loaded, step: &UndoStep) -> Option<LoadedConfig> {
+        let root = config.as_ref().map_or(Path::new(&state.config_path), |config| &config.root);
+        let texts = step.changes.iter().map(|change| {
+            let text = match &change.after {
+                Some(text) => Text::Is(text),
+                // Without a config of the user's, no file sets anything for a display.
+                None if change.path == root => Text::Is(""),
+                None => Text::Missing,
+            };
+            (change.path.as_path(), text)
+        });
+        let texts = texts.collect();
+        load_config_with(root, &*self.env, &texts).ok()
+    }
+
+    async fn undo_now(&self, inner: &mut Inner, step: UndoStep) -> Result<SaveResult, AppMessage> {
         write(&step.changes, inner.backup.as_deref())?;
-        let step = inner.undo.pop().expect("checked above");
-        let is_back = |values: &Value| step.values.iter().all(|(path, old)| same_value(old, value_at(values, path)));
+        inner.undo.pop();
         let mut applied = match step.label {
-            UndoLabel::Settings(_) => self.confirm(is_back).await,
-            _ => self.confirm_large(is_back).await,
+            UndoLabel::Settings(_) => self.confirm(|values| step.is_back(values)).await,
+            _ => self.confirm_large(|values| step.is_back(values)).await,
         };
         let state = self.read_back(inner).await.ok();
         for (path, live) in step.live {

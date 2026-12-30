@@ -25,6 +25,14 @@ const files = computed(() => {
   return origin ? [origin.file, ...origin.also_in] : []
 })
 
+/** Asks first when several files lose their value. */
+function start() {
+  if (files.value.length > 1) isAsking.value = true
+  else reset()
+}
+
+defineExpose({ start })
+
 function reset() {
   void config.save(props.setting, { kind: 'reset' })
 }
@@ -32,7 +40,7 @@ function reset() {
 
 <template>
   <!-- Taller than the text beside it, and the margin keeps that from making the row taller. -->
-  <Button size="xs" variant="ghost" class="-my-0.5" @click="files.length > 1 ? (isAsking = true) : reset()">
+  <Button size="xs" variant="ghost" class="-my-0.5" @click="start">
     {{ t('setting.reset') }}
   </Button>
   <AlertDialog v-model:open="isAsking">

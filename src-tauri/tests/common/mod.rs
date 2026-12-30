@@ -8,7 +8,17 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tempfile::TempDir;
+use umbriel_settings_lib::display::TrialStart;
+use umbriel_settings_lib::session::SaveResult;
 use umbriel_settings_lib::umbriel::UmbrielCli;
+
+/// The result of something that needed no countdown.
+pub fn saved(start: TrialStart) -> SaveResult {
+    match start {
+        TrialStart::Saved(result) => result,
+        TrialStart::Trial(trial) => panic!("counts down for {:?}", trial.subject),
+    }
+}
 
 pub const SCHEMA: &str = include_str!("../fixtures/schema.json");
 pub const NO_SOCKET: &str = "error: cannot find umbriel socket (is the compositor running?)\n";

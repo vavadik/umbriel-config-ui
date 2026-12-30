@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { createAppI18n } from '@/i18n'
 import { UNSET } from '@/lib/editable'
 import { defaultValues, makeOption, makeState, makeTree, setValue } from '@/test/state'
+import { useConfigStore } from '@/stores/config'
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -62,7 +63,7 @@ async function open(start: Partial<ConfigState> = {}, replace?: Reply) {
         saves.push(changes)
         return (replace ?? answer)(changes)
       }
-      if (command === 'undo_save') return { state: (state = { ...state, undo: null }), applied: true }
+      if (command === 'undo_save') return { kind: 'saved', value: { state: (state = { ...state, undo: null }), applied: true } }
       if (command === 'create_config') return (state = { ...state, is_user_config: true, can_save: true })
       if (command === 'clear_override') return (state = { ...state, overridden: [] })
     },
@@ -338,6 +339,15 @@ test('undo stays available in the header and on Ctrl+Z', async () => {
   await undo().trigger('click')
   await flushPromises()
   expect(undone()).toBe(2)
+
+  await toggle(app, 'On').trigger('click')
+  await flushPromises()
+  useConfigStore().uses = { name: 'x', uses: [] }
+  await flushPromises()
+  expect(document.querySelector('[role=alertdialog], [role=dialog]')).not.toBeNull()
+  press(document.body)
+  await flushPromises()
+  expect(undone()).toBe(2)
 })
 
 test('reset asks only when several files change', async () => {
@@ -358,6 +368,32 @@ test('reset asks only when several files change', async () => {
   confirm.click()
   await flushPromises()
   expect(saves).toEqual(reset('width'))
+})
+
+test('emptying a text asks too when several files change', async () => {
+  const { app, saves } = await open(setIn('note', ['/c/extra.toml']))
+  const note = input(app, 'Note')
+  await note.setValue('Serif')
+  await note.trigger('blur')
+  await flushPromises()
+  expect(saves).toHaveLength(1)
+  const empty = async () => {
+    await note.setValue('')
+    await note.trigger('blur')
+    await flushPromises()
+    return document.querySelector('[role=alertdialog]')!
+  }
+  const press = async (dialog: Element, text: string) => {
+    ;[...dialog.querySelectorAll('button')].find((button) => button.textContent!.trim() === text)!.click()
+    await flushPromises()
+  }
+  expect((await empty()).textContent).toContain('extra.toml')
+  expect(saves).toHaveLength(1)
+  await press(document.querySelector('[role=alertdialog]')!, 'Cancel')
+  expect(saves).toHaveLength(1)
+  expect(note.element.value).toBe('Serif')
+  await press(await empty(), 'Reset')
+  expect(saves.at(-1)).toEqual(reset('note')[0])
 })
 
 test('a temporary value can be cleared', async () => {

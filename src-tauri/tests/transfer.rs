@@ -129,7 +129,7 @@ async fn import_then_undo_gives_every_byte_back() {
     assert_eq!((state.undo, &state.values["layout"]["gap"]), (Some(UndoLabel::Import), &json!(30)));
     let after = import.files();
     assert_eq!(after.keys().collect::<Vec<_>>(), ["config.toml", "general.toml"]);
-    let state = import.0.session.undo().await.unwrap().state.unwrap();
+    let state = common::saved(import.0.session.undo().await.unwrap()).state.unwrap();
     assert_eq!(state.undo, Some(UndoLabel::Settings(vec![vec!["layout".into(), "gap".into()]])));
     assert_eq!(import.files(), before);
 }

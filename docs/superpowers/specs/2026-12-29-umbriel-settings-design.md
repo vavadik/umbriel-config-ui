@@ -136,7 +136,7 @@ One save request can hold several changes, possibly across files. They are valid
 
 Saves run one at a time.
 
-**Undo** restores the previous file contents, only if the file hasn't changed since. It lasts until the app closes, so besides the message there is an Undo button in the header, and Ctrl+Z. **(my call)**
+**Undo** restores the previous file contents, only if the file hasn't changed since. It lasts until the app closes, so besides the message there is an Undo button in the header, and Ctrl+Z. An undo that changes a connected display has the same countdown as the change itself. **(my call)**
 
 **Reset** removes the value from every file the app may edit, so an earlier file's value doesn't resurface. The confirmation lists the files if there is more than one.
 

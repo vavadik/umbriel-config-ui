@@ -17,13 +17,21 @@ use umbriel_settings_lib::export::ExportChoice;
 use umbriel_settings_lib::message::MessageCode;
 use umbriel_settings_lib::request::{EntryRef, ListChange, NameChange, Request};
 use umbriel_settings_lib::save::{Action, Change, is_risky};
-use umbriel_settings_lib::session::Session;
+use umbriel_settings_lib::session::{SaveResult, Session};
 use umbriel_settings_lib::state::ConfigState;
 use umbriel_settings_lib::transfer::run::{ImportChoice, Source};
 use umbriel_settings_lib::umbriel::UmbrielCli;
 
 const MAIN: &str = "[include]\nfiles = [\"general.toml\"]\n";
 const GENERAL: &str = "[layout]\n# Between windows\ngap = 7\n\n[output.\"HEADLESS-1\"]\nvrr = \"disabled\"\n";
+
+/// The result of something that needed no countdown.
+fn saved(start: TrialStart) -> SaveResult {
+    match start {
+        TrialStart::Saved(result) => result,
+        TrialStart::Trial(trial) => panic!("counts down for {:?}", trial.subject),
+    }
+}
 
 struct Umbriel {
     process: Child,
@@ -168,9 +176,9 @@ async fn undo_is_used_by_umbriel() {
     let before = umbriel.used("/appearance/border_width").await;
     umbriel.session.save(set("appearance/border_width", json!(6))).await.unwrap();
     umbriel.session.save(set("layout/gap", json!(21))).await.unwrap();
-    assert!(umbriel.session.undo().await.unwrap().applied);
+    assert!(saved(umbriel.session.undo().await.unwrap()).applied);
     assert_eq!(umbriel.used("/layout/gap").await, 7);
-    assert!(umbriel.session.undo().await.unwrap().applied);
+    assert!(saved(umbriel.session.undo().await.unwrap()).applied);
     assert_eq!(umbriel.used("/appearance/border_width").await, before);
     assert_eq!(fs::read_to_string(umbriel.path("config.toml")).unwrap(), MAIN);
     assert!(!umbriel.path("umbriel-settings").exists());
@@ -276,7 +284,7 @@ async fn list_changes_are_used_by_umbriel() {
     assert_eq!(umbriel.used("/window_rule").await, json!([last, first]));
 
     for _ in 0..4 {
-        assert!(umbriel.session.undo().await.unwrap().applied);
+        assert!(saved(umbriel.session.undo().await.unwrap()).applied);
     }
     assert_eq!((umbriel.read("config.toml"), umbriel.read("general.toml")), (main.into(), rules.into()));
 }
@@ -487,7 +495,7 @@ async fn replace_and_undo_are_used_by_umbriel() {
     take_over_now(&other, source, ImportChoice::Replace { displays: false }).await;
     assert_eq!(other.used("/layout/gap").await, 13);
     assert_eq!(other.used("/keybinds/Mod+B").await, "spawn foot");
-    assert!(other.session.undo().await.unwrap().applied);
+    assert!(saved(other.session.undo().await.unwrap()).applied);
     assert_eq!(other.cli.dump().await.unwrap().base, before);
     assert_eq!((other.read("config.toml"), other.read("general.toml")), (MAIN.into(), GENERAL.into()));
 }

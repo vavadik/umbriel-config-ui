@@ -16,7 +16,7 @@ use super::{Difference, Env, ListDifference, Planned, Skipped, differences, loss
 use crate::archive::{self, Archive, FORMAT, Manifest};
 use crate::backup::{self, BackupInfo};
 use crate::config_tree::LoadedConfig;
-use crate::display::{TrialStart, refuse_during_trial, tried_files};
+use crate::display::{TrialStart, TrialSubject, refuse_during_trial, tried_files};
 use crate::export::{ExportChoice, ExportOffer, StillThere, collect, offer};
 use crate::mentions::{Mention, MentionKind, mentions};
 use crate::message::{AppMessage, MessageCode};
@@ -263,7 +263,8 @@ impl Session {
             return Err(AppMessage::new(MessageCode::ImportChanged, [("file", &file)]));
         }
         let is_restore = ready.label == UndoLabel::Restore;
-        let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, is_restore);
+        let subject = if is_restore { TrialSubject::Restore } else { TrialSubject::Import };
+        let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, subject);
         let tried = (!displays.is_empty()).then_some(tried);
         let overwritten = ready.planned.changes.iter();
         // Of a config that can't be read, these are the files known to belong to it.
@@ -335,7 +336,7 @@ impl Session {
     }
 
     /// Loads the config again if it changed.
-    async fn refresh(&self, inner: &mut Inner) -> Result<(), AppMessage> {
+    pub(crate) async fn refresh(&self, inner: &mut Inner) -> Result<(), AppMessage> {
         let config = inner.loaded.as_ref().and_then(|loaded| loaded.config.as_ref());
         if config.is_none_or(|config| changed_file(config).is_some()) {
             // The interface still shows the old one.

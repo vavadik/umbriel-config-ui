@@ -69,6 +69,26 @@ pub fn json_of(text: &str) -> Option<Json> {
     parse(text).ok().map(|document| table_json(document.as_table()))
 }
 
+/// Every string value, with the way it is written, without the quotes.
+pub fn strings(text: &str) -> Vec<(String, &str)> {
+    fn collect<'a>(item: &Item, text: &'a str, found: &mut Vec<(String, &'a str)>) {
+        if let Some(table) = item.as_table_like() {
+            table.iter().for_each(|(_, item)| collect(item, text, found));
+        } else if let Some(tables) = item.as_array_of_tables() {
+            tables.iter().flatten().for_each(|(_, item)| collect(item, text, found));
+        } else if let Some(items) = item.as_array() {
+            items.iter().for_each(|value| collect(&Item::Value(value.clone()), text, found));
+        } else if let (Some(value), Some(span)) = (item.as_str(), item.span()) {
+            found.push((value.to_string(), text[span].trim_matches(['"', '\''])));
+        }
+    }
+    let mut found = Vec::new();
+    if let Ok(document) = parse(text) {
+        collect(document.as_item(), text, &mut found);
+    }
+    found
+}
+
 fn parse(text: &str) -> Result<Document<&str>, EditError> {
     Document::parse(text).map_err(|error| EditError::Invalid(error.to_string().trim().to_string()))
 }

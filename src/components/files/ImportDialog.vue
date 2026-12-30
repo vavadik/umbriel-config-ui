@@ -62,6 +62,14 @@ const canContinue = computed(() => way.value === 'replace' || chosen.size > 0)
 
 /** Files that stay as they are don't count. */
 const changesNothing = computed(() => !!preview.value && preview.value.files.every((file) => file.kind === 'unused'))
+/** For everyone, but only seen while there is nothing else to see. */
+const status = computed(() => {
+  if (!preview.value) return !failure.value || failure.value.code === 'import_changed' ? t('transfer.checking') : ''
+  if (preview.value.errors.length) return t('transfer.errors')
+  if (changesNothing.value) return t(isRestore.value ? 'transfer.sameBackup' : 'transfer.same')
+  const lists = preview.value.lists.map((list) => list.added.length + list.removed.length + Number(list.reordered))
+  return t('transfer.count', lists.reduce((sum, count) => sum + count, preview.value.values.length))
+})
 const canApply = computed(() => !!preview.value && preview.value.errors.length === 0 && !isApplying.value)
 const verb = computed(() => (isRestore.value ? 'restore' : way.value))
 
@@ -158,7 +166,7 @@ defineExpose({ open })
                 >
                 <span>
                   <span class="block font-semibold">{{ t(`transfer.ways.${other}`) }}</span>
-                  <span class="text-muted-foreground block">{{ t(`transfer.waysHelp.${other}`) }}</span>
+                  <span class="text-muted-foreground block">{{ t(`transfer.waysHelp.${other === 'replace' && displays ? 'replaceAll' : other}`) }}</span>
                 </span>
               </label>
             </div>
@@ -195,12 +203,9 @@ defineExpose({ open })
 
         <template v-if="step === 'check'">
           <MessageBox v-if="failure" :message="failure" />
-          <p v-if="!preview && (!failure || failure.code === 'import_changed')" role="status" class="text-muted-foreground">
-            {{ t('transfer.checking') }}
-          </p>
+          <p role="status" class="text-muted-foreground empty:hidden">{{ status }}</p>
           <template v-if="preview">
-            <div v-if="preview.errors.length" role="alert" class="border-destructive rounded-md border px-2.5 py-1.5">
-              <p class="font-semibold">{{ t('transfer.errors') }}</p>
+            <div v-if="preview.errors.length" class="border-destructive rounded-md border px-2.5 py-1.5">
               <ul>
                 <li v-for="(error, index) in preview.errors" :key="index" class="wrap-anywhere">
                   {{ error.message }}
@@ -210,7 +215,6 @@ defineExpose({ open })
                 </li>
               </ul>
             </div>
-            <p v-if="changesNothing">{{ t(isRestore ? 'transfer.sameBackup' : 'transfer.same') }}</p>
             <p v-if="preview.no_keybinds" class="border-warning rounded-md border px-2.5 py-1.5 font-semibold">
               {{ t('transfer.noKeybinds') }}
             </p>

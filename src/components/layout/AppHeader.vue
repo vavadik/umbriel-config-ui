@@ -16,7 +16,11 @@ const ui = useUiStore()
 const canFilter = computed(() => !!config.state?.tree)
 
 const search = useTemplateRef('search')
+/** A dialog covers what these keys would change. */
+const isCovered = () => !!document.querySelector('[role=dialog][data-state=open], [role=alertdialog][data-state=open]')
+
 useEventListener(window, 'keydown', (event) => {
+  if (isCovered()) return
   if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key === 'f') {
     event.preventDefault()
     search.value?.select()

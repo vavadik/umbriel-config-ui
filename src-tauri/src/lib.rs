@@ -58,7 +58,7 @@ async fn save_changes(request: Request, session: State<'_, Arc<Session>>) -> Res
 }
 
 #[tauri::command]
-async fn undo_save(session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+async fn undo_save(session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
     session.undo().await
 }
 

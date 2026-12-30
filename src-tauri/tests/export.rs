@@ -318,6 +318,20 @@ fn a_left_out_command_is_gone() {
 }
 
 #[test]
+fn a_value_is_also_found_as_the_file_writes_it() {
+    let general = r#"# old: C:\\se\"cret and pass\u0077ord
+[environment]
+A = "C:\\se\"cret"
+B = "pass\u0077ord"
+"#;
+    let home = Home::new(&[(".config/umbriel/general.toml", general)]);
+    let content = home.without(&[&["environment", "A"]]);
+    assert_eq!(content.still_there.len(), 1);
+    assert_eq!(content.still_there[0].line, 1);
+    assert_eq!(home.without(&[&["environment", "B"]]).still_there.len(), 1);
+}
+
+#[test]
 fn a_value_that_is_still_there_is_reported() {
     let general = "# old: hidden-secret\n[environment]\nTOKEN = \"hidden-secret\"\nX = \"ab\"\n# ab\n";
     let home = Home::new(&[(".config/umbriel/general.toml", general)]);

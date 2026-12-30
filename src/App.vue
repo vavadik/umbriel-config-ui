@@ -58,8 +58,9 @@ const active = computed(() => sections.value.find(({ id }) => id === ui.activeSe
         </main>
       </div>
       <SaveNotice />
-      <TrialDialog />
     </div>
+    <!-- Also when the settings can't be read, because the time runs all the same. -->
+    <TrialDialog />
     <CloseDialog />
     <EveryWindowDialog />
     <UsesDialog />

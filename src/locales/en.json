@@ -317,8 +317,12 @@
     "undone": "Undone: {settings}",
     "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
     "exported": "Exported to {target}",
-    "timed_out": "The old setting is back.",
-    "all_timed_out": "The old settings are back.",
+    "timed_out": {
+      "setting": "The old setting is back.",
+      "import": "The old settings are back.",
+      "restore": "The old settings are back.",
+      "undo": "Nothing was undone, because you didn't choose Keep."
+    },
     "leftover_files": "The app was closed while trying {name}, and it is still in use.",
     "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
   },
@@ -536,7 +540,8 @@
   "transfer": {
     "name": {
       "import": "the imported config",
-      "restore": "the restored backup"
+      "restore": "the restored backup",
+      "undo": "the undone display settings"
     },
     "exportTitle": "Export your config",
     "exportHelp": "Look through the list before you share the file with others.",
@@ -550,6 +555,7 @@
     "show": "Show",
     "showValue": "Show the value of {name}",
     "comments": "Comments in the files are exported as they are.",
+    "tooShort": "These values are too short to look for in comments: {names}",
     "saveAs": "Save as...",
     "leak": "Saved to {target}, but a value you left out is still in it",
     "leakPlace": "{file}, line {line}",
@@ -566,7 +572,8 @@
       "add": "Add settings to mine"
     },
     "waysHelp": {
-      "replace": "Everything becomes as in the file. A backup of your config is made first.",
+      "replace": "Everything becomes as in the file, except your displays and graphics card. A backup of your config is made first.",
+      "replaceAll": "Everything becomes as in the file. A backup of your config is made first.",
       "add": "Your config stays. Where both set the same thing, the file wins."
     },
     "displays": "Also use its display and graphics card settings",
@@ -579,12 +586,14 @@
       "restore": "Restore"
     },
     "checking": "Comparing it with your config...",
+    "count": "{n} change | {n} changes",
     "errors": "Umbriel wouldn't accept this config",
     "same": "Your config already matches this file.",
     "sameBackup": "Your config already matches this backup.",
     "noKeybinds": "You would have no keyboard shortcuts.",
     "countdown": "A display changes. You will be asked whether to keep the new settings. Without an answer, everything will go back by itself.",
     "newCommands": "These commands can run on your computer",
+    "newVariables": "These environment variables can change how programs start",
     "added": "Added",
     "removed": "Removed",
     "reordered": "{label}: in another order",
@@ -602,10 +611,15 @@
     "title": {
       "setting": "Keep this display setting?",
       "import": "Keep the imported settings?",
-      "restore": "Keep the restored settings?"
+      "restore": "Keep the restored settings?",
+      "undo": "Keep the undone display settings?"
     },
-    "helpFiles": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
-    "help": "If the display looks wrong, do nothing. The old setting comes back by itself.",
+    "help": {
+      "setting": "If the display looks wrong, do nothing. The old setting comes back by itself.",
+      "import": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "restore": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "undo": "If a display looks wrong, do nothing. Everything becomes as it was before you chose Undo."
+    },
     "left": "Going back in {n} second. | Going back in {n} seconds.",
     "keep": "Keep",
     "back": "Go back"

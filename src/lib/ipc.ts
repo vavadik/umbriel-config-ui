@@ -28,7 +28,7 @@ export const ipc = {
   loadConfig: () => invoke<ConfigState>('load_config'),
   /** Rejects with an `AppMessage`, and then no file was changed. */
   save: (request: Request) => invoke<SaveResult>('save_changes', { request }),
-  undoSave: () => invoke<SaveResult>('undo_save'),
+  undoSave: () => invoke<TrialStart>('undo_save'),
   /** Copies Umbriel's packaged config when the user has none. */
   createConfig: () => invoke<ConfigState>('create_config'),
   clearOverride: (path: string[]) => invoke<ConfigState>('clear_override', { path }),
