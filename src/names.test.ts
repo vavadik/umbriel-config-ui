@@ -250,7 +250,7 @@ test.each(['Rename', 'Delete'])('%s first shows where a name is used', async (it
   await menu(app, 'glow', item)
   expect(dialog()?.textContent).toContain('glow is in use')
   const places = [...dialog()!.querySelectorAll('li')].map((place) => place.textContent!.trim())
-  expect(places).toEqual(['Effects › Border', 'Window Rules › Browser › Border effect'])
+  expect(places).toEqual(['Effects › Border effect', 'Window Rules › Browser › Border effect'])
   await click(outside('OK'))
   expect(dialog()).toBeNull()
   expect(saves).toEqual([])
@@ -271,7 +271,7 @@ test('an effect field offers effects of its kind, and any other text', async () 
     [['effects', 'preset', 'tint', 'kind'], 'window'],
   ])
   const openMenu = async () => {
-    await buttonIn(app, 'Border').trigger('click')
+    await buttonIn(app, 'Border effect').trigger('click')
     await flushPromises()
   }
   await openMenu()

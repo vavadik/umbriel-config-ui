@@ -8,9 +8,8 @@ import text from '../../descriptions/en.toml?raw'
 const entries = parse(text) as Record<string, { label?: string; description?: string; unit?: string }>
 /** Parts of the config that nobody has described yet. */
 const NOT_YET = [
-  'animation', 'appearance', 'colors', 'effects', 'layout', 'workspaces', 'workspace', 'overview', 'scratchpad',
-  'hot_corners', 'hot_edges', 'input', 'output', 'window_rule', 'layer_rule', 'security_context_rule', 'screenshot',
-  'screencast', 'drm', 'environment', 'events', 'global_shortcuts', 'include',
+  'input', 'output', 'window_rule', 'layer_rule', 'security_context_rule', 'screenshot', 'screencast', 'drm',
+  'environment', 'events', 'global_shortcuts', 'include',
 ]
 
 test('reads label, help and unit', () => {

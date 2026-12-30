@@ -281,6 +281,949 @@ description = "Some X11 games take their resolution from this display. Enter a c
 label = "NVIDIA synchronization workaround"
 description = "Wait for the GPU to finish on NVIDIA displays without explicit synchronization"
 
+# Animation
+
+["animation.enabled"]
+label = "Animations"
+description = "Main switch. When it is off, everything changes at once"
+
+["animation.duration_ms"]
+label = "Duration"
+description = "How long animations take, unless they have a duration of their own. Springs decide it themselves"
+unit = "ms"
+
+["animation.curve"]
+label = "Curve"
+description = "How animations speed up and slow down, unless they have a curve of their own"
+
+["animation.beziers"]
+label = "Curves"
+
+["animation.springs"]
+label = "Springs"
+
+["animation.springs.<name>.damping"]
+label = "Damping"
+description = "Below 1 it swings past the end, 1 stops exactly there, and above 1 it gets there more slowly"
+
+["animation.springs.<name>.stiffness"]
+label = "Stiffness"
+description = "A stiffer spring gets to the end faster"
+
+# Shared by every kind of animation
+
+["animation.*.enabled"]
+label = "Animate"
+description = "When it is off, this changes at once"
+
+["animation.*.duration_ms"]
+label = "Duration"
+description = "Leave it empty for the general duration. A spring decides it by itself"
+unit = "ms"
+
+["animation.*.curve"]
+label = "Curve"
+description = "Leave it empty for the general curve"
+
+["animation.*.effect"]
+label = "Effect"
+description = "An animation preset that draws this instead of the built-in look"
+
+["animation.windows_in"]
+label = "Opening windows"
+
+["animation.windows_in.style"]
+label = "Style"
+description = "Pop in grows from the size below. An effect replaces the style"
+
+["animation.windows_in.scale"]
+label = "Starting size"
+description = "Where a window that pops in starts. 1 is its full size"
+
+["animation.windows_out"]
+label = "Closing windows"
+
+["animation.windows_out.style"]
+label = "Style"
+description = "Pop in shrinks to the size below. An effect replaces the style"
+
+["animation.windows_out.scale"]
+label = "Final size"
+description = "How small a window gets before it is gone, with the style popin. 1 is its full size"
+
+["animation.windows_minimize"]
+label = "Minimizing windows"
+
+["animation.windows_minimize.scale"]
+label = "Final size"
+description = "How small a floating window gets when no panel shows where it goes. 1 fades it in place"
+
+["animation.windows_move"]
+label = "Moving windows"
+
+["animation.windows_resize"]
+label = "Resizing windows"
+
+["animation.windows_resize.physics"]
+label = "Bend while resizing"
+description = "Floating windows bend like a soft sheet while you resize them with the pointer"
+
+["animation.windows_opacity"]
+label = "Window opacity"
+
+["animation.windows_drag"]
+label = "Dragging windows"
+
+["animation.windows_drag.physics"]
+label = "Bend while dragging"
+description = "A window bends like a soft sheet, trails behind the pointer and settles afterwards"
+
+["animation.windows_drag.stiffness"]
+label = "Stiffness"
+description = "How strongly the window pulls back into shape"
+
+["animation.windows_drag.damping"]
+label = "Damping"
+description = "How fast the wobble ends. Low values keep it going"
+
+["animation.windows_drag.coupling"]
+label = "Rigidity"
+description = "How firmly the parts of the window hold together. Low values look like jelly"
+
+["animation.windows_drag.pointer_response"]
+label = "Reaction to the pointer"
+description = "How much a movement bends the window. 0 keeps it straight"
+
+["animation.windows_drag.max_displacement_px"]
+label = "Most it can bend"
+description = "How far a part of the window can move from its place"
+unit = "px"
+
+["animation.windows_drag.settle_after_pause_s"]
+label = "Settle after a pause"
+description = "When nothing was drawn for this long, the window goes back into shape at once"
+unit = "s"
+
+["animation.workspaces"]
+label = "Switching workspaces"
+
+["animation.workspaces.style"]
+label = "Style"
+description = "Slide moves the workspaces. Reveal keeps them in place and lets the effect blend them, so it needs one"
+
+["animation.overview"]
+label = "Overview"
+
+["animation.overview.workspace_curve"]
+label = "Curve between workspaces"
+description = "Used while you move through the workspaces in the overview"
+
+["animation.scratchpad"]
+label = "Scratchpads"
+
+["animation.scratchpad.dim"]
+label = "Darken what is behind"
+description = "How dark the display gets behind a scratchpad. 0 leaves it as it is, 1 is black"
+
+["animation.scratchpad.blur"]
+label = "Blur what is behind"
+description = "Needs blur to be on under Appearance"
+
+["animation.scratchpad.blur_strength"]
+label = "Blur strength"
+description = "1 is as strong as the blur under Appearance, 0 is none"
+
+["animation.dialogs"]
+label = "Dialogs"
+
+["animation.dialogs.dim"]
+label = "Darken the window behind"
+description = "How dark a window gets while a dialog blocks it. 0 leaves it as it is, 1 is black"
+
+["animation.border"]
+label = "Border colors"
+
+["animation.dim_unfocused"]
+label = "Unfocused windows"
+
+["animation.dim_unfocused.dim"]
+label = "Darken unfocused windows"
+description = "0 leaves them as they are, 1 is black. They don't become transparent"
+
+["animation.layers"]
+label = "Panels and notifications"
+
+# Title bar actions
+
+["appearance.title_bar.actions.double_click"]
+label = "Double click on the title bar"
+description = "Leave it empty to do nothing"
+
+["appearance.title_bar.actions.middle_click"]
+label = "Middle click on the title bar"
+description = "Focuses the window and runs this action"
+
+["appearance.title_bar.actions.right_click"]
+label = "Right click on the title bar"
+description = "Focuses the window and runs this action"
+
+["appearance.title_bar.actions.scroll_up"]
+label = "Scroll up on the title bar"
+description = "An action for turning the wheel up over the bar"
+
+["appearance.title_bar.actions.scroll_down"]
+label = "Scroll down on the title bar"
+description = "An action for turning the wheel down over the bar"
+
+# Colors
+
+["colors.background"]
+label = "Background"
+description = "Behind Umbriel's own panels and messages, such as the cheatsheet"
+
+["colors.text_primary"]
+label = "Text"
+description = "Main text in Umbriel's own panels"
+
+["colors.text_muted"]
+label = "Quiet text"
+description = "Help and status text"
+
+["colors.accent_primary"]
+label = "Main accent"
+description = "Titles and keys in Umbriel's own panels"
+
+["colors.accent_secondary"]
+label = "Second accent"
+description = "Headings of groups"
+
+["colors.warning"]
+label = "Warning"
+description = "Text and borders of warnings"
+
+["colors.error"]
+label = "Error"
+description = "Text of errors and borders of questions"
+
+["colors.insert_hint"]
+label = "Drop target"
+description = "Shows where a window you drag will go"
+
+["colors.backdrop"]
+label = "Fullscreen background"
+description = "Behind fullscreen windows, and the blank screen when the lock screen fails"
+
+["colors.shadow"]
+label = "Shadow"
+description = "Color and strength of the shadows of windows and panels"
+
+["colors.border"]
+label = "Borders"
+
+["colors.border.focused"]
+label = "Focused window"
+description = "Border of the window you are using"
+
+["colors.border.unfocused"]
+label = "Other windows"
+description = "Border of windows without focus"
+
+["colors.border.outer"]
+label = "Outer border"
+description = "The extra ring around the border, which has a width under Appearance"
+
+["colors.overview"]
+label = "Overview"
+
+["colors.overview.background_tint"]
+label = "Tint over the desktop"
+description = "Lies over the desktop behind the overview"
+
+["colors.overview.workspace_background"]
+label = "Workspace background"
+description = "Behind each workspace when the wallpaper isn't shown there"
+
+["colors.overview.badge"]
+label = "Shortcut badges"
+description = "Behind the letters and numbers that pick a window"
+
+["colors.overview.shadow"]
+label = "Shadow"
+description = "Under each workspace. Without a color, the general shadow color is used"
+
+["colors.tab_bar"]
+label = "Tab bar"
+
+["colors.tab_bar.background"]
+label = "Tabs in the background"
+description = "Behind tabs that aren't open"
+
+["colors.tab_bar.text"]
+label = "Text in the background"
+description = "Text of tabs that aren't open"
+
+["colors.tab_bar.active"]
+label = "Open tab"
+description = "The open tab of the focused group"
+
+["colors.tab_bar.active_text"]
+label = "Text of the open tab"
+description = "In the focused group"
+
+["colors.tab_bar.active_unfocused"]
+label = "Open tab of other groups"
+description = "The open tab of a group without focus"
+
+["colors.tab_bar.active_unfocused_text"]
+label = "Text of the open tab of other groups"
+description = "In a group without focus"
+
+["colors.tab_bar.urgent"]
+label = "Tab that wants attention"
+description = "A tab whose window asks for attention"
+
+["colors.tab_bar.urgent_text"]
+label = "Text of a tab that wants attention"
+description = "On the color for attention"
+
+["colors.tab_bar.tab_gap"]
+label = "Between tabs"
+description = "Seen in the gaps between tabs"
+
+["colors.title_bar"]
+label = "Title bar"
+
+["colors.title_bar.background"]
+label = "Background"
+description = "The bar of the focused window. Some transparency lets blur show through"
+
+["colors.title_bar.background_unfocused"]
+label = "Background of other windows"
+description = "The bar of windows without focus"
+
+["colors.title_bar.text"]
+label = "Title"
+description = "Title of the focused window"
+
+["colors.title_bar.text_unfocused"]
+label = "Title of other windows"
+description = "Title of windows without focus"
+
+["colors.title_bar.close"]
+label = "Close button"
+description = "Background of the button"
+
+["colors.title_bar.close_glyph"]
+label = "Close symbol"
+description = "While the pointer is elsewhere"
+
+["colors.title_bar.close_glyph_hover"]
+label = "Close symbol under the pointer"
+description = "While the pointer is on the button or presses it"
+
+["colors.title_bar.maximize"]
+label = "Maximize button"
+description = "Background of the button"
+
+["colors.title_bar.maximize_glyph"]
+label = "Maximize symbol"
+description = "While the pointer is elsewhere"
+
+["colors.title_bar.maximize_glyph_hover"]
+label = "Maximize symbol under the pointer"
+description = "While the pointer is on the button or presses it"
+
+["colors.title_bar.minimize"]
+label = "Minimize button"
+description = "Background of the button"
+
+["colors.title_bar.minimize_glyph"]
+label = "Minimize symbol"
+description = "While the pointer is elsewhere"
+
+["colors.title_bar.minimize_glyph_hover"]
+label = "Minimize symbol under the pointer"
+description = "While the pointer is on the button or presses it"
+
+# Effects
+
+["effects.border"]
+label = "Border effect"
+description = "A border preset or pool for the focused window. Empty for none"
+
+["effects.border_unfocused"]
+label = "Border effect without focus too"
+description = "Also draw it on other windows. Window rules can override this"
+
+["effects.window"]
+label = "Window effect"
+description = "A window preset or pool, drawn over every window. Empty for none"
+
+["effects.backdrop"]
+label = "Effect behind windows"
+description = "A backdrop preset or pool that replaces the blur behind windows. Empty for none"
+
+["effects.screen"]
+label = "Screen effect"
+description = "A screen preset or pool, drawn over every display. Empty for none"
+
+["effects.screen_cast"]
+label = "Screen effect while sharing"
+description = "Takes the place of the screen effect on a display while an app captures all of it. Empty for none"
+
+["effects.cursor"]
+label = "Pointer effect"
+description = "A cursor preset or pool, drawn around the pointer. Empty for none"
+
+["effects.max_fps"]
+label = "Highest frame rate"
+description = "For frames drawn only because an effect moves. 0 follows the display"
+unit = "fps"
+
+["effects.in_capture"]
+label = "Effects in screenshots"
+description = "Also show effects in screenshots and recordings. Border effects always appear there"
+
+["effects.preset"]
+label = "Presets"
+
+["effects.preset.<name>.kind"]
+label = "Kind"
+description = "What the preset can be used for. The other settings depend on it"
+
+["effects.preset.<name>.shader"]
+label = "Shader"
+description = "The GLSL file that draws the effect. Use either this or several passes"
+
+["effects.preset.<name>.passes"]
+label = "Passes"
+description = "Up to 8 shaders, one after another. For window and backdrop presets"
+
+["effects.preset.<name>.passes[].shader"]
+label = "Shader"
+description = "The GLSL file of this pass"
+
+["effects.preset.<name>.palette"]
+label = "Use my colors"
+description = "Give the shader the accent, warning and error colors"
+
+["effects.preset.<name>.padding"]
+label = "Room around the border"
+description = "Space outside the border that the effect can draw in. For border presets"
+unit = "px"
+
+["effects.preset.<name>.speed"]
+label = "Speed"
+description = "1 is normal, 0 stands still. For border presets"
+
+["effects.preset.<name>.animated"]
+label = "Animated"
+description = "Turn it off to stop the effect at its first moment. For border presets"
+
+["effects.preset.<name>.overlay"]
+label = "Effect over the window"
+description = "A window preset, drawn while the border effect is on. For border presets"
+
+["effects.preset.<name>.radius"]
+label = "Radius"
+description = "How far around the pointer the effect reaches. 0 covers the display. For cursor presets"
+unit = "px"
+
+["effects.preset.<name>.light"]
+label = "Light of the border"
+
+["effects.preset.<name>.light.spread"]
+label = "Reach"
+description = "How far the light of the border spreads"
+unit = "px"
+
+["effects.preset.<name>.light.intensity"]
+label = "Brightness"
+description = "1 is normal, 0 gives no light"
+
+["effects.preset.<name>.light.threshold"]
+label = "Needed brightness"
+description = "How bright a part of the border must be to give light"
+
+["effects.preset.<name>.backdrop_input"]
+label = "What the shader sees behind the window"
+
+["effects.preset.<name>.backdrop_input.blur_radius"]
+label = "Blur radius"
+description = "Blur what the shader gets. 0 leaves it sharp"
+unit = "px"
+
+["effects.preset.<name>.backdrop_input.blur_passes"]
+label = "Blur passes"
+description = "More passes blur more"
+
+["effects.preset.<name>.backdrop_input.padding"]
+label = "Surroundings"
+description = "How far around the window the shader can see. It can't draw there"
+unit = "px"
+
+["effects.preset.<name>.backdrop_input.include_title_bar"]
+label = "Together with the title bar"
+description = "Treat the window and its see-through title bar as one surface"
+
+["effects.preset.<name>.glass"]
+label = "Glass"
+
+["effects.preset.<name>.glass.refraction"]
+label = "Refraction"
+description = "How far the edge bends the picture. Positive values pull from the middle, negative ones from outside"
+unit = "px"
+
+["effects.preset.<name>.glass.bezel"]
+label = "Width of the edge"
+description = "How wide the curved edge is"
+unit = "px"
+
+["effects.preset.<name>.glass.dispersion"]
+label = "Color fringe"
+description = "How far red and blue drift apart. 0 for none"
+
+["effects.preset.<name>.glass.highlight"]
+label = "Shine"
+description = "Strength of the light on the edge"
+
+["effects.preset.<name>.glass.outline"]
+label = "Outline"
+description = "Strength of a thin line around the edge"
+
+["effects.preset.<name>.glass.tint"]
+label = "Tint"
+description = "Lies over the glass. Its opacity decides how strong it is"
+
+["effects.pool"]
+label = "Pools"
+
+["effects.pool.<name>.kind"]
+label = "Kind"
+description = "What the pool can be used for. All its presets must be of this kind"
+
+["effects.pool.<name>.choose"]
+label = "Presets"
+description = "One of these is picked for each window or display"
+
+["effects.pool.<name>.selection"]
+label = "How to pick"
+description = "Unused first takes the preset used least, round robin goes through them in order"
+
+# Hot corners and edges
+
+["hot_corners.top_left"]
+label = "Top left corner"
+
+["hot_corners.top_right"]
+label = "Top right corner"
+
+["hot_corners.bottom_left"]
+label = "Bottom left corner"
+
+["hot_corners.bottom_right"]
+label = "Bottom right corner"
+
+["hot_corners.*.enabled"]
+label = "Use this corner"
+description = "Does nothing while a fullscreen window has focus on that display"
+
+["hot_corners.*.delay_ms"]
+label = "Delay"
+description = "How long the pointer has to rest in the corner"
+unit = "ms"
+
+["hot_corners.*.action"]
+label = "Action"
+description = "Any action that a keybind can run"
+
+["hot_edges.left"]
+label = "Left edge"
+
+["hot_edges.right"]
+label = "Right edge"
+
+["hot_edges.top"]
+label = "Top edge"
+
+["hot_edges.bottom"]
+label = "Bottom edge"
+
+["hot_edges.*.enabled"]
+label = "Use this edge"
+description = "Only where no other display follows. Does nothing while a fullscreen window has focus there"
+
+["hot_edges.*.resistance_px"]
+label = "Resistance"
+description = "How far you have to push the pointer against the edge"
+unit = "px"
+
+["hot_edges.*.action"]
+label = "Action"
+description = "Any action that a keybind can run"
+
+["hot_edges.*.overview"]
+label = "Also in the overview"
+description = "Use this edge while the overview is open too"
+
+# Layout
+
+["layout.mode"]
+label = "Layout"
+description = "Scrolling puts columns in a strip, dwindle splits, master has a main window, stacking lets windows overlap"
+
+["layout.gap"]
+label = "Gap between windows"
+description = "0 puts them right next to each other"
+unit = "px"
+
+["layout.extent_presets"]
+label = "Sizes to step through"
+description = "Parts of the display that the resize actions go through. Above 1 is only for scrolling columns"
+
+["layout.new_floating_placement"]
+label = "New floating windows"
+description = "Where they open. Remaining looks for the place where they cover others the least"
+
+["layout.new_exits_fullscreen"]
+label = "New windows end fullscreen"
+description = "Which new windows make a fullscreen window on the same workspace leave fullscreen"
+
+["layout.client_maximize"]
+label = "Maximize button"
+description = "Column fills the layout and keeps gaps. Edges also leaves out gaps and borders"
+
+["layout.struts"]
+label = "Reserved space"
+
+["layout.struts.left"]
+label = "Left"
+description = "Space kept free of windows. Negative values let them go under panels or past the edge"
+unit = "px"
+
+["layout.struts.right"]
+label = "Right"
+description = "Space kept free of windows. Negative values let them go under panels or past the edge"
+unit = "px"
+
+["layout.struts.top"]
+label = "Top"
+description = "Space kept free of windows. Negative values let them go under panels or past the edge"
+unit = "px"
+
+["layout.struts.bottom"]
+label = "Bottom"
+description = "Space kept free of windows. Negative values let them go under panels or past the edge"
+unit = "px"
+
+["layout.scrolling"]
+label = "Scrolling layout"
+
+["layout.scrolling.default_extent_fraction"]
+label = "Size of new columns"
+description = "Part of the display a new column takes. Empty lets the app decide, and above 1 is wider than the display"
+
+["layout.scrolling.center_underfull_strip"]
+label = "Center when there is room"
+description = "When all columns fit, put them in the middle instead of at the start"
+
+["layout.scrolling.underfull_strip_align"]
+label = "Place when there is room"
+description = "Where the columns go when all of them fit. Used instead of the setting to center them"
+
+["layout.scrolling.center_focused"]
+label = "Center the focused column"
+description = "On overflow does it only when the column and the one before don't fit together"
+
+["layout.scrolling.center_on_overview_select"]
+label = "Center after the overview"
+description = "Move the column you picked in the overview to the middle"
+
+["layout.scrolling.scroll_step"]
+label = "Scroll step"
+description = "How far the scroll actions move the columns. Scrolling inside apps stays the same"
+unit = "px"
+
+["layout.scrolling.title_bar_pan"]
+label = "Scroll by dragging title bars"
+description = "Drag a title bar along the columns to scroll, and across them to move the window"
+
+["layout.dwindle"]
+label = "Dwindle layout"
+
+["layout.dwindle.preserve_split"]
+label = "Keep the direction of splits"
+description = "Otherwise a split can turn when its space changes shape"
+
+["layout.dwindle.new_toward_cursor"]
+label = "Open windows near the pointer"
+description = "A new window takes the half where the pointer is, instead of always the right or bottom one"
+
+["layout.master"]
+label = "Master layout"
+
+["layout.master.position"]
+label = "Place of the main area"
+description = "In the center, the other windows go on both sides"
+
+["layout.master.default_width_fraction"]
+label = "Width of the main area"
+description = "Part of the display it takes at first"
+
+["layout.master.new_on_top"]
+label = "New windows on top"
+description = "Put new windows at the top of the stack instead of the bottom"
+
+["layout.master.new_becomes_master"]
+label = "New windows become the main one"
+description = "Otherwise they join the stack"
+
+["layout.stacking"]
+label = "Stacking layout"
+
+["layout.stacking.drop_zones"]
+label = "Snap to edges and corners"
+description = "Drag a window to an edge or a corner to fill half or a quarter of the display"
+
+["layout.stacking.drop_zone_actions.left"]
+label = "Dropped at the left edge"
+description = "Region fills that half, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.right"]
+label = "Dropped at the right edge"
+description = "Region fills that half, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.top"]
+label = "Dropped at the top edge"
+description = "Region fills that half, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.bottom"]
+label = "Dropped at the bottom edge"
+description = "Region fills that half, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.top_left"]
+label = "Dropped in the top left corner"
+description = "Region fills that quarter, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.top_right"]
+label = "Dropped in the top right corner"
+description = "Region fills that quarter, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.bottom_left"]
+label = "Dropped in the bottom left corner"
+description = "Region fills that quarter, edges fills all without gaps, none ignores it"
+
+["layout.stacking.drop_zone_actions.bottom_right"]
+label = "Dropped in the bottom right corner"
+description = "Region fills that quarter, edges fills all without gaps, none ignores it"
+
+["layout.tabs"]
+label = "Tabs"
+
+["layout.tabs.default_display"]
+label = "New columns"
+description = "Tabbed starts new columns and main areas as a group of tabs"
+
+["layout.tabs.new_tab_position"]
+label = "Place of new tabs"
+description = "At the end, or right after the open tab"
+
+["layout.tabs.wrap_focus"]
+label = "Go around at the ends"
+description = "After the last tab, the action for the next tab goes to the first one"
+
+["layout.tabs.scroll_switches_tabs"]
+label = "Switch tabs with the wheel"
+description = "Turn the wheel over the bar to go through the tabs"
+
+["layout.tabs.middle_click_closes"]
+label = "Middle click closes a tab"
+description = "Click on the tab with the middle button"
+
+# Overview
+
+["overview.zoom"]
+label = "Size of workspaces"
+description = "How big they are in the overview. 0.5 is half their size"
+
+["overview.workspace_wallpaper"]
+label = "Show the wallpaper"
+description = "Draw it inside each workspace in the overview"
+
+["overview.background_blur"]
+label = "Blur the desktop behind"
+description = "Uses the blur settings under Appearance"
+
+["overview.titles"]
+label = "Window titles"
+description = "Show the title at the bottom of each window"
+
+["overview.close_buttons"]
+label = "Close buttons"
+description = "Show one on each window"
+
+["overview.shortcuts"]
+label = "Shortcut badges"
+description = "Show a key on each window that picks it"
+
+["overview.shortcut_keys"]
+label = "Keys for the badges"
+description = "At least two different characters. With more windows than keys, a badge gets several"
+
+["overview.scroll_factor_horizontal"]
+label = "Horizontal scroll speed"
+description = "For the wheel and gestures in the overview. 1 is normal"
+
+["overview.scroll_factor_vertical"]
+label = "Vertical scroll speed"
+description = "For the wheel and gestures in the overview. 1 is normal"
+
+["overview.right_button_pan"]
+label = "Move with the right button"
+description = "Hold the right button and drag to move around, as with the middle button"
+
+["overview.spread"]
+label = "All windows at once"
+
+["overview.spread.all_workspaces"]
+label = "From all workspaces"
+description = "Turn it off to see only the active workspace of each display"
+
+["overview.spread.all_outputs"]
+label = "From all displays"
+description = "Bring them together on one display. Turn it off to keep them where they are"
+
+["overview.spread.workspace_strip"]
+label = "Row of workspaces"
+description = "Show small live workspaces along the edge"
+
+["overview.spread.strip_size"]
+label = "Size of the row"
+description = "1 is normal. It shrinks when the workspaces don't fit"
+
+["overview.spread.show_app_icon"]
+label = "App icons"
+description = "Show the icon above the title when there is room"
+
+["overview.switcher"]
+label = "Window switcher"
+
+["overview.switcher.style"]
+label = "Style"
+description = "How the windows are shown when you hold Alt and press Tab"
+
+["overview.switcher.mru"]
+label = "Last used first"
+description = "Order windows by when you last used them"
+
+["overview.switcher.show_caption"]
+label = "Title"
+description = "Show the title of the selected window"
+
+["overview.switcher.show_count"]
+label = "Position in the list"
+description = "Show which of the windows is selected"
+
+["overview.switcher.show_app_icon"]
+label = "App icons"
+description = "Show the icon of each app"
+
+["overview.switcher.colorize_icons"]
+label = "Tint app icons"
+description = "Draw the icons in the main text color"
+
+["overview.switcher.show_all_outputs"]
+label = "From all displays"
+description = "Also list the windows of other displays"
+
+["overview.switcher.current_workspace_only"]
+label = "Only active workspaces"
+description = "List only the windows of the active workspace of each display"
+
+# Scratchpads
+
+["scratchpad"]
+label = "Scratchpads"
+description = "Windows kept out of sight until you call them. Without any here, there is one called default"
+
+["scratchpad[].name"]
+label = "Name"
+description = "Used in actions and window rules. The name default is taken"
+
+["scratchpad[].spawn_when_empty"]
+label = "Command when empty"
+description = "Runs when you open the scratchpad and it has no windows. Its window goes in there"
+
+["scratchpad[].hide_when_empty"]
+label = "Hide when empty"
+description = "Hide it when its last window closes"
+
+["scratchpad[].capture_launches"]
+label = "Take apps you start"
+description = "Apps you start while the scratchpad is open go in there"
+
+["scratchpad[].modal"]
+label = "Block the windows behind"
+description = "Turn it off to use the windows behind it while it stays open"
+
+["scratchpad[].sticky"]
+label = "Stay on other workspaces"
+description = "Keep it open when you switch to another workspace on the same display"
+
+["scratchpad[].proportional_size"]
+label = "Same proportions on every display"
+description = "Fit the size of its windows to the display when it moves to another one"
+
+# Workspaces
+
+["workspaces.back_and_forth"]
+label = "Back and forth"
+description = "Choosing the workspace you are on takes you back to the one before"
+
+["workspaces.skip_empty"]
+label = "Skip empty workspaces"
+description = "For the actions for the next and previous workspace, and for touchpad swipes"
+
+["workspaces.empty_above"]
+label = "Empty workspace at the start"
+description = "Also keep one before the first. Only on displays with dynamic workspaces"
+
+["workspaces.cross_output_switch"]
+label = "Workspaces on other displays"
+description = "Choosing one by its name moves you there with focus, or brings it here with pull"
+
+["workspace"]
+label = "Workspaces"
+description = "Workspaces with a name, and settings for the workspace in a certain position"
+
+["workspace[].name"]
+label = "Name"
+description = "Makes a workspace with this name. Upper and lower case matter"
+
+["workspace[].index"]
+label = "Position"
+description = "Applies to whichever workspace is in this place, from 1 to 64. It doesn't make a new one"
+
+["workspace[].output"]
+label = "Display"
+description = "Only for a rule with a position. Enter a connector such as DP-1, or a monitor name"
+
+["workspace[].home_output"]
+label = "Home display"
+description = "Where the workspace belongs. Enter a connector such as DP-1, or a monitor name"
+
+["workspace[].persistent"]
+label = "Keep when empty"
+description = "Turn it off to remove the workspace when it is empty and you leave it"
+
+["workspace[].order"]
+label = "Place in the list"
+description = "Lower numbers come first. Without one, the order in the config counts"
+
+["workspace[].block_capture"]
+label = "Hide from screenshots"
+description = "Leave the windows of this workspace out of screenshots and recordings"
+
 # Window rules
 
 ["window_rule[].match.app_id"]
