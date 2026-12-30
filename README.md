@@ -93,6 +93,7 @@ If you set that variable yourself, it overrides the switch. `0` keeps WebKit's d
 - [Stage 2 plan](docs/superpowers/plans/2026-12-29-stage-2-saving.md)
 - [Stage 3 plan](docs/superpowers/plans/2026-12-29-stage-3-lists-and-keybinds.md)
 - [Stage 4 plan](docs/superpowers/plans/2026-12-29-stage-4-import-and-export.md)
+- [First release plan](docs/superpowers/plans/2026-12-30-first-release.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Credits
