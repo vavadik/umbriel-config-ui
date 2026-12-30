@@ -91,7 +91,7 @@ function cancelTyping() {
         @keydown.esc="cancelTyping"
         @blur="commit"
       />
-      <span class="text-muted-foreground w-5">{{ setting.description.unit }}</span>
+      <span class="text-muted-foreground min-w-5 whitespace-nowrap">{{ setting.description.unit }}</span>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>

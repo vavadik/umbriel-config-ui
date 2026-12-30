@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use umbriel_settings_lib::actions::{ActionInfo, parse_completions, parse_help};
-use umbriel_settings_lib::display::{TrialEnd, TrialStart};
+use umbriel_settings_lib::display::{DisplayTrial, TrialEnd, TrialStart};
 use umbriel_settings_lib::export::ExportChoice;
 use umbriel_settings_lib::message::MessageCode;
 use umbriel_settings_lib::request::{EntryRef, ListChange, NameChange, Request};
@@ -21,7 +21,7 @@ use umbriel_settings_lib::session::{SaveResult, Session};
 use umbriel_settings_lib::state::ConfigState;
 use umbriel_settings_lib::transfer::includes::IncludeChange;
 use umbriel_settings_lib::transfer::run::{ImportChoice, Source};
-use umbriel_settings_lib::umbriel::UmbrielCli;
+use umbriel_settings_lib::umbriel::{Display, UmbrielCli};
 
 const MAIN: &str = "[include]\nfiles = [\"general.toml\"]\n";
 const GENERAL: &str = "[layout]\n# Between windows\ngap = 7\n\n[output.\"HEADLESS-1\"]\nvrr = \"disabled\"\n";
@@ -36,6 +36,7 @@ fn saved(start: TrialStart) -> SaveResult {
 
 struct Umbriel {
     process: Child,
+    env: Vec<(String, String)>,
     home: TempDir,
     cli: UmbrielCli,
     session: Arc<Session>,
@@ -79,22 +80,57 @@ impl Umbriel {
         ]
         .map(|(name, value)| (name.to_string(), value.to_string()))
         .into();
-        let mut command = Command::new("umbriel");
-        command.env_clear().envs(env.iter().filter(|(name, _)| name != "UMBRIEL_SOCKET").cloned());
-        let process = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let process = spawn(&env);
 
         let cli = UmbrielCli::new("umbriel", Duration::from_secs(5)).with_env(env.clone());
+        let known = env.clone();
         let lookup =
-            Arc::new(move |name: &str| env.iter().find(|(other, _)| other == name).map(|(_, value)| value.clone()));
+            Arc::new(move |name: &str| known.iter().find(|(other, _)| other == name).map(|(_, value)| value.clone()));
         let session = Session::new(cli.clone(), lookup, home.path().join("state")).trials_of(Duration::from_secs(1));
-        let umbriel = Self { process, cli, session: Arc::new(session), home };
+        let umbriel = Self { process, env, cli, session: Arc::new(session), home };
+        umbriel.wait().await;
+        umbriel
+    }
+
+    async fn wait(&self) {
         for _ in 0..100 {
-            if umbriel.cli.dump().await.is_ok() {
-                return umbriel;
+            if self.cli.dump().await.is_ok() {
+                return;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("Umbriel did not start");
+    }
+
+    /// Like a crash: it has no time to put anything away.
+    async fn restart(&mut self) {
+        self.process.kill().unwrap();
+        self.process.wait().unwrap();
+        self.process = spawn(&self.env);
+        self.wait().await;
+    }
+
+    fn add_display(&self, name: &str, size: &str) {
+        let mut command = Command::new("umbriel");
+        command.env_clear().envs(self.env.iter().cloned()).args(["output-create", name, size]);
+        assert!(command.output().unwrap().status.success(), "{name}");
+    }
+
+    /// The displays once they have settled.
+    async fn displays(&self) -> Vec<Display> {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        self.cli.displays().await.unwrap()
+    }
+
+    async fn places(&self) -> Vec<[i32; 2]> {
+        self.displays().await.iter().map(|display| display.position).collect()
+    }
+
+    async fn try_displays(&self, changes: Vec<Change>) -> u32 {
+        match self.session.try_displays(DisplayTrial { changes, places: Vec::new() }).await.unwrap() {
+            TrialStart::Trial(trial) => trial.id,
+            TrialStart::Saved(_) => panic!("saved without a trial"),
+        }
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -135,6 +171,12 @@ impl Umbriel {
             TrialStart::Saved(_) => panic!("saved without a trial"),
         }
     }
+}
+
+fn spawn(env: &[(String, String)]) -> Child {
+    let mut command = Command::new("umbriel");
+    command.env_clear().envs(env.iter().filter(|(name, _)| name != "UMBRIEL_SOCKET").cloned());
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
 }
 
 fn change(path: &str, action: Action) -> Change {
@@ -630,4 +672,92 @@ async fn a_drawn_curve_is_used_by_umbriel() {
     umbriel.change(set("animation/curve", json!("drawn")).into()).await;
     assert_eq!(umbriel.used("/animation/beziers/drawn").await, curve);
     assert_eq!(umbriel.used("/animation/curve").await, "drawn");
+}
+
+const SIDE_BY_SIDE: &str = "[output.\"HEADLESS-1\"]\nmode = \"1280x720\"\nposition = [0, 0]\n\n[output.\"TEST-2\"]\nposition = [1280, 0]\n";
+
+fn swapped() -> Vec<Change> {
+    vec![
+        change("output/HEADLESS-1/position", Action::Set(json!([800, 0]))),
+        change("output/TEST-2/position", Action::Set(json!([0, 0]))),
+    ]
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn two_displays_swap_places() {
+    let mut umbriel = Umbriel::start(SIDE_BY_SIDE).await;
+    umbriel.add_display("TEST-2", "800x600");
+    assert_eq!(umbriel.places().await, [[0, 0], [1280, 0]]);
+    let id = umbriel.try_displays(swapped()).await;
+    assert_eq!(umbriel.places().await, [[800, 0], [0, 0]]);
+    assert!(umbriel.session.keep_trial(id).await.unwrap().applied);
+    umbriel.restart().await;
+    umbriel.add_display("TEST-2", "800x600");
+    assert_eq!(umbriel.places().await, [[800, 0], [0, 0]]);
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn a_restart_during_the_countdown() {
+    let mut umbriel = Umbriel::start(SIDE_BY_SIDE).await;
+    umbriel.add_display("TEST-2", "800x600");
+    umbriel.displays().await;
+    umbriel.try_displays(swapped()).await;
+    assert_eq!(umbriel.places().await, [[800, 0], [0, 0]]);
+    umbriel.restart().await;
+    umbriel.add_display("TEST-2", "800x600");
+    assert_eq!(umbriel.places().await, [[0, 0], [1280, 0]]);
+    assert_eq!(umbriel.read("general.toml"), SIDE_BY_SIDE);
+}
+
+/// The page works out the same, and its tests read the same file.
+fn layout() -> Value {
+    serde_json::from_str(include_str!("fixtures/display-layout.json")).unwrap()
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn automatic_places_match() {
+    for case in layout()["automatic"].as_array().unwrap() {
+        let names = ["HEADLESS-1", "TEST-2", "TEST-3"];
+        let sections = names.iter().zip(case["placed"].as_array().unwrap()).map(|(name, place)| {
+            let position = if place.is_null() { String::new() } else { format!("position = {place}\n") };
+            let mode = if *name == "HEADLESS-1" { "mode = \"1280x720\"\n" } else { "" };
+            format!("[output.\"{name}\"]\n{mode}{position}\n")
+        });
+        let umbriel = Umbriel::start(&sections.collect::<String>()).await;
+        umbriel.add_display("TEST-2", "800x600");
+        umbriel.add_display("TEST-3", "640x480");
+        assert_eq!(json!(umbriel.places().await), case["result"], "{case}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn sizes_match() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    umbriel.add_display("TEST-2", "640x480");
+    for case in layout()["sizes"].as_array().unwrap() {
+        let value = format!(
+            "{{ mode = {}, scale = {}, transform = {}, position = [0, 0] }}",
+            case["mode"], case["scale"], case["transform"]
+        );
+        umbriel.cli.set_override(&["output".into(), "HEADLESS-1".into()], &value).await.unwrap();
+        // An automatic neighbor starts where this display ends.
+        let places = umbriel.places().await;
+        assert_eq!(json!(places[1]), json!([case["width"], 0]), "{case}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Umbriel"]
+async fn rotation_goes_back() {
+    let umbriel = Umbriel::start(GENERAL).await;
+    let mut events = umbriel.session.trial_events();
+    umbriel.try_displays(set("output/HEADLESS-1/transform", json!("90"))).await;
+    assert_eq!(umbriel.rotation().await, "90");
+    assert!(matches!(events.recv().await.unwrap().end, TrialEnd::TimedOut));
+    assert_eq!(umbriel.rotation().await, "normal");
+    assert_eq!(umbriel.read("general.toml"), GENERAL);
 }

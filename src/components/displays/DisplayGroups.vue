@@ -10,6 +10,7 @@ import { useConfigStore } from '@/stores/config'
 import { COLLECTED, useDisplaysStore } from '@/stores/displays'
 import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ChoiceField from './ChoiceField.vue'
 import DisplayBasics from './DisplayBasics.vue'
 
 const props = defineProps<{ display: Display; onlyChanged: boolean }>()
@@ -66,6 +67,10 @@ const values = computed(() =>
 const limit = (setting: Setting) => limitOf(keyOf(setting), props.display, values.value)
 /** What the files say already can always be changed back. */
 const isOff = (setting: Setting) => isImpossible(limit(setting)) && !setting.origin && !setting.overridden
+
+/** Displays know nothing between 8 and 10. */
+const bitDepths = (setting: Setting) =>
+  [...new Set([8, 10, Number(config.valueOf(setting))])].map((bits) => ({ value: String(bits), label: t('displays.bits', { bits }) }))
 
 const now = computed(() => {
   const { enabled, mode, hdr_active } = props.display
@@ -131,7 +136,17 @@ function showIgnored() {
           :setting="setting"
           :limit="limit(setting) ? t(`displays.limit.${limit(setting)}`) : undefined"
           :off="isOff(setting)"
-        />
+        >
+          <template v-if="keyOf(setting) === 'bit_depth'" #control="{ disabled }">
+            <ChoiceField
+              :label="setting.description.label"
+              :value="String(config.valueOf(setting))"
+              :choices="bitDepths(setting)"
+              :disabled="disabled"
+              @change="(value) => config.save(setting, { kind: 'set', value: Number(value) })"
+            />
+          </template>
+        </SettingRow>
       </template>
     </SettingsCard>
   </section>

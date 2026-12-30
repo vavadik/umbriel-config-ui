@@ -316,6 +316,7 @@
     "automaticRate": "Automatic",
     "hertz": "{rate} Hz",
     "percent": "{value}%",
+    "bits": "{bits} bit",
     "highest_resolution": "Always the highest resolution",
     "highest_refresh": "Always the highest refresh rate",
     "custom": "Custom…",

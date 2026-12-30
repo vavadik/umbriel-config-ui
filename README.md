@@ -6,6 +6,8 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 
 ![The Appearance section, with sliders, switches and the file each setting comes from](docs/images/appearance.png)
 
+![The Displays section, with the monitors drawn as they stand on the desk](docs/images/displays.png)
+
 ![The curve editor, with two points to drag and their values](docs/images/curve.png)
 
 ![The Keybinds section, with keys, what they do and the file each one comes from](docs/images/keybinds.png)
@@ -17,6 +19,9 @@ A desktop app for configuring the [Umbriel](https://github.com/noctalia-dev/umbr
 ## What works now
 
 - Change a setting and Umbriel uses it at once. Undo takes back any change made since the app started, and Reset returns a setting to its default.
+- Arrange your monitors by dragging. They snap to each other, and gaps the pointer can't cross are explained. "Identify" shows each monitor's name on it.
+- Turn a monitor on or off, and choose its resolution, refresh rate, scale and rotation. Nothing changes until you press "Apply", so several changes happen in one step.
+- Settings follow a monitor to any port, or stay with the port, as you choose.
 - Risky display settings, such as resolution or rotation, are tried for 15 seconds first. If you don't choose "Keep", the old setting comes back.
 - Add, copy, reorder and delete window rules, layer rules, scratchpads, workspaces, input devices and more. A window rule can start from an open window, and shows how many open windows it matches.
 - Add, rename and delete displays, curves, springs, effects and environment variables. Names that are still in use can't be removed.

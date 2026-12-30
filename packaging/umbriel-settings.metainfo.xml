@@ -12,6 +12,7 @@
     <p>A settings app for the Umbriel Wayland compositor. It lists every setting your version of Umbriel knows, and Umbriel uses a change at once.</p>
     <ul>
       <li>Edit window rules, keybinds, displays, animations and everything else in the config</li>
+      <li>Arrange your monitors by dragging. If a display goes dark, the old settings come back by themselves</li>
       <li>Undo any change, and restore a backup of your config</li>
       <li>Keep your files as they are: a setting is saved where it is already set, and comments stay</li>
       <li>Move your config to another computer</li>

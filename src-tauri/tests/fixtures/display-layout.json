@@ -1,0 +1,20 @@
+{
+  "sizes": [
+    { "mode": "1280x720", "scale": 1.0, "transform": "normal", "width": 1280, "height": 720 },
+    { "mode": "1280x720", "scale": 1.1, "transform": "normal", "width": 1163, "height": 654 },
+    { "mode": "1280x720", "scale": 1.25, "transform": "90", "width": 576, "height": 1024 },
+    { "mode": "1280x720", "scale": 1.5, "transform": "normal", "width": 853, "height": 480 },
+    { "mode": "1280x720", "scale": 1.75, "transform": "flipped-270", "width": 411, "height": 731 },
+    { "mode": "1280x720", "scale": 0.75, "transform": "180", "width": 1706, "height": 960 }
+  ],
+  "automatic": [
+    { "placed": [null, null, null], "result": [[0, 0], [1280, 0], [2080, 0]] },
+    { "placed": [null, [5000, 300], null], "result": [[5800, 300], [5000, 300], [7080, 300]] },
+    { "placed": [[100, 50], null, [-900, 10]], "result": [[100, 50], [1380, 50], [-900, 10]] }
+  ],
+  "displays": [
+    { "name": "HEADLESS-1", "mode": "1280x720" },
+    { "name": "TEST-2", "mode": "800x600" },
+    { "name": "TEST-3", "mode": "640x480" }
+  ]
+}

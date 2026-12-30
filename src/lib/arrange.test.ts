@@ -1,4 +1,5 @@
 import { attach, automaticPositions, logicalSize, problems, resized, snap, type Box } from '@/lib/arrange'
+import layout from '../../src-tauri/tests/fixtures/display-layout.json'
 
 const box = (id: string, x: number, y: number, width = 1000, height = 500): Box => ({ id, x, y, width, height })
 const at = (boxes: Box[]) => boxes.map(({ id, x, y }) => [id, x, y])
@@ -96,5 +97,20 @@ describe('automaticPositions', () => {
   test('to the right of the rightmost one that has a place', () => {
     const boxes = [box('a', 0, 0), box('b', 5000, 300, 640), box('c', 100, 0)]
     expect(at(automaticPositions(boxes, new Set(['b', 'c'])))).toEqual([['a', 5640, 300], ['b', 5000, 300], ['c', 100, 0]])
+  })
+})
+
+// `pnpm test:umbriel` checks that Umbriel does the same.
+describe('like Umbriel', () => {
+  test.each(layout.sizes)('$mode at $scale, turned $transform', ({ mode, scale, transform, width, height }) => {
+    expect(logicalSize(mode, scale, transform)).toEqual({ width, height })
+  })
+  test.each(layout.automatic)('automatic places among $placed', ({ placed, result }) => {
+    const boxes = layout.displays.map(({ name, mode }, index) => {
+      const [x, y] = placed[index] ?? [0, 0]
+      return { id: name, x: x!, y: y!, ...logicalSize(mode, 1, 'normal') }
+    })
+    const fixed = new Set(layout.displays.filter((_, index) => placed[index]).map(({ name }) => name))
+    expect(automaticPositions(boxes, fixed).map(({ x, y }) => [x, y])).toEqual(result)
   })
 })

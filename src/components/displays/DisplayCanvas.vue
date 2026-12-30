@@ -146,8 +146,9 @@ function handleKey(event: KeyboardEvent, box: Box) {
       @keydown="handleKey($event, box)"
     >
       <span class="w-full truncate font-semibold">{{ labelOf(box.id) }}</span>
+      <span v-if="labelOf(box.id) !== box.id" class="text-muted-foreground w-full truncate text-xs">{{ box.id }}</span>
       <span class="text-muted-foreground w-full truncate text-xs">
-        {{ labelOf(box.id) === box.id ? '' : `${box.id} · ` }}{{ t('displays.size', { width: box.width, height: box.height }) }}
+        {{ t('displays.size', { width: box.width, height: box.height }) }}
       </span>
     </button>
     <div data-announce role="status" class="sr-only">{{ announced }}</div>

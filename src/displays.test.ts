@@ -457,3 +457,16 @@ describe('the other groups', () => {
     expect(labels(app)).toEqual(['Scale', 'Position'])
   })
 })
+
+test('bit depth is 8 or 10', async () => {
+  const started: unknown[] = []
+  const { app } = await open({}, threeDisplays(), (command, payload) => {
+    if (command !== 'start_trial') return
+    started.push(payload)
+    return { kind: 'trial', value: { id: 2, subject: { kind: 'setting', path: ['output', VISTA, 'bit_depth'] }, seconds: 15 } }
+  })
+  await openMenu(app, 'Bit depth')
+  expect(options()).toEqual(['8 bit', '10 bit'])
+  await choose(app, 'Bit depth', '10 bit')
+  expect(started).toEqual([{ change: { path: ['output', VISTA, 'bit_depth'], action: { kind: 'set', value: 10 } } }])
+})

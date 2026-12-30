@@ -208,7 +208,7 @@ Custom screens:
 
 - **Window Rules:** one-line summaries that open into "When a window matches" and "Do this"; add from an open window; count of matching windows.
 - **Keybinds:** grouped by the kind of action; record a shortcut; find by pressing keys; warn about duplicates, treating `Ctrl` and `Control` (and `Super`, `Logo`, `Win`) as the same.
-- **Displays:** a visual page built as a separate late feature; see Displays page. Until then, displays use the standard controls.
+- **Displays:** a visual page a visual page; see Displays page. Displays that aren't connected use the standard controls.
 - **Files & Backups:** the files in load order, which can be added, moved within their list and removed after a preview of what that changes; the app's own include line stays. Backups with Restore, and buttons to open files in an editor. Restore backs up the current state first, includes the displays unless the user says otherwise, and works like Replace below, also when the config has errors. Import and export are here too; see Import and export.
 
 ### Displays page
