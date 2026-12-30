@@ -40,6 +40,8 @@ const codes: Record<MessageCode, true> = {
   import_changed: true,
   import_over: true,
   import_has_errors: true,
+  include_known: true,
+  include_unusable: true,
   open_failed: true,
   save_file_changed: true,
   save_old_settings: true,

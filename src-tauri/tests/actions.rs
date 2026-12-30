@@ -14,7 +14,7 @@ fn named<'a>(actions: &'a [ActionInfo], name: &str) -> &'a ActionInfo {
 #[test]
 fn the_help_text_gives_every_action() {
     let actions = parse_help(HELP);
-    assert_eq!(actions.len(), 204);
+    assert_eq!(actions.len(), 212);
     let groups: BTreeSet<_> = actions.iter().map(|action| action.group.as_deref().unwrap()).collect();
     assert_eq!(groups.len(), 10);
     assert_eq!(actions[0].group.as_deref(), Some("Apps"));

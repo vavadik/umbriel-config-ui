@@ -19,7 +19,23 @@ export function isSamePath(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index])
 }
 
-/** Workspaces, scratchpads and monitors repeat the general layout settings, which are described once. */
-export function sharedLayoutPath(path: string): string | null {
-  return path.match(/^(?:workspace\[\]|scratchpad\[\]|output\.<name>)\.(layout\..+)$/)?.[1] ?? null
+/** Settings that repeat others and are described with them. `*` stands for any of several. */
+const REPEATED: [RegExp, string[]][] = [
+  [/^(?:workspace\[\]|scratchpad\[\]|output\.<name>)\.(?=layout\.)/, ['']],
+  [/^window_rule\[\]\.(?=animation\.)/, ['']],
+  [/^animation\.[^.*]+\.(?=(?:enabled|duration_ms|curve|effect)$)/, ['animation.*.']],
+  [/^(hot_corners|hot_edges)\.[^.*]+\./, ['$1.*.']],
+  [/^input\.device\[\]\./, ['input.touchpad.', 'input.mouse.', 'input.keyboard.']],
+]
+
+/** Where the description of a setting may be, the most exact first. */
+export function describedPaths(path: string): string[] {
+  const paths = [path]
+  // The list grows meanwhile, so a rule can follow on another one.
+  for (const path of paths) {
+    for (const [pattern, others] of REPEATED) {
+      if (pattern.test(path)) paths.push(...others.map((other) => path.replace(pattern, other)))
+    }
+  }
+  return paths
 }

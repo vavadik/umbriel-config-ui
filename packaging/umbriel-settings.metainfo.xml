@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.vavadik.UmbrielSettings</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Umbriel Settings</name>
+  <summary>Change how the Umbriel compositor looks and works</summary>
+  <developer id="io.github.vavadik">
+    <name>vavadik</name>
+  </developer>
+  <description>
+    <p>A settings app for the Umbriel Wayland compositor. It lists every setting your version of Umbriel knows, and Umbriel uses a change at once.</p>
+    <ul>
+      <li>Edit window rules, keybinds, displays, animations and everything else in the config</li>
+      <li>Undo any change, and restore a backup of your config</li>
+      <li>Keep your files as they are: a setting is saved where it is already set, and comments stay</li>
+      <li>Move your config to another computer</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">umbriel-settings.desktop</launchable>
+  <icon type="stock">umbriel-settings</icon>
+  <categories>
+    <category>Settings</category>
+    <category>DesktopSettings</category>
+  </categories>
+  <provides>
+    <binary>umbriel-settings</binary>
+  </provides>
+  <url type="homepage">https://github.com/vavadik/umbriel-config-ui</url>
+  <url type="bugtracker">https://github.com/vavadik/umbriel-config-ui/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The Appearance section</caption>
+      <image>https://raw.githubusercontent.com/vavadik/umbriel-config-ui/main/docs/images/appearance.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-30"/>
+  </releases>
+</component>

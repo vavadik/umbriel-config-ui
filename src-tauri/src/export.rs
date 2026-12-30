@@ -101,7 +101,7 @@ pub fn offer(config: &LoadedConfig, schema: &Schema, env: Env) -> ExportOffer {
             files.push(entry(path, if is_usable { ExportFileKind::Named } else { ExportFileKind::Unusable }));
         }
     }
-    ExportOffer { files, mentions: mentions(config) }
+    ExportOffer { files, mentions: mentions(config, schema) }
 }
 
 pub fn collect(
@@ -139,7 +139,7 @@ pub fn collect(
         };
         files.insert(name.clone(), text);
     }
-    let still_there = search(&files, &left_out);
+    let still_there = search(&files, &spellings(config, &left_out));
     let left_out = left_out.iter().map(|mention| mention.path.join(".")).collect();
     Ok(ExportContent { files, still_there, left_out })
 }
@@ -213,9 +213,23 @@ fn without(path: &Path, text: &str, left_out: &[&Mention]) -> Result<String, App
     Ok(text)
 }
 
-fn search(files: &BTreeMap<String, String>, left_out: &[&Mention]) -> Vec<StillThere> {
-    let values = left_out.iter().flat_map(|mention| mention.text.lines());
-    let values: Vec<&str> = values.map(str::trim).filter(|value| value.chars().count() >= SEARCHED).collect();
+/// The values as they are, and as the files write them.
+fn spellings(config: &LoadedConfig, left_out: &[&Mention]) -> BTreeSet<String> {
+    let values: BTreeSet<&str> = left_out.iter().flat_map(|mention| mention.text.lines()).collect();
+    let mut found: BTreeSet<String> = values.iter().map(|value| value.to_string()).collect();
+    for text in config.texts.values() {
+        for (value, written) in editor::strings(text) {
+            if !value.is_empty() && value.lines().all(|line| values.contains(line)) {
+                found.extend(written.lines().map(str::to_string));
+            }
+        }
+    }
+    found
+}
+
+fn search(files: &BTreeMap<String, String>, values: &BTreeSet<String>) -> Vec<StillThere> {
+    let values = values.iter().map(|value| value.trim());
+    let values: Vec<&str> = values.filter(|value| value.chars().count() >= SEARCHED).collect();
     let mut found = BTreeSet::new();
     for (file, text) in files {
         for (line, content) in (1..).zip(text.lines()) {

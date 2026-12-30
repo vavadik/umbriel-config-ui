@@ -262,7 +262,7 @@ async fn undo_puts_a_deleted_entry_back() {
     let entry = lists.entry("a").await;
     assert!(lists.save(ListChange::Remove { entry }).await.unwrap().applied);
     assert!(!lists.0.read("general.toml").contains("# First"));
-    assert!(lists.0.session.undo().await.unwrap().applied);
+    assert!(common::saved(lists.0.session.undo().await.unwrap()).applied);
     lists.assert_untouched();
 }
 

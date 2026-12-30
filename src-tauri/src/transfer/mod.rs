@@ -18,6 +18,7 @@ use crate::save::FileChange;
 use crate::schema::Schema;
 use crate::state::same_value;
 
+pub mod includes;
 pub mod merge;
 pub mod replace;
 pub mod run;

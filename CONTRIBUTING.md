@@ -18,7 +18,7 @@ Don't write text directly in components; the linter rejects it. Rust sends messa
 ## Describe a new Umbriel setting
 
 1. Run `pnpm descriptions:check` to list settings without a description.
-2. Add an entry to `descriptions/en.toml`, keyed by the setting's path.
+2. Add an entry to `descriptions/en.toml`, keyed by the setting's path. Settings that repeat others share an entry: see `REPEATED` in `src/lib/schema-path.ts`.
 
 The app shows settings without a description too, so this never blocks an Umbriel update.
 
@@ -49,3 +49,23 @@ Add `src/locales/<language>.json` and `descriptions/<language>.toml`. Missing te
 An export is a `.tar.gz` with `manifest.json` and a `files/` folder. `files/config.toml` is the main file; the other names are relative to the config folder. `src-tauri/src/archive.rs` reads and writes it, and refuses links, names that lead elsewhere and anything over its size limits.
 
 `format` in the manifest is 1. Raise `FORMAT` only when an older version of the app would misread the new files, because it refuses to import a higher number. A new optional field in the manifest doesn't need it. Keep reading all older formats.
+
+## Release a version
+
+Only when the owner of the repository asks for it, one step after the other:
+
+1. Set the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, then run `pnpm test:rust` to update `Cargo.lock`. Set `pkgver` in `packaging/PKGBUILD`, and add a `<release>` to `packaging/umbriel-settings.metainfo.xml`. A test compares them all.
+2. Run `pnpm check` and `pnpm test:umbriel`, and merge into `main`.
+3. Tag that commit `v<version>` and push the tag.
+4. In `packaging/`, run `updpkgsums` to replace the checksum, then `makepkg` to prove the package. Commit the checksum.
+5. For the AUR, copy `PKGBUILD` to the package's own AUR repository, run `makepkg --printsrcinfo > .SRCINFO` there, and push both.
+
+The icon is `packaging/umbriel-settings.svg`. After changing it, make the files in `src-tauri/icons/` again:
+
+```sh
+cd src-tauri/icons
+rsvg-convert -w 32 -h 32 ../../packaging/umbriel-settings.svg -o 32x32.png
+rsvg-convert -w 128 -h 128 ../../packaging/umbriel-settings.svg -o 128x128.png
+rsvg-convert -w 256 -h 256 ../../packaging/umbriel-settings.svg -o 128x128@2x.png
+rsvg-convert -w 512 -h 512 ../../packaging/umbriel-settings.svg -o icon.png
+```

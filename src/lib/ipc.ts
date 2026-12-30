@@ -6,6 +6,7 @@ import type { Display } from '@/bindings/Display'
 import type { ExportChoice } from '@/bindings/ExportChoice'
 import type { ExportOffer } from '@/bindings/ExportOffer'
 import type { ImportChoice } from '@/bindings/ImportChoice'
+import type { IncludeChange } from '@/bindings/IncludeChange'
 import type { ImportOffer } from '@/bindings/ImportOffer'
 import type { Preview } from '@/bindings/Preview'
 import type { Source } from '@/bindings/Source'
@@ -19,16 +20,18 @@ import type { Theme } from '@/bindings/Theme'
 import type { TrialEnded } from '@/bindings/TrialEnded'
 import type { TrialSubject } from '@/bindings/TrialSubject'
 import type { TrialStart } from '@/bindings/TrialStart'
+import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 
 export const ipc = {
+  appVersion: getVersion,
   /** Rejects with an `AppMessage`. */
   loadConfig: () => invoke<ConfigState>('load_config'),
   /** Rejects with an `AppMessage`, and then no file was changed. */
   save: (request: Request) => invoke<SaveResult>('save_changes', { request }),
-  undoSave: () => invoke<SaveResult>('undo_save'),
+  undoSave: () => invoke<TrialStart>('undo_save'),
   /** Copies Umbriel's packaged config when the user has none. */
   createConfig: () => invoke<ConfigState>('create_config'),
   clearOverride: (path: string[]) => invoke<ConfigState>('clear_override', { path }),
@@ -72,6 +75,8 @@ export const ipc = {
   openSource: (source: Source) => invoke<ImportOffer>('open_source', { source }),
   /** Changes nothing. */
   previewImport: (offer: number, choice: ImportChoice) => invoke<Preview>('preview_import', { offer, choice }),
+  /** Changes nothing. `applyImport` applies it. */
+  previewIncludes: (change: IncludeChange) => invoke<Preview>('preview_includes', { change }),
   applyImport: (preview: number) => invoke<TrialStart>('apply_import', { preview }),
   currentTheme: () => invoke<Theme | null>('current_theme'),
   onThemeChanged: (callback: (theme: Theme) => void) =>

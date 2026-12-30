@@ -36,6 +36,14 @@ const choices = computed(() => offer.value.files.filter((file) => file.kind === 
 const unusable = computed(() => offer.value.files.filter((file) => file.kind === 'unusable'))
 const included = computed(() => offer.value.files.filter((file) => file.included))
 
+/** Rust doesn't search for shorter ones, because they are found everywhere. */
+const SHORTEST_SEARCHED = 4
+const tooShort = computed(() => {
+  const isShort = (line: string) => line.trim() !== '' && [...line.trim()].length < SHORTEST_SEARCHED
+  const mentions = offer.value.mentions.filter((mention, index) => leftOut.has(index) && mention.text.split('\n').some(isShort))
+  return mentions.map(({ path }) => (path[0] === 'environment' ? path.at(-1)! : config.placeOf(path).label))
+})
+
 async function open() {
   try {
     offer.value = await config.ask(ipc.exportOffer)
@@ -116,7 +124,10 @@ defineExpose({ open })
           :left-out="leftOut"
           @change="(index, isLeftOut) => set(leftOut, index, isLeftOut)"
         />
-        <p class="text-muted-foreground">{{ t('transfer.comments') }}</p>
+        <p class="text-muted-foreground">
+          {{ t('transfer.comments') }}
+          <template v-if="tooShort.length">{{ t('transfer.tooShort', { names: tooShort.join(', ') }) }}</template>
+        </p>
       </div>
       <MessageBox v-if="failure" :message="failure" />
       <div v-if="leak" role="alert" class="border-warning rounded-md border px-2.5 py-1.5 wrap-anywhere">

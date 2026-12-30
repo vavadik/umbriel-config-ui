@@ -3,12 +3,15 @@ import type { SmoothScrolling } from '@/bindings/SmoothScrolling'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { ipc, toFailure, type Failure } from '@/lib/ipc'
+import { useConfigStore } from '@/stores/config'
 import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const VARIABLE = 'WEBKIT_DISABLE_DMABUF_RENDERER'
 
 const { t } = useI18n()
+const config = useConfigStore()
+const appVersion = shallowRef('')
 const scrolling = shallowRef<SmoothScrolling | null>(null)
 const failure = shallowRef<Failure | null>(null)
 
@@ -21,6 +24,11 @@ const needsRestart = computed(() => {
   return !!state && !state.fixed && state.saved !== state.active
 })
 
+const umbrielVersion = computed(() => {
+  const schema = config.state?.schema
+  return schema?.revision ?? schema?.version
+})
+
 async function run(action: () => Promise<SmoothScrolling | void>) {
   failure.value = null
   try {
@@ -31,6 +39,7 @@ async function run(action: () => Promise<SmoothScrolling | void>) {
 }
 
 void run(ipc.smoothScrolling)
+void ipc.appVersion().then((version) => (appVersion.value = version))
 </script>
 
 <template>
@@ -58,5 +67,11 @@ void run(ipc.smoothScrolling)
       <p class="font-semibold">{{ t(`messages.${failure.code}.title`) }}</p>
       <p>{{ t(`messages.${failure.code}.body`, failure.params) }}</p>
     </div>
+  </div>
+  <h3 class="mt-6 mb-2 font-semibold">{{ t('appSettings.versions') }}</h3>
+  <p class="text-muted-foreground mb-3">{{ t('appSettings.versionsHelp') }}</p>
+  <div class="bg-card rounded-lg border px-3.5 py-3 select-text">
+    <div>{{ t('appSettings.appVersion', { version: appVersion }) }}</div>
+    <div v-if="umbrielVersion">{{ t('appSettings.umbrielVersion', { version: umbrielVersion }) }}</div>
   </div>
 </template>

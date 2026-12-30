@@ -219,6 +219,68 @@ fn every_command_is_found() {
     assert_eq!(scratchpad.entry.as_ref().unwrap().field, ["spawn_when_empty"]);
 }
 
+/// The value of a setting in a file of its own.
+fn setting(path: &str, value: &str) -> String {
+    let keys: Vec<_> = path.split('.').map(|key| serde_json::to_string(key).unwrap()).collect();
+    format!("{} = {}\n", keys.join("."), serde_json::to_string(value).unwrap())
+}
+
+#[test]
+fn every_action_in_the_schema_is_looked_at() {
+    let schema = schema();
+    let actions: Vec<_> = schema.options.iter().filter(|option| option.format.as_deref() == Some("action")).collect();
+    assert!(actions.iter().any(|option| option.path == "hot_edges.left.action"));
+    for option in actions {
+        let path = option.path.replace("<name>", "A");
+        let mentions = Home::new(&[(".config/umbriel/general.toml", &setting(&path, "spawn x"))]).offer().mentions;
+        let shown = if path.starts_with("keybinds") { "keybinds.A" } else { &path };
+        let found: Vec<_> = mentions.iter().map(|one| (one.kind, one.path.join("."), one.text.as_str())).collect();
+        assert_eq!(found, [(MentionKind::Command, shown.to_string(), "spawn x")]);
+        let harmless = setting(&path, "overview-toggle");
+        assert_eq!(Home::new(&[(".config/umbriel/general.toml", &harmless)]).offer().mentions, [], "{path}");
+    }
+}
+
+#[test]
+fn an_action_the_schema_has_but_this_app_does_not_know() {
+    let mut schema = schema();
+    let mut action = schema.find(&["hot_edges", "left", "action"].map(String::from)).unwrap().clone();
+    action.path = "new_thing.go".into();
+    schema.options.push(action.clone());
+    let mut list = schema.find(&["scratchpad".to_string()]).unwrap().clone();
+    list.path = "button".into();
+    schema.options.push(list);
+    action.path = "button[].press".into();
+    schema.options.push(action);
+    let text = "[new_thing]\ngo = \"spawn a\"\n[[button]]\n[[button]]\npress = \"spawn b\"\n";
+    let home = Home::new(&[(".config/umbriel/general.toml", text)]);
+    let found = offer(&home.config(), &schema, &home.env()).mentions;
+    assert_eq!(found.len(), 2);
+    let entry = found.iter().find(|mention| mention.path == ["button"]).unwrap().entry.as_ref().unwrap();
+    assert_eq!((entry.index, &entry.field), (1, &vec!["press".to_string()]));
+    assert!(found.iter().any(|mention| mention.path == ["new_thing", "go"] && mention.text == "spawn a"));
+}
+
+#[test]
+fn a_keybind_field_this_app_does_not_know() {
+    let mut schema = schema();
+    let mut action = schema.find(&["keybinds", "Mod+A", "release"].map(String::from)).unwrap().clone();
+    action.path = "keybinds.<name>.hold".into();
+    schema.options.push(action);
+    let text = "[keybinds]\n\"Mod+A\" = { action = \"overview-toggle\", hold = \"spawn a\" }\n";
+    let home = Home::new(&[(".config/umbriel/general.toml", text)]);
+    let found = offer(&home.config(), &schema, &home.env()).mentions;
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].path.join("."), found[0].text.as_str()), ("keybinds.Mod+A".into(), "spawn a"));
+}
+
+#[test]
+fn leaving_out_an_edge_action() {
+    let text = "[hot_edges.left]\nenabled = true\naction = \"spawn a\"\n";
+    let content = Home::new(&[(".config/umbriel/general.toml", text)]).without(&[&["hot_edges", "left", "action"]]);
+    assert_eq!(content.files["general.toml"], "[hot_edges.left]\nenabled = true\n");
+}
+
 #[test]
 fn quotes_do_not_hide_a_command() {
     // Umbriel reads all of these as commands.
@@ -266,6 +328,20 @@ fn a_left_out_command_is_gone() {
         .replace(autostart, "")
         .replace("spawn_when_empty = \"kitty\"\n", "");
     assert_eq!(content.files["general.toml"], expected);
+}
+
+#[test]
+fn a_value_is_also_found_as_the_file_writes_it() {
+    let general = r#"# old: C:\\se\"cret and pass\u0077ord
+[environment]
+A = "C:\\se\"cret"
+B = "pass\u0077ord"
+"#;
+    let home = Home::new(&[(".config/umbriel/general.toml", general)]);
+    let content = home.without(&[&["environment", "A"]]);
+    assert_eq!(content.still_there.len(), 1);
+    assert_eq!(content.still_there[0].line, 1);
+    assert_eq!(home.without(&[&["environment", "B"]]).still_there.len(), 1);
 }
 
 #[test]

@@ -1,14 +1,21 @@
 import { useEventListener } from '@vueuse/core'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { isSame } from './json'
 
 /**
  * Dragging rows to another place. The browser's own drag and drop is unreliable in embedded web
  * views, so this follows the pointer. Needs a handle with `touch-action: none`.
+ *
+ * `items` is what the rows show. If that changes, a drag ends without moving anything.
  */
-export function useReorder(rows: () => HTMLElement[], move: (from: number, to: number) => void) {
+export function useReorder(rows: () => HTMLElement[], items: () => unknown, move: (from: number, to: number) => void) {
   /** Where the dragged row was, and where it would go. */
   const drag = ref<{ from: number; to: number } | null>(null)
   let middles: number[] = []
+
+  watch(items, (now, before) => {
+    if (!isSame(now, before)) drag.value = null
+  })
 
   useEventListener(window, 'keydown', (event) => {
     if (event.key !== 'Escape' || !drag.value) return

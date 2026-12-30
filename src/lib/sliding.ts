@@ -25,6 +25,8 @@ export function useSliding<T>(save: (value: T) => void) {
   return {
     moving,
     move: (value: T) => (moving.value = value),
+    /** Saves now what is waiting. */
+    finish,
     /** With keys, this comes just before the last `move`. */
     release: () => (isDragging ? finish() : start()),
     startDragging: () => (isDragging = true),

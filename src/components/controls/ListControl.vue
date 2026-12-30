@@ -29,6 +29,7 @@ const list = useTemplateRef<HTMLElement>('list')
 const addButton = useTemplateRef<InstanceType<typeof Button>>('addButton')
 const { drag, edgeOf, handle } = useReorder(
   () => [...(list.value?.querySelectorAll<HTMLElement>('li[data-entry]') ?? [])],
+  () => entries.value,
   (from, to) => save(moved(entries.value, from, to)),
 )
 

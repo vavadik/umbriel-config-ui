@@ -10,13 +10,14 @@ use serde_json::Value as Json;
 use time::OffsetDateTime;
 use ts_rs::TS;
 
+use super::includes::{IncludeChange, plan_includes};
 use super::merge::plan_merge;
 use super::replace::{HARDWARE, NewConfig, kept_values, load_new, plan_replace};
-use super::{Difference, Env, ListDifference, Planned, Skipped, differences, lossy};
+use super::{Difference, Env, ListDifference, Planned, Skipped, differences, lossy, values_of};
 use crate::archive::{self, Archive, FORMAT, Manifest};
 use crate::backup::{self, BackupInfo};
 use crate::config_tree::LoadedConfig;
-use crate::display::{TrialStart, refuse_during_trial, tried_files};
+use crate::display::{TrialStart, TrialSubject, refuse_during_trial, tried_files};
 use crate::export::{ExportChoice, ExportOffer, StillThere, collect, offer};
 use crate::mentions::{Mention, MentionKind, mentions};
 use crate::message::{AppMessage, MessageCode};
@@ -192,6 +193,25 @@ impl Session {
         let opened = inner.opened.as_ref().filter(|opened| opened.id == offer).ok_or_else(over)?;
         let loaded = inner.loaded.as_ref().expect("just loaded");
         let planned = plan(loaded, opened, self.user_config()?, &choice, &*self.env)?;
+        let label = if opened.is_backup { UndoLabel::Restore } else { UndoLabel::Import };
+        self.show(inner, planned, label).await
+    }
+
+    /// Changes nothing, like the preview of an import. It is applied the same way.
+    pub async fn preview_includes(&self, change: IncludeChange) -> Result<Preview, AppMessage> {
+        let inner = &mut *self.inner.lock().await;
+        refuse_during_trial(inner)?;
+        self.refresh(inner).await?;
+        let Loaded { state, config } = inner.loaded.as_ref().expect("just loaded");
+        // Not `can_save`: removing a file may be what repairs the config.
+        let config = config.as_ref().filter(|_| state.is_user_config);
+        let config = config.ok_or_else(|| AppMessage::new(MessageCode::SaveDisabled, []))?;
+        let planned = plan_includes(config, &change, &*self.env)?;
+        self.show(inner, planned, UndoLabel::Includes).await
+    }
+
+    async fn show(&self, inner: &mut Inner, planned: Planned, label: UndoLabel) -> Result<Preview, AppMessage> {
+        let loaded = inner.loaded.as_ref().expect("the caller loaded it");
         let Loaded { state, config } = loaded;
 
         let (values, lists) = differences(config.as_ref(), &planned.after);
@@ -200,8 +220,12 @@ impl Session {
         let known: Vec<_> = state.diagnostics.iter().filter(|old| old.severity != "error").cloned().collect();
         let problems = check(&self.cli, &planned.after, &known, &planned.changes).await?;
         let (errors, warnings): (Vec<_>, Vec<_>) = problems.into_iter().partition(|one| one.severity == "error");
-        let has_keybinds = planned.after.tree.origins.iter().any(|origin| origin.path[0] == "keybinds");
-        let had_keybinds = state.values["keybinds"].as_object().is_some_and(|keybinds| !keybinds.is_empty());
+        // One that is turned off does nothing.
+        let has_keybinds =
+            values_of(&planned.after).iter().any(|(path, value)| path[0] == "keybinds" && value != "unbind");
+        let had_keybinds = state.values["keybinds"]
+            .as_object()
+            .is_some_and(|keybinds| keybinds.values().any(|value| value != "unbind"));
 
         inner.offers += 1;
         let id = inner.offers;
@@ -209,7 +233,7 @@ impl Session {
             id,
             has_errors: !errors.is_empty(),
             has_warnings: !warnings.is_empty(),
-            label: if opened.is_backup { UndoLabel::Restore } else { UndoLabel::Import },
+            label,
             expected: expected(&state.schema, &planned, &values, &lists),
             planned: planned.clone(),
             now: config.clone(),
@@ -219,7 +243,7 @@ impl Session {
             files: preview_files(&planned),
             values,
             lists,
-            commands: new_commands(config.as_ref(), &planned.after),
+            commands: new_commands(config.as_ref(), &planned.after, &state.schema),
             skipped: planned.skipped,
             warnings,
             errors,
@@ -262,8 +286,12 @@ impl Session {
         if let Some(file) = changed() {
             return Err(AppMessage::new(MessageCode::ImportChanged, [("file", &file)]));
         }
-        let is_restore = ready.label == UndoLabel::Restore;
-        let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, is_restore);
+        let subject = match ready.label {
+            UndoLabel::Restore => TrialSubject::Restore,
+            UndoLabel::Includes => TrialSubject::Includes,
+            _ => TrialSubject::Import,
+        };
+        let tried = tried_files(&displays, ready.planned.changes.clone(), &state.values, subject);
         let tried = (!displays.is_empty()).then_some(tried);
         let overwritten = ready.planned.changes.iter();
         // Of a config that can't be read, these are the files known to belong to it.
@@ -335,7 +363,7 @@ impl Session {
     }
 
     /// Loads the config again if it changed.
-    async fn refresh(&self, inner: &mut Inner) -> Result<(), AppMessage> {
+    pub(crate) async fn refresh(&self, inner: &mut Inner) -> Result<(), AppMessage> {
         let config = inner.loaded.as_ref().and_then(|loaded| loaded.config.as_ref());
         if config.is_none_or(|config| changed_file(config).is_some()) {
             // The interface still shows the old one.
@@ -418,12 +446,12 @@ fn preview_files(planned: &Planned) -> Vec<PreviewFile> {
     changed.chain(unused).collect()
 }
 
-fn new_commands(before: Option<&LoadedConfig>, after: &LoadedConfig) -> Vec<Mention> {
-    let old = before.map(mentions).unwrap_or_default();
+fn new_commands(before: Option<&LoadedConfig>, after: &LoadedConfig, schema: &Schema) -> Vec<Mention> {
+    let old = before.map(|before| mentions(before, schema)).unwrap_or_default();
     let field = |mention: &Mention| mention.entry.as_ref().map(|entry| entry.field.clone());
     let is_known =
         |new: &Mention| old.iter().any(|old| old.path == new.path && old.text == new.text && field(old) == field(new));
-    mentions(after).into_iter().filter(|new| new.kind == MentionKind::Command && !is_known(new)).collect()
+    mentions(after, schema).into_iter().filter(|new| new.kind == MentionKind::Command && !is_known(new)).collect()
 }
 
 /// Settings the schema doesn't know are never used, so nothing has to wait for them.

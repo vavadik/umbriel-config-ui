@@ -39,6 +39,7 @@ use session::{Env, SaveResult, Session, state_folder};
 use settings::{AppSettings, SmoothScrolling};
 use state::ConfigState;
 use theme::{Theme, watch_theme};
+use transfer::includes::IncludeChange;
 use transfer::run::{ImportChoice, ImportOffer, Preview, Source};
 use umbriel::{Display, OpenWindow, UmbrielCli};
 
@@ -58,7 +59,7 @@ async fn save_changes(request: Request, session: State<'_, Arc<Session>>) -> Res
 }
 
 #[tauri::command]
-async fn undo_save(session: State<'_, Arc<Session>>) -> Result<SaveResult, AppMessage> {
+async fn undo_save(session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
     session.undo().await
 }
 
@@ -197,6 +198,11 @@ async fn preview_import(
 }
 
 #[tauri::command]
+async fn preview_includes(change: IncludeChange, session: State<'_, Arc<Session>>) -> Result<Preview, AppMessage> {
+    session.preview_includes(change).await
+}
+
+#[tauri::command]
 async fn apply_import(preview: u32, session: State<'_, Arc<Session>>) -> Result<TrialStart, AppMessage> {
     session.apply(preview).await
 }
@@ -323,6 +329,7 @@ pub fn run() {
             list_backups,
             open_source,
             preview_import,
+            preview_includes,
             apply_import,
             smooth_scrolling,
             set_smooth_scrolling,

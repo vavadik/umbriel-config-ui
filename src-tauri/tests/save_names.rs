@@ -112,7 +112,7 @@ async fn renaming_happens_in_every_file() {
     assert!(names.rename(&["effects", "preset", "a"], "b").await.unwrap().applied);
     assert_eq!(names.0.read("general.toml"), "[effects.preset.b]\nkind = \"window\"\n");
     assert_eq!(names.main(), "[[effects.preset.b.passes]]\nshader = \"x\"\n");
-    assert!(names.0.session.undo().await.unwrap().applied);
+    assert!(common::saved(names.0.session.undo().await.unwrap()).applied);
     assert!(names.main().contains("preset.a.passes"));
 }
 

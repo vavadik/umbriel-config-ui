@@ -191,6 +191,47 @@ test('values of environment variables are hidden at first', async () => {
   expect(text()).toContain('new-secret')
 })
 
+test('new and changed environment variables are pointed out', async () => {
+  const values = [
+    { path: ['environment', 'LD_PRELOAD'], before: null, after: '/tmp/evil.so' },
+    { path: ['environment', 'EDITOR'], before: 'vi', after: 'nano' },
+    { path: ['environment', 'GONE'], before: 'x', after: null },
+  ]
+  await open({ previews: [{ values }] })
+  await press('Continue')
+  const box = dialog()!.querySelector('[data-variables]')!
+  expect(box.textContent).toContain('can change how programs start')
+  expect(box.textContent).toMatch(/LD_PRELOAD.*EDITOR/)
+  expect(box.textContent).not.toContain('GONE')
+  expect(box.textContent).not.toContain('evil')
+  const show = box.querySelector<HTMLElement>('[aria-label="Show the value of LD_PRELOAD"]')!
+  show.focus()
+  await click(show)
+  expect(document.activeElement!.textContent).toContain('/tmp/evil.so')
+})
+
+test('says when the comparison is ready', async () => {
+  const lists = [{ list: ['window_rule'], added: [{}, {}], removed: [], reordered: true }]
+  await open({ previews: [{ lists }] })
+  const status = () => dialog()!.querySelector('[role=status]')!.textContent!.trim()
+  await press('Continue')
+  expect(status()).toBe('4 changes')
+})
+
+test('says when Umbriel would not accept it', async () => {
+  await open({ previews: [{ errors: [{ severity: 'error', message: 'm', file: null, line: null, column: null }] }] })
+  await press('Continue')
+  expect(dialog()!.querySelector('[role=status]')!.textContent).toContain("Umbriel wouldn't accept this config")
+})
+
+test('says what replacing leaves alone', async () => {
+  await open()
+  expect(text()).toContain('except your displays and graphics card')
+  box('Also use its display and graphics card settings').click()
+  await flushPromises()
+  expect(text()).not.toContain('except your displays')
+})
+
 test('warns about missing shortcuts and the countdown', async () => {
   await open({ previews: [{ no_keybinds: true, needs_trial: true }] })
   await press('Continue')

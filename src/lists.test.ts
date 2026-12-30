@@ -276,6 +276,32 @@ test('entries move by dragging, and say when they change files', async () => {
   expect(titles(app)).toEqual(['Two', 'Three', 'One'])
 })
 
+test('a list that changes during a drag stays as it is', async () => {
+  const start = three()
+  const { app, saves, set } = await openApp(start, { section })
+  cards(app).forEach((card, index) => {
+    card.element.getBoundingClientRect = () => new DOMRect(0, index * 50, 400, 50)
+  })
+  const at = (clientY: number) => ({ clientY, pointerId: 1, button: 0 })
+  await buttonIn(cards(app)[0]!, 'Drag One').trigger('pointerdown', at(20))
+  await buttonIn(cards(app)[0]!, 'Drag One').trigger('pointermove', at(90))
+  // Read again, with nothing new in it.
+  set(structuredClone(start))
+  await useConfigStore().load()
+  await flushPromises()
+  expect(app.find('[data-entry-card].opacity-50').exists()).toBe(true)
+  // Someone else removed the first rule.
+  const tree = structuredClone(start.tree!)
+  tree.entries = tree.entries.slice(1).map((entry) => ({ ...entry, index: entry.file === RULES ? entry.index - 1 : entry.index }))
+  set({ ...start, tree })
+  await useConfigStore().load()
+  await flushPromises()
+  expect(app.find('[data-entry-card].opacity-50').exists()).toBe(false)
+  await buttonIn(cards(app)[0]!, 'Drag Two').trigger('pointerup', at(90))
+  await flushPromises()
+  expect(saves).toEqual([])
+})
+
 test('deleting offers Undo, without a question first', async () => {
   const { app, calls } = await openApp(three(), { section })
   await menu(app, 0, 'Delete')

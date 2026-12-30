@@ -60,7 +60,7 @@ watch(
 )
 
 const items = useTemplateRef<HTMLElement[]>('items')
-const { drag, edgeOf, handle } = useReorder(() => items.value ?? [], move)
+const { drag, edgeOf, handle } = useReorder(() => items.value ?? [], () => entries.value.map(refOf), move)
 
 /** Null when the entry can't go there. */
 function place(from: number, to: number) {

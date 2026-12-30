@@ -53,7 +53,7 @@ async fn loads_everything() {
     let setup = Setup::new(&[("config.toml", "[layout]\ngap = 5\n")], json!({"layout": {"gap": 5}}));
     let state = setup.load().await.unwrap();
 
-    assert_eq!(state.schema.options.len(), 719);
+    assert_eq!(state.schema.options.len(), 799);
     assert_eq!(state.values["layout"]["gap"], 5);
     assert_eq!(state.tree.unwrap().origins[0].path, ["layout", "gap"]);
     assert!(state.is_user_config);

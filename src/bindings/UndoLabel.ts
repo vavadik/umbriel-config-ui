@@ -3,4 +3,4 @@
 /**
  * What undo would take back.
  */
-export type UndoLabel = { "kind": "settings", "paths": Array<Array<string>> } | { "kind": "import" } | { "kind": "restore" };
+export type UndoLabel = { "kind": "settings", "paths": Array<Array<string>> } | { "kind": "import" } | { "kind": "restore" } | { "kind": "includes" };

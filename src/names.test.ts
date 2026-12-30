@@ -107,15 +107,15 @@ test('a spring needs both numbers', async () => {
   ])
 })
 
-test('a curve needs its numbers', async () => {
+test('a new curve starts with a shape', async () => {
   const { app, saves } = await open('Animation', [])
   await start(app, 'Add curve')
-  await type(field(app, 'Name'), 'mine')
   expect(canAdd(app)).toBe(false)
-  await type(field(app, 'Numbers'), '[0.1, 0.2, 0.3, 1]')
+  await type(field(app, 'Name'), 'mine')
+  await type(field(app, 'First point: X'), '0.1')
   await add(app)
   expect(saves).toEqual([
-    { kind: 'name', value: { kind: 'add', path: ['animation', 'beziers', 'mine'], value: [0.1, 0.2, 0.3, 1] } },
+    { kind: 'name', value: { kind: 'add', path: ['animation', 'beziers', 'mine'], value: [0.1, 0.1, 0.25, 1] } },
   ])
 })
 
@@ -250,7 +250,7 @@ test.each(['Rename', 'Delete'])('%s first shows where a name is used', async (it
   await menu(app, 'glow', item)
   expect(dialog()?.textContent).toContain('glow is in use')
   const places = [...dialog()!.querySelectorAll('li')].map((place) => place.textContent!.trim())
-  expect(places).toEqual(['Effects › Border', 'Window Rules › Browser › Border effect'])
+  expect(places).toEqual(['Effects › Border effect', 'Window Rules › Browser › Border effect'])
   await click(outside('OK'))
   expect(dialog()).toBeNull()
   expect(saves).toEqual([])
@@ -271,7 +271,7 @@ test('an effect field offers effects of its kind, and any other text', async () 
     [['effects', 'preset', 'tint', 'kind'], 'window'],
   ])
   const openMenu = async () => {
-    await buttonIn(app, 'Border').trigger('click')
+    await buttonIn(app, 'Border effect').trigger('click')
     await flushPromises()
   }
   await openMenu()

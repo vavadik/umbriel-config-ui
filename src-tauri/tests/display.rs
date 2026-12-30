@@ -285,7 +285,7 @@ async fn undoing_a_saved_rotation_turns_the_display_back() {
     let before = display.text();
     let trial = display.try_value("transform", json!("90")).await;
     display.0.session.keep_trial(trial.id).await.unwrap();
-    display.0.session.undo().await.unwrap();
+    undone(&display).await;
     assert_eq!(display.text(), before);
     let calls = ["set transform \"90\"", "unset transform", "set transform \"normal\"", "unset transform"];
     assert_eq!(display.calls(), calls);
@@ -472,7 +472,8 @@ async fn a_kept_import_can_be_undone() {
     assert_eq!(state.undo, Some(UndoLabel::Import));
     assert!(matches!(end(events).await, TrialEnd::Kept));
     assert!(!display.note() && display.calls().is_empty());
-    let state = display.0.session.undo().await.unwrap().state.unwrap();
+    let trial = undone(&display).await;
+    let state = display.0.session.keep_trial(trial.id).await.unwrap().state.unwrap();
     assert_eq!((state.undo, display.0.read("config.toml")), (None, MAIN.into()));
     assert_eq!(display.calls(), ["set transform \"normal\"", "unset transform"]);
 }
@@ -544,6 +545,90 @@ async fn an_import_goes_back_when_the_display_can_not_be_set() {
     assert_eq!((display.0.read("config.toml"), display.text()), (MAIN.into(), before));
     assert!(!display.note());
     assert_eq!(display.0.session.undo().await.unwrap_err().code, MessageCode::NothingToUndo);
+}
+
+/// Takes back the last save, which changes a display.
+async fn undone(display: &Display) -> Trial {
+    match display.0.session.undo().await.unwrap() {
+        TrialStart::Trial(trial) => trial,
+        TrialStart::Saved(_) => panic!("undone without a trial"),
+    }
+}
+
+/// A session in which the display was rotated and kept so.
+async fn kept_rotation(trial: Duration) -> Display {
+    let display = Display::plain(trial);
+    display.0.follow_everything();
+    let trial = display.try_value("transform", json!("90")).await;
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    display
+}
+
+#[tokio::test]
+async fn undoing_a_kept_rotation_needs_the_countdown() {
+    let display = kept_rotation(SHORT).await;
+    let (rotated, own) = (display.text(), display.saved());
+    assert!(own.contains("transform"));
+    for _ in 0..2 {
+        let events = display.0.session.trial_events();
+        assert_eq!(undone(&display).await.subject, TrialSubject::Undo);
+        assert!(display.note() && !display.0.path("umbriel-settings/output.toml").exists());
+        assert!(matches!(end(events).await, TrialEnd::TimedOut));
+        assert_eq!((display.text(), display.saved()), (rotated.clone(), own.clone()));
+        assert!(!display.note());
+    }
+    let state = display.0.session.load().await.unwrap();
+    assert!(matches!(state.undo, Some(UndoLabel::Settings(_))));
+}
+
+#[tokio::test]
+async fn going_back_from_an_undo_shows_the_display_as_it_was() {
+    // Nothing sets the rotation in the file as it is now, so going back has to set it.
+    let display = Display::new(LONG, "transform = \"90\"\n", json!({}));
+    let before = display.text();
+    let TrialStart::Trial(trial) = display.start("transform", Action::Reset).await.unwrap() else { panic!() };
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    let trial = undone(&display).await;
+    assert_eq!(display.text(), before);
+    let calls = display.calls().len();
+    display.0.session.revert_trial(trial.id).await.unwrap();
+    assert!(!display.text().contains("transform"));
+    assert_eq!(display.calls()[calls..], ["set transform \"normal\"", "unset transform"]);
+}
+
+#[tokio::test]
+async fn keeping_an_undo() {
+    let display = Display::plain(LONG);
+    display.0.follow_everything();
+    display.0.save(gap(5)).await.unwrap();
+    let trial = display.try_value("transform", json!("90")).await;
+    display.0.session.keep_trial(trial.id).await.unwrap();
+    let trial = undone(&display).await;
+    let state = display.0.session.keep_trial(trial.id).await.unwrap().state.unwrap();
+    assert_eq!(state.undo, Some(UndoLabel::Settings(gap(5).into_iter().map(|change| change.path).collect())));
+    assert!(!display.note());
+    let state = common::saved(display.0.session.undo().await.unwrap()).state.unwrap();
+    assert_eq!(state.undo, None);
+}
+
+#[tokio::test]
+async fn undoing_a_display_that_is_not_connected_saves_at_once() {
+    let display = Display::plain(LONG);
+    let change = change(&["output", "Other", "transform"], Action::Set(json!("90")));
+    common::saved(display.0.session.start_trial(change).await.unwrap());
+    common::saved(display.0.session.undo().await.unwrap());
+}
+
+#[tokio::test]
+async fn a_killed_app_during_an_undo() {
+    let display = kept_rotation(LONG).await;
+    let own = display.saved();
+    undone(&display).await;
+    let restarted = display.0.another_session();
+    assert_eq!(restarted.leftover_trial().await, Some(TrialSubject::Undo));
+    restarted.clear_leftover().await.unwrap();
+    assert_eq!(display.saved(), own);
+    assert!(!display.note());
 }
 
 #[tokio::test]

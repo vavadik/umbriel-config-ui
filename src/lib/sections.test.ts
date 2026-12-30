@@ -58,6 +58,12 @@ test('sections appear in the spec order', () => {
   ])
 })
 
+test('screen edges are on the page of the corners', () => {
+  const sections = buildSections(makeState(), 'en')
+  expect(sections.find(({ id }) => id === 'hot_corners')!.topLevel).toEqual(['hot_corners', 'hot_edges'])
+  expect(sections.some(({ id }) => id === 'hot_edges')).toBe(false)
+})
+
 test('an unknown top-level key gets its own section', () => {
   const sections = buildSections(withOption({ path: 'teleport.enabled', type: 'bool' }, true), 'en')
   expect(sections.at(-2)).toMatchObject({ id: 'teleport', label: 'Teleport', labelKey: null })
@@ -86,10 +92,10 @@ test('controls follow the schema type', () => {
   expect(control('input.mouse.scroll_factor')).toBe('form')
 })
 
-test('only curves are still written as TOML', () => {
+test('nothing is written as TOML', () => {
   const isGroup = (option: SchemaOption) => isContainer(option) || option.type === 'array_of_tables'
   const toml = schema.options.filter((option) => !isGroup(option) && controlFor(option) === 'toml')
-  expect(toml.map((option) => option.path)).toEqual(['animation.beziers.<name>'])
+  expect(toml.map((option) => option.path)).toEqual([])
 })
 
 test('second-level tables become cards', () => {
@@ -152,6 +158,13 @@ test('list entries come from Umbriel when no file has any', () => {
 test('deeper keys get joined labels', () => {
   const labels = section(makeState(), 'layout').cards.flatMap((c) => c.settings).map((s) => s.description.label)
   expect(labels.some((label) => label.startsWith('Drop zone actions / '))).toBe(true)
+})
+
+test('an environment variable keeps its name and needs a restart', () => {
+  const values = setValue(defaultValues(), ['environment', 'LANG'], 'de')
+  const settings = buildSections(makeState({ values }), 'en').flatMap(allCards).flatMap((card) => card.settings)
+  const variable = settings.find((setting) => setting.path[0] === 'environment')!
+  expect(variable.description).toMatchObject({ label: 'LANG', restart: true })
 })
 
 test('a key missing from the dump needs a restart', () => {

@@ -61,7 +61,7 @@ function decide(action: () => Promise<void>) {
     <AlertDialogContent @pointer-down-outside="decide(config.revertTrial)">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ t(`trial.title.${subject}`) }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t(subject === 'setting' ? 'trial.help' : 'trial.helpFiles') }}</AlertDialogDescription>
+        <AlertDialogDescription>{{ t(`trial.help.${subject}`) }}</AlertDialogDescription>
       </AlertDialogHeader>
       <p aria-hidden="true" class="tabular-nums">{{ t('trial.left', left) }}</p>
       <p role="status" class="sr-only">{{ t('trial.left', announced) }}</p>

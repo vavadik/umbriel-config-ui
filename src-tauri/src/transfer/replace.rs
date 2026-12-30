@@ -42,7 +42,7 @@ pub fn load_new(root: &Path, files: &BTreeMap<PathBuf, String>, env: Env) -> Res
 }
 
 /// `other` reads the files that aren't among these.
-fn load_only(
+pub(super) fn load_only(
     root: &Path,
     files: &BTreeMap<PathBuf, String>,
     other: &dyn Fn(&Path) -> io::Result<String>,
@@ -53,7 +53,7 @@ fn load_only(
 
 /// An archive can name any file, also one without an end such as `/dev/zero`, or one that
 /// waits for ever. Those count as missing.
-fn read_foreign(path: &Path) -> io::Result<String> {
+pub(super) fn read_foreign(path: &Path) -> io::Result<String> {
     if !fs::metadata(path)?.is_file() {
         return Err(ErrorKind::NotFound.into());
     }
@@ -160,7 +160,7 @@ pub fn plan_replace(
     Ok(Planned { changes, after, unused, skipped })
 }
 
-fn edit(
+pub(super) fn edit(
     files: &mut BTreeMap<PathBuf, String>,
     path: &Path,
     change: impl FnOnce(&str) -> Result<String, editor::EditError>,

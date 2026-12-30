@@ -110,7 +110,7 @@ async fn undo_restores_the_exact_text() {
     }
     assert!(!setup.read("general.toml").contains("corner_radius"));
     for expected in [20, 20, 10] {
-        let result = setup.session.undo().await.unwrap();
+        let result = common::saved(setup.session.undo().await.unwrap());
         assert!(result.applied);
         assert_eq!(result.state.as_ref().unwrap().values["appearance"]["corner_radius"], expected);
     }
@@ -233,7 +233,7 @@ async fn an_undo_counts_even_when_the_settings_cannot_be_read_afterwards() {
     setup.save(radius(20)).await.unwrap();
     setup.save(radius(21)).await.unwrap();
     setup.unreadable_while("grep -q '= 20' general.toml");
-    assert!(setup.session.undo().await.unwrap().applied);
+    assert!(common::saved(setup.session.undo().await.unwrap()).applied);
     assert_eq!(setup.read("general.toml"), GENERAL.replace("= 10", "= 20"));
 }
 

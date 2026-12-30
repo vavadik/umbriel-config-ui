@@ -6,6 +6,7 @@ import ActionControl from './ActionControl.vue'
 import ChordControl from './ChordControl.vue'
 import ChecksControl from './ChecksControl.vue'
 import ColorControl from './ColorControl.vue'
+import CurveControl from './CurveControl.vue'
 import FormControl from './FormControl.vue'
 import KindControl from './KindControl.vue'
 import ListControl from './ListControl.vue'
@@ -57,6 +58,13 @@ const controls: Record<ControlKind, { component: Component; accepts: Test }> = {
   point: {
     component: PointControl,
     accepts: (value) => isListOf(isNumber)(value) && (value as unknown[]).length === 2,
+  },
+  bezier: {
+    component: CurveControl,
+    accepts: (value) => {
+      const isInside = (x: unknown) => (x as number) >= 0 && (x as number) <= 1
+      return isListOf(isNumber)(value) && (value as unknown[]).length === 4 && [0, 2].every((at) => isInside((value as unknown[])[at]))
+    },
   },
   kind: {
     component: KindControl,

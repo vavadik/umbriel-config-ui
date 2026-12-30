@@ -129,7 +129,7 @@ async fn import_then_undo_gives_every_byte_back() {
     assert_eq!((state.undo, &state.values["layout"]["gap"]), (Some(UndoLabel::Import), &json!(30)));
     let after = import.files();
     assert_eq!(after.keys().collect::<Vec<_>>(), ["config.toml", "general.toml"]);
-    let state = import.0.session.undo().await.unwrap().state.unwrap();
+    let state = common::saved(import.0.session.undo().await.unwrap()).state.unwrap();
     assert_eq!(state.undo, Some(UndoLabel::Settings(vec![vec!["layout".into(), "gap".into()]])));
     assert_eq!(import.files(), before);
 }
@@ -340,12 +340,28 @@ async fn new_commands_are_listed() {
 }
 
 #[tokio::test]
+async fn new_commands_in_edges_are_listed() {
+    let edge = "[hot_edges.left]\naction = \"spawn a\"\n";
+    let commands = Import::new().preview(&[("config.toml", edge)]).await.commands;
+    assert_eq!(commands.iter().map(|command| command.path.join(".")).collect::<Vec<_>>(), ["hot_edges.left.action"]);
+}
+
+#[tokio::test]
 async fn no_keybinds_is_noticed() {
     let import = Import::new();
     assert!(!import.preview(&[("config.toml", NEW)]).await.no_keybinds);
     fs::write(import.0.path("general.toml"), keybind("spawn a")).unwrap();
     assert!(import.preview(&[("config.toml", NEW)]).await.no_keybinds);
     assert!(!import.preview(&[("config.toml", &keybind("spawn b"))]).await.no_keybinds);
+}
+
+#[tokio::test]
+async fn a_keybind_that_is_turned_off_is_none() {
+    let import = Import::new();
+    fs::write(import.0.path("general.toml"), keybind("unbind")).unwrap();
+    assert!(!import.preview(&[("config.toml", NEW)]).await.no_keybinds);
+    fs::write(import.0.path("general.toml"), keybind("spawn a")).unwrap();
+    assert!(import.preview(&[("config.toml", &keybind("unbind"))]).await.no_keybinds);
 }
 
 #[tokio::test]

@@ -1,6 +1,7 @@
 import type { AppMessage } from '@/bindings/AppMessage'
 import type { TrialEnd } from '@/bindings/TrialEnd'
 import type { TrialSubject } from '@/bindings/TrialSubject'
+import type { UndoLabel } from '@/bindings/UndoLabel'
 import App from '@/App.vue'
 import { Select } from '@/components/ui/select'
 import { createAppI18n } from '@/i18n'
@@ -20,23 +21,28 @@ enableAutoUnmount(afterEach)
 const path = ['output', 'DP-1', 'transform']
 const settle = () => vi.advanceTimersByTimeAsync(20)
 
-async function open({ leftover = null as TrialSubject | null, refuse = null as AppMessage | null } = {}) {
+async function open({ leftover = null as TrialSubject | null | (() => TrialSubject | null), refuse = null as AppMessage | null, undo = null as UndoLabel | null } = {}) {
   const calls: [string, unknown][] = []
+  let broken = false
   const values = setValue(defaultValues(), ['output', 'DP-1'], { transform: 'normal', vrr: 'on' })
-  const state = makeState({ values })
+  const state = makeState({ values, undo })
   mockWindows('main')
   mockIPC(
     (command, payload) => {
-      if (command === 'load_config') return state
+      if (command === 'load_config') {
+        if (broken) throw { code: 'umbriel_not_running', params: {} }
+        return state
+      }
       if (command === 'current_theme') return null
-      if (command === 'leftover_trial') return leftover
-      if (command === 'list_displays') return []
+      if (command === 'leftover_trial') return typeof leftover === 'function' ? leftover() : leftover
+      if (command === 'list_displays' || command === 'list_actions') return []
       calls.push([command, payload])
       if (command === 'start_trial') {
         if (refuse) throw refuse
         return { kind: 'trial', value: { id: 7, subject: { kind: 'setting', path }, seconds: 15 } }
       }
       if (command === 'apply_import') return { kind: 'trial', value: { id: 7, subject: { kind: 'import' }, seconds: 15 } }
+      if (command === 'undo_save') return { kind: 'trial', value: { id: 7, subject: { kind: 'undo' }, seconds: 15 } }
       if (command === 'keep_trial') return { state, applied: true }
       return state
     },
@@ -54,7 +60,8 @@ async function open({ leftover = null as TrialSubject | null, refuse = null as A
     await emit('trial-ended', { id, end })
     await settle()
   }
-  return { app, calls, rotate, rotation, end }
+  const breakDown = () => (broken = true)
+  return { app, calls, rotate, rotation, end, breakDown }
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]')
@@ -148,11 +155,67 @@ test('offers to clear what a killed app left behind', async () => {
   expect(app.find('[data-notice]').exists()).toBe(false)
 })
 
+test.each([
+  ['kept', () => press('Keep'), 'Undone: '],
+  ['reverted', () => press('Go back'), null],
+  ['timed_out', () => {}, "Nothing was undone, because you didn't choose Keep"],
+] as const)('an undo that changes a display is tried too: %s', async (ending, act, text) => {
+  const { app, end } = await open({ undo: { kind: 'settings', paths: [path] } })
+  await app.get('header [data-undo]').trigger('click')
+  await settle()
+  expect(dialog()!.textContent).toContain('Keep the undone display settings?')
+  expect(app.find('[data-notice]').exists()).toBe(false)
+  act()
+  await end({ kind: ending })
+  expect(dialog()).toBeNull()
+  const notice = app.find('[data-notice]')
+  if (text) expect(notice.text()).toContain(text)
+  else expect(notice.exists()).toBe(false)
+})
+
+test('a failed reload does not hide the countdown', async () => {
+  const { app, rotate, breakDown, calls } = await open()
+  await rotate()
+  breakDown()
+  await useConfigStore().load()
+  await settle()
+  expect(app.text()).toContain("Umbriel isn't running")
+  press('Keep')
+  await settle()
+  expect(calls.at(-1)).toEqual(['keep_trial', { id: 7 }])
+})
+
 test('closing the offer leaves the setting as it is', async () => {
   const { app, calls } = await open({ leftover: { kind: 'setting', path } })
   await app.find('[data-notice] [aria-label=Close]').trigger('click')
   await settle()
   expect(calls).toEqual([['forget_leftover', {}]])
+  expect(app.find('[data-notice]').exists()).toBe(false)
+})
+
+test('the offer stays until it is answered', async () => {
+  const { app, calls } = await open({ leftover: { kind: 'setting', path } })
+  const config = useConfigStore()
+  config.notice = { kind: 'exported', target: '/x.tar.gz' }
+  await settle()
+  const notices = () => app.findAll('[data-notice]').map((notice) => notice.text())
+  expect(notices()).toHaveLength(2)
+  expect(notices()[0]).toContain('output.DP-1.transform')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(notices()).toHaveLength(1)
+  await app.findAll('[data-notice] button').find((button) => button.text() === 'Go back')!.trigger('click')
+  await settle()
+  expect(calls).toEqual([['clear_leftover', {}]])
+  expect(notices()).toEqual([])
+})
+
+test('a new countdown takes the place of an old offer', async () => {
+  const offers = [{ kind: 'setting' as const, path }]
+  const { app, rotate, end } = await open({ leftover: () => offers.pop() ?? null })
+  expect(app.find('[data-notice]').exists()).toBe(true)
+  await rotate()
+  press('Go back')
+  await end({ kind: 'reverted' })
   expect(app.find('[data-notice]').exists()).toBe(false)
 })
 
@@ -180,6 +243,7 @@ test('an import is tried too, and no row waits for it afterwards', async () => {
 test.each([
   ['import', 'the imported config'],
   ['restore', 'the restored backup'],
+  ['undo', 'the undone display settings'],
 ] as const)('offers to go back after an unfinished %s', async (kind, name) => {
   const { app } = await open({ leftover: { kind } })
   expect(app.get('[data-notice]').text()).toContain(name)

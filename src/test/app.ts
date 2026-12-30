@@ -137,7 +137,7 @@ export async function openApp(start: ConfigState, { onSave, answer, section }: O
       }
       if (command === 'undo_save') {
         calls.push(command)
-        return { state, applied: true }
+        return { kind: 'saved', value: { state, applied: true } }
       }
     },
     { shouldMockEvents: true },

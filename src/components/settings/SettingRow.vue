@@ -11,7 +11,7 @@ import { NAME } from '@/lib/schema-path'
 import type { Setting } from '@/lib/sections'
 import { useConfigStore } from '@/stores/config'
 import { useDraftsStore } from '@/stores/drafts'
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FileLabel from './FileLabel.vue'
 import MessageBox from './MessageBox.vue'
@@ -55,7 +55,10 @@ function save(action: Action) {
   else void config.save(props.setting, action)
 }
 
+const resetButton = useTemplateRef('resetButton')
+
 function change(value: unknown) {
+  if (value === null && resetButton.value) return resetButton.value.start()
   save(value === null ? { kind: 'reset' } : { kind: 'set', value: value as JsonValue })
 }
 
@@ -75,7 +78,7 @@ function remove() {
           </NamedLabel>
           <span v-else class="font-semibold wrap-anywhere">{{ setting.description.label }}</span>
           <FileLabel v-if="setting.origin" :file="setting.origin.file" :line="setting.origin.line" />
-          <ResetButton v-if="setting.origin && !blocked" :setting="setting" />
+          <ResetButton v-if="setting.origin && !blocked" ref="resetButton" :setting="setting" />
           <Button v-if="removable" size="xs" variant="ghost" class="-my-0.5" @click="remove">
             {{ t('list.removeSetting') }}
           </Button>

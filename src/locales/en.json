@@ -71,6 +71,22 @@
       "count": "Number",
       "names": "Names"
     },
+    "curve": {
+      "first": "First point",
+      "second": "Second point",
+      "field": "{point}: {axis}",
+      "at": "X {x}, Y {y}",
+      "start": "Start from",
+      "play": "Play",
+      "readyMade": {
+        "linear": "Linear",
+        "ease": "Ease",
+        "easeIn": "Ease in",
+        "easeOut": "Ease out",
+        "easeInOut": "Ease in and out",
+        "overshoot": "Overshoot"
+      }
+    },
     "form": {
       "more": "More options",
       "less": "Fewer options"
@@ -204,13 +220,12 @@
     "fields": {
       "name": "Name",
       "value": "Value",
-      "numbers": "Numbers",
+      "shape": "Shape",
       "app": "App ID",
       "shortcut": "Shortcut",
       "keys": "Keys"
     },
     "help": {
-      "curve": "Four numbers for a cubic Bézier curve, such as [0.25, 0.1, 0.25, 1].",
       "display": "Its settings appear once it is added.",
       "shortcut": "The app decides what its shortcuts are called."
     }
@@ -263,7 +278,7 @@
     "window_rules": "Window Rules",
     "layer_rules": "Layer Rules",
     "scratchpads": "Scratchpads",
-    "hot_corners": "Hot Corners",
+    "hot_corners": "Hot Corners & Edges",
     "capture": "Capture",
     "general": "General",
     "advanced": "Advanced",
@@ -283,6 +298,17 @@
     "title": "Files",
     "open": "Open",
     "openFile": "Open {file}",
+    "change": "Change {file}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveHelp": "When two files set the same thing, the lower one wins, so another order can change settings.",
+    "remove": "Remove from config",
+    "removeHelp": "Umbriel no longer reads {file}. The file itself stays where it is.",
+    "removeNoctalia": "Noctalia may add it again when it writes its colors.",
+    "fixed": "Included by {file}, which this app doesn't change",
+    "add": "Add a file...",
+    "addHelp": "Umbriel also reads {file}, after the other files that have to be there.",
+    "chooseFile": "Choose a config file",
     "export": "Export...",
     "exportHelp": "Save your config in one file, to move it to another computer or to share it.",
     "import": "Import...",
@@ -317,8 +343,13 @@
     "undone": "Undone: {settings}",
     "not_applied": "Saved, but Umbriel still uses the old value: {settings}",
     "exported": "Exported to {target}",
-    "timed_out": "The old setting is back.",
-    "all_timed_out": "The old settings are back.",
+    "timed_out": {
+      "setting": "The old setting is back.",
+      "import": "The old settings are back.",
+      "restore": "The old settings are back.",
+      "includes": "The old settings are back.",
+      "undo": "Nothing was undone, because you didn't choose Keep."
+    },
     "leftover_files": "The app was closed while trying {name}, and it is still in use.",
     "leftover": "The app was closed while trying a display setting, and it is still in use: {path}"
   },
@@ -471,6 +502,14 @@
       "title": "This config has errors",
       "body": "Umbriel wouldn't accept it, so nothing was changed."
     },
+    "include_known": {
+      "title": "This file is already part of your config",
+      "body": "{file} is in the list."
+    },
+    "include_unusable": {
+      "title": "This file can't be used",
+      "body": "{file} isn't a text file, is over 1 MB, or has a name that Umbriel would read in another way."
+    },
     "open_failed": {
       "title": "The file wasn't opened",
       "body": "No app could open {file}: {detail}"
@@ -531,12 +570,18 @@
     "smoothScrollingHelp": "Scroll at the full refresh rate of your display instead of about 60 frames per second. Uses more CPU while something moves.",
     "fixed": "Set by the {variable} environment variable. Start the app without it to use this switch.",
     "needsRestart": "Restart the app to apply this.",
-    "restart": "Restart now"
+    "restart": "Restart now",
+    "versions": "Versions",
+    "versionsHelp": "Include these when you report a problem.",
+    "appVersion": "Umbriel Settings {version}",
+    "umbrielVersion": "Umbriel {version}"
   },
   "transfer": {
     "name": {
       "import": "the imported config",
-      "restore": "the restored backup"
+      "restore": "the restored backup",
+      "includes": "the included files",
+      "undo": "the undone display settings"
     },
     "exportTitle": "Export your config",
     "exportHelp": "Look through the list before you share the file with others.",
@@ -550,12 +595,14 @@
     "show": "Show",
     "showValue": "Show the value of {name}",
     "comments": "Comments in the files are exported as they are.",
+    "tooShort": "These values are too short to look for in comments: {names}",
     "saveAs": "Save as...",
     "leak": "Saved to {target}, but a value you left out is still in it",
     "leakPlace": "{file}, line {line}",
     "title": {
       "import": "Import a config",
-      "restore": "Restore a backup"
+      "restore": "Restore a backup",
+      "includes": "Change included files"
     },
     "from": "Exported on {time} from Umbriel {version}",
     "restoreHelp": "Your config becomes what it was then. A backup of today's is made first.",
@@ -566,7 +613,8 @@
       "add": "Add settings to mine"
     },
     "waysHelp": {
-      "replace": "Everything becomes as in the file. A backup of your config is made first.",
+      "replace": "Everything becomes as in the file, except your displays and graphics card. A backup of your config is made first.",
+      "replaceAll": "Everything becomes as in the file. A backup of your config is made first.",
       "add": "Your config stays. Where both set the same thing, the file wins."
     },
     "displays": "Also use its display and graphics card settings",
@@ -576,15 +624,19 @@
     "verb": {
       "replace": "Replace",
       "add": "Add",
-      "restore": "Restore"
+      "restore": "Restore",
+      "includes": "Apply"
     },
     "checking": "Comparing it with your config...",
+    "count": "{n} change | {n} changes",
     "errors": "Umbriel wouldn't accept this config",
     "same": "Your config already matches this file.",
     "sameBackup": "Your config already matches this backup.",
+    "sameIncludes": "This changes nothing.",
     "noKeybinds": "You would have no keyboard shortcuts.",
     "countdown": "A display changes. You will be asked whether to keep the new settings. Without an answer, everything will go back by itself.",
     "newCommands": "These commands can run on your computer",
+    "newVariables": "These environment variables can change how programs start",
     "added": "Added",
     "removed": "Removed",
     "reordered": "{label}: in another order",
@@ -602,10 +654,17 @@
     "title": {
       "setting": "Keep this display setting?",
       "import": "Keep the imported settings?",
-      "restore": "Keep the restored settings?"
+      "restore": "Keep the restored settings?",
+      "includes": "Keep the new settings?",
+      "undo": "Keep the undone display settings?"
     },
-    "helpFiles": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
-    "help": "If the display looks wrong, do nothing. The old setting comes back by itself.",
+    "help": {
+      "setting": "If the display looks wrong, do nothing. The old setting comes back by itself.",
+      "import": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "restore": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "includes": "If a display looks wrong, do nothing. All your old settings come back by themselves.",
+      "undo": "If a display looks wrong, do nothing. Everything becomes as it was before you chose Undo."
+    },
     "left": "Going back in {n} second. | Going back in {n} seconds.",
     "keep": "Keep",
     "back": "Go back"

@@ -29,6 +29,9 @@ export interface ListKind {
   help?: string
 }
 
+/** The curve a new one starts as, which is the usual one of web browsers. */
+export const EASE = [0.25, 0.1, 0.25, 1]
+
 export const LIST_KINDS: Record<string, ListKind> = {
   window_rule: { name: 'window_rule', required: [], conditions: true },
   layer_rule: { name: 'layer_rule', required: [], conditions: true },
@@ -48,7 +51,7 @@ function isEmpty(value: unknown): boolean {
 const NAME_KINDS: Record<string, ListKind> = Object.fromEntries(
   Object.entries({
     'environment.<name>': { name: 'variable', value: 'value', start: '' },
-    'animation.beziers.<name>': { name: 'curve', value: 'numbers', help: 'curve' },
+    'animation.beziers.<name>': { name: 'curve', value: 'shape', start: EASE },
     'animation.springs.<name>': { name: 'spring', required: [['damping', 'stiffness']] },
     'effects.preset.<name>': { name: 'preset', required: [['kind', 'shader'], ['kind', 'passes']] },
     'effects.pool.<name>': { name: 'pool', required: [['kind', 'choose']] },

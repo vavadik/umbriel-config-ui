@@ -136,7 +136,7 @@ One save request can hold several changes, possibly across files. They are valid
 
 Saves run one at a time.
 
-**Undo** restores the previous file contents, only if the file hasn't changed since. It lasts until the app closes, so besides the message there is an Undo button in the header, and Ctrl+Z. **(my call)**
+**Undo** restores the previous file contents, only if the file hasn't changed since. It lasts until the app closes, so besides the message there is an Undo button in the header, and Ctrl+Z. An undo that changes a connected display has the same countdown as the change itself. **(my call)**
 
 **Reset** removes the value from every file the app may edit, so an earlier file's value doesn't resurface. The confirmation lists the files if there is more than one.
 
@@ -193,7 +193,7 @@ The scroll wheel always scrolls the page and never changes a setting, even when 
 
 ### Sections
 
-Appearance, Colors, Animation, Effects, Layout, Workspaces, Overview, Displays, Input, Keybinds, Window Rules, Layer Rules, Scratchpads, Hot Corners, Capture, General, Advanced, and Files & Backups.
+Appearance, Colors, Animation, Effects, Layout, Workspaces, Overview, Displays, Input, Keybinds, Window Rules, Layer Rules, Scratchpads, Hot Corners & Edges, Capture, General, Advanced, and Files & Backups.
 
 Sections come from top-level schema keys through a small mapping. Second-level tables become cards. An unmapped top-level key gets its own section with a readable name, so new Umbriel features always appear. `include` is managed in Files & Backups.
 
@@ -209,7 +209,7 @@ Custom screens:
 - **Window Rules:** one-line summaries that open into "When a window matches" and "Do this"; add from an open window; count of matching windows.
 - **Keybinds:** grouped by the kind of action; record a shortcut; find by pressing keys; warn about duplicates, treating `Ctrl` and `Control` (and `Super`, `Logo`, `Win`) as the same.
 - **Displays:** a visual page built as a separate late feature; see Displays page. Until then, displays use the standard controls.
-- **Files & Backups:** the files in load order, backups with Restore, and buttons to open files in an editor. Restore backs up the current state first, includes the displays unless the user says otherwise, and works like Replace below, also when the config has errors. Import and export are here too; see Import and export.
+- **Files & Backups:** the files in load order, which can be added, moved within their list and removed after a preview of what that changes; the app's own include line stays. Backups with Restore, and buttons to open files in an editor. Restore backs up the current state first, includes the displays unless the user says otherwise, and works like Replace below, also when the config has errors. Import and export are here too; see Import and export.
 
 ### Displays page
 

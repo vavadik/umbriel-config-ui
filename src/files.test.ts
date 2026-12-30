@@ -157,6 +157,18 @@ test('says where a value that was left out still is', async () => {
   expect(box('TOKEN').checked).toBe(false)
 })
 
+test('says which values are too short to be searched for', async () => {
+  const { app } = await open()
+  await button(app, 'Export...').trigger('click')
+  await flushPromises()
+  box('TOKEN').click()
+  await flushPromises()
+  expect(dialog()!.textContent).not.toContain('too short')
+  box('LANG').click()
+  await flushPromises()
+  expect(dialog()!.textContent).toContain("too short to look for in comments: LANG")
+})
+
 test('groups without anything in them are not shown', async () => {
   const { app } = await open({}, { offer: { files: OFFER.files.slice(0, 1), mentions: [] } })
   await button(app, 'Export...').trigger('click')
